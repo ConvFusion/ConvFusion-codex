@@ -187,10 +187,12 @@ export function createCodexUiHost(options = {}) {
     if (endpoint === 'codex/bootstrap') return { ok: true, value: bootstrap(root) }
     if (endpoint === 'version/check') return checkForUpdates(payload?.manual === true)
     const gpuAction = { 'gpu/workspaces': 'list', 'gpu/workspace-request': 'request',
-      'gpu/workspace-connection': 'connection', 'gpu/workspace-activity': 'activity' }
+      'gpu/workspace-connection': 'connection', 'gpu/workspace-activity': 'activity', 'gpu/workspace-usage': 'usage' }
     if (Object.hasOwn(gpuAction, endpoint)) {
       try {
-        return await gpuWorkspaceAccess(getConfig(), env, { fetchImpl: options.fetchImpl }, gpuAction[endpoint], payload?.hostId)
+        return await gpuWorkspaceAccess(getConfig(), env, {
+          fetchImpl: options.fetchImpl, probeUsage: options.probeGpuUsage,
+        }, gpuAction[endpoint], payload?.hostId)
       } catch (error) {
         if (error instanceof ServerError) {
           if (error.httpStatus === 404) return failure('gpu-hosts-unavailable', '当前服务器暂不支持此 GPU 功能。')

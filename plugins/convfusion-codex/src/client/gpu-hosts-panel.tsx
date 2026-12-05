@@ -1,5 +1,6 @@
 import React from 'react'
 import type { GpuWorkspaceSummary } from './gpu-host-types.js'
+import { GpuUsagePanel } from './gpu-usage-panel.js'
 import type { Translate } from './i18n/index.js'
 import { copyText, type SettingsSend } from './settings.js'
 
@@ -7,19 +8,34 @@ type HostsState =
   | { status: 'loading' | 'signed-out' | 'unsupported' | 'error' }
   | { status: 'ready'; hosts: GpuWorkspaceSummary[] }
 
+type ConnectionPanel =
+  | { hostId: string; mode: 'codex' }
+  | { hostId: string; mode: 'ssh'; outcome?: { command: string } | { error: string } }
+
 export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate }): JSX.Element {
   const [state, setState] = React.useState<HostsState>({ status: 'loading' })
   const [revision, setRevision] = React.useState(0)
   const [actionHost, setActionHost] = React.useState<string | null>(null)
   const [actionError, setActionError] = React.useState('')
-  const [connection, setConnection] = React.useState<{ hostId: string; command: string } | null>(null)
-  const [openGuides, setOpenGuides] = React.useState<Record<string, boolean>>({})
-  const [copiedHost, setCopiedHost] = React.useState<string | null>(null)
-  const copyTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [connection, setConnection] = React.useState<ConnectionPanel | null>(null)
+  const [copyFeedback, setCopyFeedback] = React.useState<{ hostId: string; target: 'prompt' | 'ssh'; ok: boolean } | null>(null)
+  const toastRef = React.useRef<HTMLDivElement>(null)
+  const panelId = React.useId()
+  const toast = copyFeedback?.target === 'ssh'
+    ? t(copyFeedback.ok ? 'gpu.workspace.commandCopied' : 'gpu.workspace.commandCopyFailed') : ''
 
-  React.useEffect(() => () => {
-    if (copyTimer.current) clearTimeout(copyTimer.current)
-  }, [])
+  React.useEffect(() => {
+    if (!copyFeedback) return
+    const timer = setTimeout(() => setCopyFeedback(null), copyFeedback.target === 'ssh' ? 2800 : 1800)
+    return () => clearTimeout(timer)
+  }, [copyFeedback])
+
+  React.useEffect(() => {
+    const popup = toastRef.current
+    if (typeof popup?.showPopover !== 'function') return
+    if (toast && !popup.matches(':popover-open')) popup.showPopover()
+    else if (!toast && popup.matches(':popover-open')) popup.hidePopover()
+  }, [toast])
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -42,25 +58,23 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
   const refresh = () => {
     if (loading || actionHost) return
     setConnection(null)
-    setOpenGuides({})
+    setCopyFeedback(null)
     setActionError('')
     setState({ status: 'loading' })
     setRevision((last) => last + 1)
   }
-  const workspaceAction = async (host: GpuWorkspaceSummary, request: boolean) => {
+  const requestWorkspace = async (host: GpuWorkspaceSummary) => {
     if (loading || actionHost) return
     setActionHost(host.id)
     setActionError('')
     setConnection(null)
     try {
-      const result = await send(request ? 'gpu/workspace-request' : 'gpu/workspace-connection', { hostId: host.id })
+      const result = await send('gpu/workspace-request', { hostId: host.id })
       if (!result.ok) {
         setActionError(result.error?.message || t('gpu.workspace.actionError'))
-      } else if (request) {
+      } else {
         setState({ status: 'loading' })
         setRevision((last) => last + 1)
-      } else {
-        setConnection({ hostId: host.id, command: (result.value as { command: string }).command })
       }
     } catch {
       setActionError(t('gpu.workspace.actionError'))
@@ -68,21 +82,28 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
       setActionHost(null)
     }
   }
-  const toggleConnection = (host: GpuWorkspaceSummary) => {
-    if (connection?.hostId === host.id) {
+  const toggleConnection = async (hostId: string, mode: ConnectionPanel['mode']) => {
+    if (connection?.hostId === hostId && connection.mode === mode) {
       setConnection(null)
       return
     }
-    void workspaceAction(host, false)
+    const selected: ConnectionPanel = { hostId, mode }
+    setConnection(selected)
+    if (selected.mode !== 'ssh') return
+    let outcome: NonNullable<typeof selected.outcome>
+    try {
+      const result = await send('gpu/workspace-connection', { hostId })
+      outcome = result.ok
+        ? { command: (result.value as { command: string }).command }
+        : { error: result.error?.message || t('gpu.workspace.actionError') }
+    } catch {
+      outcome = { error: t('gpu.workspace.actionError') }
+    }
+    setConnection((current) => current === selected ? { ...selected, outcome } : current)
   }
-  const toggleGuide = (hostId: string) => {
-    setOpenGuides((current) => ({ ...current, [hostId]: !current[hostId] }))
-  }
-  const copyPrompt = async (hostId: string, prompt: string) => {
-    if (!await copyText(prompt)) return
-    setCopiedHost(hostId)
-    if (copyTimer.current) clearTimeout(copyTimer.current)
-    copyTimer.current = setTimeout(() => setCopiedHost((current) => (current === hostId ? null : current)), 1800)
+  const copy = async (hostId: string, target: 'prompt' | 'ssh', text: string) => {
+    const ok = await copyText(text)
+    setCopyFeedback({ hostId, target, ok })
   }
   const status = state.status === 'ready'
     ? state.hosts.length ? t('gpu.assigned', { count: state.hosts.length }) : t('gpu.empty')
@@ -95,7 +116,10 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
     </div>
     <p role="status">{status}</p>
     {actionError && <p role="alert">{actionError}</p>}
-    {state.status === 'ready' && state.hosts.length > 0 && <ul className="gpu-host-list">
+    <div role="status" className="gpu-host-toast-announcement">{toast}</div>
+    <div ref={toastRef} {...{ popover: 'manual' }} className="gpu-host-copy-toast" aria-hidden="true"
+      data-failed={copyFeedback?.ok === false || undefined}>{toast}</div>
+    {state.status === 'ready' && state.hosts.length > 0 && <ul className="gpu-host-list" role="list">
       {state.hosts.map((host) => {
         const networkReady = host.networkAccess === 'existing' || host.networkAccess === 'accepted'
         const networkTone = networkReady ? 'success' : host.networkAccess === 'account-mismatch' ? 'error' : 'warn'
@@ -105,9 +129,14 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
             : host.workspaceStatus === 'requested' ? 'warn' : 'neutral'
         const workspaceBadgeKey = missingKey ? 'gpu.workspaceBadge.keyMissing' : `gpu.workspaceBadge.${host.workspaceStatus}`
         const canUseWorkspace = host.workspaceStatus === 'ready' && host.localIdentity && networkReady
-        const command = connection?.hostId === host.id ? connection.command : null
-        const guideOpen = Boolean(openGuides[host.id])
-        const guideId = `gpu-codex-guide-${host.id}`
+        const selected = connection?.hostId === host.id ? connection : null
+        const guideOpen = selected?.mode === 'codex'
+        const sshOpen = selected?.mode === 'ssh'
+        const sshOutcome = sshOpen ? selected.outcome : undefined
+        const guideId = `${panelId}-guide-${host.id}`
+        const sshId = `${panelId}-ssh-${host.id}`
+        const copied = copyFeedback?.ok === true && copyFeedback.hostId === host.id ? copyFeedback.target : null
+        const examplePrompt = t('gpu.workspace.codexExample', { host: host.name })
         const gpuSpec = (host.gpuModel || host.gpuCount !== null)
           ? `${host.gpuModel ?? ''}${host.gpuCount !== null ? (host.gpuModel ? ` × ${host.gpuCount}` : String(host.gpuCount)) : ''}`
           : null
@@ -135,26 +164,25 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
             </div>
           </header>
 
-          <dl className="gpu-host-meta">
-            <div className="gpu-host-meta-item">
-              <dt>Tailscale IP</dt>
-              <dd><code>{host.tailscaleIp}</code></dd>
-            </div>
-            {host.tailscaleDnsName && <div className="gpu-host-meta-item">
-              <dt>MagicDNS</dt>
-              <dd><code>{host.tailscaleDnsName}</code></dd>
-            </div>}
-            {host.workspaceStatus === 'unsupported' && <>
+          <div className="gpu-host-meta">
+            <dl className="gpu-host-meta-details">
               <div className="gpu-host-meta-item">
-                <dt>{t('gpu.sshUser')}</dt>
-                <dd><code>{host.sshUsername}</code></dd>
+                <dt>Tailscale IP</dt>
+                <dd><code>{host.tailscaleIp}</code></dd>
               </div>
-              <div className="gpu-host-meta-item">
-                <dt>{t('gpu.sshPort')}</dt>
-                <dd><code>{host.sshPort}</code></dd>
-              </div>
-            </>}
-          </dl>
+              {host.workspaceStatus === 'unsupported' && <>
+                <div className="gpu-host-meta-item">
+                  <dt>{t('gpu.sshUser')}</dt>
+                  <dd><code>{host.sshUsername}</code></dd>
+                </div>
+                <div className="gpu-host-meta-item">
+                  <dt>{t('gpu.sshPort')}</dt>
+                  <dd><code>{host.sshPort}</code></dd>
+                </div>
+              </>}
+            </dl>
+            {canUseWorkspace && <GpuUsagePanel hostId={host.id} hostName={host.name} send={send} t={t} />}
+          </div>
 
           {!networkReady && <p className="gpu-host-notice" data-tone={networkTone}>{t(`gpu.network.${host.networkAccess}`)}</p>}
           {missingKey && <p className="gpu-host-warning">{t('gpu.workspace.keyMissing')}</p>}
@@ -166,7 +194,7 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
             <div className="gpu-host-action-bar">
               <div className="plugin-update-actions">
                 <button type="button" aria-disabled={Boolean(actionHost) || undefined}
-                  onClick={() => { void workspaceAction(host, true) }}>{t('gpu.workspace.request')}</button>
+                  onClick={() => { void requestWorkspace(host) }}>{t('gpu.workspace.request')}</button>
               </div>
               <p className="gpu-host-status">{t('gpu.workspace.unrequested')}</p>
             </div>
@@ -176,7 +204,7 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
             <div className="gpu-host-action-bar">
               <button type="button" className="gpu-host-codex-toggle"
                 aria-expanded={guideOpen} aria-controls={guideId}
-                onClick={() => toggleGuide(host.id)}>
+                onClick={() => { void toggleConnection(host.id, 'codex') }}>
                 <span>{t('gpu.workspace.codexTitle')}</span>
                 <span className="gpu-host-tag gpu-host-tag-recommended">{t('gpu.workspace.recommended')}</span>
                 <svg className="gpu-host-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -184,18 +212,16 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
                 </svg>
               </button>
               <button type="button" className="gpu-host-ssh-toggle"
-                aria-disabled={Boolean(actionHost) || undefined} aria-expanded={command !== null}
-                onClick={() => toggleConnection(host)}>
+                aria-expanded={sshOpen} aria-controls={sshId}
+                onClick={() => { void toggleConnection(host.id, 'ssh') }}>
                 <span className="gpu-host-ssh-label">
-                  {t(command === null ? 'gpu.workspace.connect' : 'gpu.workspace.hideConnection')}
+                  {t(sshOpen ? 'gpu.workspace.hideConnection' : 'gpu.workspace.connect')}
                 </span>
                 <span className="gpu-host-tag gpu-host-tag-discouraged">{t('gpu.workspace.notRecommended')}</span>
               </button>
             </div>
-            {guideOpen && (() => {
-              const examplePrompt = t('gpu.workspace.codexExample', { host: host.name })
-              const copied = copiedHost === host.id
-              return <div id={guideId} className="gpu-host-codex-panel">
+            <div id={guideId} hidden={!guideOpen}>
+              {guideOpen && <div className="gpu-host-codex-panel">
                 <p>{t('gpu.workspace.codexHint')}</p>
                 <div className="gpu-host-prompt-box">
                   <div className="gpu-host-prompt-head">
@@ -205,16 +231,26 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
                       </svg>
                       {t('gpu.workspace.codexExampleLabel')}
                     </span>
-                    <button type="button" className="gpu-host-prompt-copy" data-copied={copied || undefined}
-                      onClick={() => { void copyPrompt(host.id, examplePrompt) }}>
-                      {t(copied ? 'gpu.workspace.copied' : 'gpu.workspace.copyExample')}
+                    <button type="button" className="gpu-host-copy" data-copied={copied === 'prompt' || undefined}
+                      onClick={() => { void copy(host.id, 'prompt', examplePrompt) }}>
+                      {t(copied === 'prompt' ? 'gpu.workspace.copied' : 'gpu.workspace.copyExample')}
                     </button>
                   </div>
                   <blockquote className="gpu-host-codex-example">{examplePrompt}</blockquote>
                 </div>
-              </div>
-            })()}
-            {command !== null && <p className="gpu-host-ssh-command" role="status"><code>{command}</code></p>}
+              </div>}
+            </div>
+            <div id={sshId} hidden={!sshOpen}>
+              {sshOpen && (!sshOutcome ? <p role="status">{t('gpu.workspace.preparingConnection')}</p>
+                : 'error' in sshOutcome ? <p role="alert">{sshOutcome.error}</p>
+                  : <div className="gpu-host-ssh-row">
+                    <pre className="gpu-host-ssh-command"><code>{sshOutcome.command}</code></pre>
+                    <button type="button" className="gpu-host-copy" data-copied={copied === 'ssh' || undefined}
+                      onClick={() => { void copy(host.id, 'ssh', sshOutcome.command) }}>
+                      {t(copied === 'ssh' ? 'gpu.workspace.copied' : 'gpu.workspace.copyCommand')}
+                    </button>
+                  </div>)}
+            </div>
           </div>}
         </li>
       })}

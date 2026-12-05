@@ -30,3 +30,14 @@ export interface GpuWorkspaceSummary {
   workspaceStatus: 'unsupported' | 'unrequested' | 'requested' | 'ready'
   localIdentity: boolean
 }
+
+export interface GpuUsageMemory {
+  usedMiB: number
+  totalMiB: number
+}
+
+export interface GpuUsageSnapshot {
+  cpuPercent: number | null
+  memory: GpuUsageMemory | null
+  gpus: Array<{ index: number; utilizationPercent: number | null; memory: GpuUsageMemory | null }>
+}

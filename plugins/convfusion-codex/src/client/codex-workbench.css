@@ -1321,13 +1321,36 @@ dialog::backdrop {
 
 .gpu-host-meta {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: 10px 20px;
-  margin: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
   padding: 12px 14px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 10px;
   background: var(--dsw-alias-bg-layer-2);
+}
+
+.gpu-host-meta-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.gpu-host-usage {
+  grid-column: 1 / -1;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--cf-type-meta);
+}
+
+.gpu-host-usage .gpu-host-meta-details {
+  margin-block-start: 8px;
+}
+
+.gpu-host-usage .gpu-host-meta-details + p {
+  margin-block-start: 6px;
 }
 
 .gpu-host-meta-item {
@@ -1476,7 +1499,7 @@ button.gpu-host-codex-toggle[aria-expanded="true"] .gpu-host-chevron {
   flex: none;
 }
 
-button.gpu-host-prompt-copy {
+button.gpu-host-copy {
   min-block-size: 24px;
   padding: 2px 9px;
   border: 1px solid var(--cf-control-border);
@@ -1493,16 +1516,24 @@ button.gpu-host-prompt-copy {
     color var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
-button.gpu-host-prompt-copy:hover {
+button.gpu-host-copy:hover {
   border-color: var(--cf-control-border-hover);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-button.gpu-host-prompt-copy[data-copied="true"] {
+button.gpu-host-copy[data-copied="true"] {
   border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 34%, transparent);
   background: var(--dsw-alias-state-success-tertiary);
   color: var(--dsw-alias-state-success-primary);
+}
+
+button.gpu-host-probe {
+  min-block-size: 32px;
+}
+
+button.gpu-host-probe[aria-disabled="true"] {
+  cursor: wait;
 }
 
 .gpu-host-codex-example {
@@ -1562,30 +1593,33 @@ button.gpu-host-ssh-toggle {
   transition: color var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
-button.gpu-host-ssh-toggle:hover:not([aria-disabled="true"]) {
+button.gpu-host-ssh-toggle:hover {
   color: var(--dsw-alias-label-secondary);
 }
 
-button.gpu-host-ssh-toggle:hover:not([aria-disabled="true"]) .gpu-host-ssh-label {
+button.gpu-host-ssh-toggle:hover .gpu-host-ssh-label {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-button.gpu-host-ssh-toggle:hover:not([aria-disabled="true"]) .gpu-host-tag-discouraged {
+button.gpu-host-ssh-toggle:hover .gpu-host-tag-discouraged {
   border-color: var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
 }
 
-.gpu-host-ssh-toggle[aria-disabled="true"] {
-  opacity: 0.6;
-  cursor: wait;
-}
-
-.gpu-host-list .gpu-host-ssh-command {
+.gpu-host-ssh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 9px;
   background: var(--dsw-alias-bg-layer-2);
+}
+
+.gpu-host-ssh-command {
+  margin: 0;
   color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-family-code);
   font-size: var(--cf-type-code);
@@ -1593,6 +1627,43 @@ button.gpu-host-ssh-toggle:hover:not([aria-disabled="true"]) .gpu-host-tag-disco
   white-space: nowrap;
   overflow-x: auto;
   user-select: all;
+}
+
+.gpu-host-toast-announcement {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gpu-host-copy-toast {
+  position: fixed;
+  z-index: 10;
+  inset: auto;
+  inset-inline-end: 16px;
+  inset-block-end: 16px;
+  max-inline-size: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--cf-shadow-dialog);
+  color: var(--dsw-alias-state-success-primary);
+  font-size: var(--cf-type-label);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.gpu-host-copy-toast[data-failed="true"] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.gpu-host-copy-toast:empty {
+  display: none;
 }
 
 /* ── Sync Request Modal ───────────────────────────────────────────────── */
@@ -1639,7 +1710,6 @@ button.gpu-host-ssh-toggle:hover:not([aria-disabled="true"]) .gpu-host-tag-disco
   .preferences-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .preferences-nav { display: flex; flex-wrap: wrap; }
   .gpu-host-list,
-  .gpu-host-meta { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (forced-colors: active) {

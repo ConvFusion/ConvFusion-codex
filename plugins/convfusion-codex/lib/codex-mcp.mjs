@@ -1808,9 +1808,9 @@ function parseTable(text) {
     return {};
   const out = {};
   for (const [root, value] of Object.entries(data)) {
-    const record = parseIdentity(value);
-    if (record)
-      out[root] = record;
+    const record2 = parseIdentity(value);
+    if (record2)
+      out[root] = record2;
   }
   return out;
 }
@@ -1835,10 +1835,10 @@ function createFileWorkIdentityStore(resolvePath) {
   };
   return {
     get: (researchRoot2) => load()[researchRoot2],
-    set: (researchRoot2, record) => {
+    set: (researchRoot2, record2) => {
       const table = load();
       const directoryIdentity = researchDirectoryIdentity(researchRoot2);
-      table[researchRoot2] = { ...record, directoryIdentity: directoryIdentity ?? void 0 };
+      table[researchRoot2] = { ...record2, directoryIdentity: directoryIdentity ?? void 0 };
       save(table);
     },
     remove: (researchRoot2) => {
@@ -2543,12 +2543,12 @@ async function fetchProjectFilesWithIdentity(base, apiKey, projectId, options = 
   if (!id)
     throw new ServerError("bad-request", "\u7F3A\u5C11 projectId\u3002");
   const body = await requestJson(base, `/projects/${encodeURIComponent(id)}/files${sourceQuery(options.source)}`, { method: "GET", apiKey: key }, options, "\u9879\u76EE\u6587\u4EF6\u5217\u8868");
-  const record = asRecord2(body);
-  const items = record?.items;
+  const record2 = asRecord2(body);
+  const items = record2?.items;
   if (!Array.isArray(items)) {
     throw new ServerError("bad-response", "\u9879\u76EE\u6587\u4EF6\u5217\u8868\u7F3A\u5C11 items \u5B57\u6BB5\u3002");
   }
-  const workspaceId = normalizeWorkspaceId(record?.workspace_id);
+  const workspaceId = normalizeWorkspaceId(record2?.workspace_id);
   const files = items.map((raw) => {
     const b = asRecord2(raw) ?? {};
     const fileId = asString2(b.id);
@@ -3400,10 +3400,10 @@ function parseTable2(text) {
     return {};
   const out = {};
   for (const [key, value] of Object.entries(data)) {
-    const record = parseRecord(value);
-    if (record) {
+    const record2 = parseRecord(value);
+    if (record2) {
       const { serverUrl, projectId, side } = parseSyncWatermarkKey(key);
-      out[syncWatermarkKey(serverUrl, projectId, side)] = record;
+      out[syncWatermarkKey(serverUrl, projectId, side)] = record2;
     }
   }
   return out;
@@ -8798,12 +8798,12 @@ function listStateUpdateLog(workspace) {
     return [];
   }
 }
-function appendStateUpdateRecord(workspace, record) {
-  appendUpdateLog(workspace, record);
+function appendStateUpdateRecord(workspace, record2) {
+  appendUpdateLog(workspace, record2);
 }
-function appendUpdateLog(workspace, record) {
+function appendUpdateLog(workspace, record2) {
   const log = listStateUpdateLog(workspace);
-  log.push(record);
+  log.push(record2);
   mkdirSync8(join13(workspace, PROPOSALS_DIR), { recursive: true });
   writeFileSync7(join13(workspace, UPDATE_LOG), JSON.stringify(log, null, 2) + "\n", "utf8");
 }
@@ -10759,10 +10759,10 @@ function toRecord(evaluation, options) {
     ...options.note ? { note: options.note } : {}
   };
 }
-function appendActionRecord(workspace, record) {
+function appendActionRecord(workspace, record2) {
   const path = actionLogPath(workspace);
   ensureDir2(path);
-  appendFileSync(path, `${JSON.stringify(record)}
+  appendFileSync(path, `${JSON.stringify(record2)}
 `, "utf8");
   return ACTION_LOG_FILE;
 }
@@ -10792,11 +10792,11 @@ function summariseActionRecords(workspace) {
     if (!line.trim())
       continue;
     try {
-      const record = JSON.parse(line);
+      const record2 = JSON.parse(line);
       count += 1;
-      if (record.feasible)
+      if (record2.feasible)
         inBudget += 1;
-      latest = record;
+      latest = record2;
     } catch {
     }
   }
@@ -12924,10 +12924,10 @@ function buildPublishContent(input) {
 import { existsSync as existsSync20, mkdirSync as mkdirSync16, readFileSync as readFileSync21, renameSync as renameSync3, writeFileSync as writeFileSync14 } from "node:fs";
 import { dirname as dirname8 } from "node:path";
 var KEY_SEP = "\0";
-function occupantMatches(record, workId, fingerprint) {
-  if (record.workId && record.workId !== workId)
+function occupantMatches(record2, workId, fingerprint) {
+  if (record2.workId && record2.workId !== workId)
     return false;
-  if (record.rootFingerprint && fingerprint && record.rootFingerprint !== fingerprint)
+  if (record2.rootFingerprint && fingerprint && record2.rootFingerprint !== fingerprint)
     return false;
   return true;
 }
@@ -12990,9 +12990,9 @@ function parseTable3(text) {
     return {};
   const out = {};
   for (const [key, value] of Object.entries(data)) {
-    const record = parseRecord2(value);
-    if (record)
-      out[publishedStoreKey(parsePublishedStoreKey(key).researchRoot, record.direction)] = record;
+    const record2 = parseRecord2(value);
+    if (record2)
+      out[publishedStoreKey(parsePublishedStoreKey(key).researchRoot, record2.direction)] = record2;
   }
   return out;
 }
@@ -13039,17 +13039,17 @@ function scopedOps(load, save, scope = {}) {
       const legacy = table[publishedStoreKey(root, direction)];
       return legacy && occupantMatches(legacy, id, fingerprint) ? legacy : void 0;
     },
-    set: (root, record) => {
+    set: (root, record2) => {
       const table = load();
       const id = idOf(root);
       const fingerprint = scope.fingerprintOf?.(root) ?? null;
-      const key = keyOf(root, record.direction);
+      const key = keyOf(root, record2.direction);
       table[key] = {
-        ...record,
+        ...record2,
         ...id ? { workId: id } : {},
         ...fingerprint ? { rootFingerprint: fingerprint } : {}
       };
-      const legacyKey = publishedStoreKey(root, record.direction);
+      const legacyKey = publishedStoreKey(root, record2.direction);
       if (legacyKey !== key)
         delete table[legacyKey];
       save(table);
@@ -13073,10 +13073,10 @@ function scopedOps(load, save, scope = {}) {
     updateByProject: (projectId, patch) => {
       const table = load();
       let hit = false;
-      for (const [key, record] of Object.entries(table)) {
-        if (record.projectId !== projectId)
+      for (const [key, record2] of Object.entries(table)) {
+        if (record2.projectId !== projectId)
           continue;
-        table[key] = { ...record, ...patch };
+        table[key] = { ...record2, ...patch };
         hit = true;
       }
       if (hit)
@@ -13087,10 +13087,10 @@ function scopedOps(load, save, scope = {}) {
 }
 function createMemoryPublishedStore(seed = {}, scope = {}) {
   const table = {};
-  for (const [key, record] of Object.entries(seed)) {
+  for (const [key, record2] of Object.entries(seed)) {
     const parsed = parsePublishedStoreKey(key);
-    const direction = record.direction ?? parsed.direction;
-    table[publishedStoreKey(parsed.researchRoot, direction)] = { ...record, direction };
+    const direction = record2.direction ?? parsed.direction;
+    table[publishedStoreKey(parsed.researchRoot, direction)] = { ...record2, direction };
   }
   return {
     /*
@@ -13857,9 +13857,9 @@ function createSettingsRpcHandler(deps) {
   let downloadProgress = null;
   let uploadProgress = null;
   const beginUploadProgress = (keys, totalFiles, totalBytes) => {
-    const record = { keys: [...new Set(keys.filter(Boolean))], doneFiles: 0, totalFiles, sentBytes: 0, totalBytes, running: true };
-    uploadProgress = record;
-    return record;
+    const record2 = { keys: [...new Set(keys.filter(Boolean))], doneFiles: 0, totalFiles, sentBytes: 0, totalBytes, running: true };
+    uploadProgress = record2;
+    return record2;
   };
   let versionCheckCache;
   let versionCheckPending;
@@ -13968,8 +13968,8 @@ function createSettingsRpcHandler(deps) {
     };
   };
   const publishedStore = deps.publishedStore ?? createMemoryPublishedStore();
-  const diffAgainstUploaded = async (researchRoot2, record) => {
-    const known = record?.files ?? {};
+  const diffAgainstUploaded = async (researchRoot2, record2) => {
+    const known = record2?.files ?? {};
     const changed = [];
     const unchanged = [];
     for (const [relPath, digest] of Object.entries(known)) {
@@ -13984,30 +13984,30 @@ function createSettingsRpcHandler(deps) {
     }
     return { changed, unchanged };
   };
-  const attributeRecord = async (root, record, workId, fingerprint, workName) => {
-    if (record.workId) {
+  const attributeRecord = async (root, record2, workId, fingerprint, workName) => {
+    if (record2.workId) {
       if (!workId)
         return "not-mine";
-      return record.workId === workId ? "mine" : "not-mine";
+      return record2.workId === workId ? "mine" : "not-mine";
     }
-    if (record.rootFingerprint) {
+    if (record2.rootFingerprint) {
       if (!fingerprint)
         return "unknown";
-      return record.rootFingerprint === fingerprint ? "mine" : "not-mine";
+      return record2.rootFingerprint === fingerprint ? "mine" : "not-mine";
     }
-    for (const [relPath, digest] of Object.entries(record.files ?? {}).slice(0, 3)) {
+    for (const [relPath, digest] of Object.entries(record2.files ?? {}).slice(0, 3)) {
       try {
         if (await fileDigest(resolve5(root, relPath)) === digest)
           return "mine";
       } catch {
       }
     }
-    const nameAtPublish = (record.title ?? "").trim();
+    const nameAtPublish = (record2.title ?? "").trim();
     if (!nameAtPublish)
       return "mine";
     return nameAtPublish === workName.trim() ? "mine" : "unknown";
   };
-  const hasConflictingPublication = (workId, fingerprint) => Boolean(fingerprint) && Object.values(publishedStore.all()).some((record) => record.workId === workId && record.rootFingerprint && record.rootFingerprint !== fingerprint);
+  const hasConflictingPublication = (workId, fingerprint) => Boolean(fingerprint) && Object.values(publishedStore.all()).some((record2) => record2.workId === workId && record2.rootFingerprint && record2.rootFingerprint !== fingerprint);
   const publicationIdentity = (root) => {
     const identity = readLocalIdentity(root, deps.workIdentity, { requireVerifiedMarker: true });
     if (identity.workspaceId && hasConflictingPublication(identity.workspaceId, researchRootFingerprint(root))) {
@@ -14084,7 +14084,7 @@ function createSettingsRpcHandler(deps) {
       throw new ServerError("bad-request", "\u672C\u5730\u8BB0\u5F55\u4E0E\u670D\u52A1\u5668\u4E0A\u7684\u53D1\u5E03\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
     }
     const uploadable = new Set(buildUploadPlan(root).categories.filter((category) => category.decision !== "excluded").flatMap((category) => category.files.map((file) => file.relPath)));
-    const record = {
+    const record2 = {
       direction: project.direction,
       projectId: project.id,
       workId,
@@ -14099,8 +14099,8 @@ function createSettingsRpcHandler(deps) {
       askingFee: project.askingFee,
       files: Object.fromEntries(catalogue.files.filter((file) => uploadable.has(file.relativePath)).map((file) => [file.relativePath, file.sha256]))
     };
-    publishedStore.set(root, record);
-    return record;
+    publishedStore.set(root, record2);
+    return record2;
   };
   const collectLocalWorks = async () => {
     const listed = deps.listLocalWorkspaces ? await deps.listLocalWorkspaces() : { available: false, reason: "\u5BBF\u4E3B\u672A\u63D0\u4F9B\u5DE5\u4F5C\u533A\u6CE8\u518C\u8868\u8BFB\u53D6\u63A5\u53E3", items: [] };
@@ -14136,19 +14136,19 @@ function createSettingsRpcHandler(deps) {
         if (identity.conflict)
           return rows;
         for (const direction of PROJECT_DIRECTIONS) {
-          const record = publishedStore.get(root, direction);
-          if (!record)
+          const record2 = publishedStore.get(root, direction);
+          if (!record2)
             continue;
-          const mine = await attributeRecord(root, record, idForAttr, fingerprintForAttr, workNameForAttr);
+          const mine = await attributeRecord(root, record2, idForAttr, fingerprintForAttr, workNameForAttr);
           if (mine !== "mine")
             continue;
           rows.push({
             direction,
-            projectId: record.projectId,
-            version: record.version,
-            updatedAt: record.updatedAt,
-            serverUrl: record.serverUrl,
-            accountId: record.accountId
+            projectId: record2.projectId,
+            version: record2.version,
+            updatedAt: record2.updatedAt,
+            serverUrl: record2.serverUrl,
+            accountId: record2.accountId
           });
         }
         return rows;
@@ -14196,14 +14196,14 @@ function createSettingsRpcHandler(deps) {
     if (targets.length === 0)
       return scoped;
     const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const checks = await Promise.all(targets.map(async ({ item, record }) => {
+    const checks = await Promise.all(targets.map(async ({ item, record: record2 }) => {
       try {
-        const project = await fetchProject(base, apiKey, record.projectId, netOptions());
-        return { item, record, visibility: project.visibility, workspaceId: project.workspaceId, gone: false };
+        const project = await fetchProject(base, apiKey, record2.projectId, netOptions());
+        return { item, record: record2, visibility: project.visibility, workspaceId: project.workspaceId, gone: false };
       } catch (e) {
         return {
           item,
-          record,
+          record: record2,
           visibility: null,
           workspaceId: void 0,
           gone: e instanceof ServerError && e.code === "not-found"
@@ -14213,13 +14213,13 @@ function createSettingsRpcHandler(deps) {
     for (const c of checks) {
       if (c.visibility === null && !c.gone)
         continue;
-      const record = publishedStore.get(c.item.researchRoot, c.record.direction);
-      if (!record || record.projectId !== c.record.projectId || publicationIdentity(c.item.researchRoot).conflict)
+      const record2 = publishedStore.get(c.item.researchRoot, c.record.direction);
+      if (!record2 || record2.projectId !== c.record.projectId || publicationIdentity(c.item.researchRoot).conflict)
         continue;
       if (c.gone)
         publishedStore.remove(c.item.researchRoot, c.record.direction);
       else
-        publishedStore.set(c.item.researchRoot, { ...record, serverVisibility: c.visibility, checkedAt });
+        publishedStore.set(c.item.researchRoot, { ...record2, serverVisibility: c.visibility, checkedAt });
     }
     for (const c of checks) {
       if (!c.workspaceId)
@@ -14264,25 +14264,25 @@ function createSettingsRpcHandler(deps) {
   };
   const recordOn = async (item, base, direction, workId) => {
     const root = item.root;
-    const record = publishedStore.get(root, direction);
-    if (!record)
+    const record2 = publishedStore.get(root, direction);
+    if (!record2)
       return void 0;
-    if (serverAddressKey(record.serverUrl) !== serverAddressKey(base))
+    if (serverAddressKey(record2.serverUrl) !== serverAddressKey(base))
       return void 0;
-    const mine = await attributeRecord(root, record, workId, researchRootFingerprint(root), researchWorkName(root, item.title).name);
-    return mine === "mine" ? record : void 0;
+    const mine = await attributeRecord(root, record2, workId, researchRootFingerprint(root), researchWorkName(root, item.title).name);
+    return mine === "mine" ? record2 : void 0;
   };
   const syncRecordsFromWorkList = (items) => {
     if (items.length === 0)
       return;
     const ids = new Set(items.map((it) => it.projectId));
     const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
-    for (const record of Object.values(publishedStore.all())) {
-      if (!ids.has(record.projectId))
+    for (const record2 of Object.values(publishedStore.all())) {
+      if (!ids.has(record2.projectId))
         continue;
-      if (record.serverVisibility === "PUBLISHED" && record.checkedAt)
+      if (record2.serverVisibility === "PUBLISHED" && record2.checkedAt)
         continue;
-      publishedStore.updateByProject(record.projectId, { serverVisibility: "PUBLISHED", checkedAt });
+      publishedStore.updateByProject(record2.projectId, { serverVisibility: "PUBLISHED", checkedAt });
     }
   };
   const dispatch = async (endpoint, payload, downloadControl, upload) => {
@@ -14740,9 +14740,9 @@ function createSettingsRpcHandler(deps) {
           const serverProjects = apiKey ? await fetchProjects(base, apiKey, netOptions()).catch(() => []) : [];
           if (apiKey && serverProjects.length > 0) {
             await Promise.all(items.map(async (item) => {
-              const record = await recoverPublication({ root: item.researchRoot, title: item.title }, base, apiKey, async () => serverProjects).catch(() => void 0);
-              if (record?.workId)
-                item.workId = record.workId;
+              const record2 = await recoverPublication({ root: item.researchRoot, title: item.title }, base, apiKey, async () => serverProjects).catch(() => void 0);
+              if (record2?.workId)
+                item.workId = record2.workId;
             }));
           }
           const publishedRemote = serverProjects.filter((p2) => p2.visibility === "PUBLISHED");
@@ -14799,34 +14799,34 @@ function createSettingsRpcHandler(deps) {
               detached: true
             });
           }
-          for (const record of Object.values(publishedStore.all())) {
-            if (attachedProjects.has(record.projectId))
+          for (const record2 of Object.values(publishedStore.all())) {
+            if (attachedProjects.has(record2.projectId))
               continue;
-            if (servedProjects.has(record.projectId))
+            if (servedProjects.has(record2.projectId))
               continue;
-            if (serverAddressKey(record.serverUrl) !== baseKey)
+            if (serverAddressKey(record2.serverUrl) !== baseKey)
               continue;
-            servedProjects.add(record.projectId);
-            const key = record.workId ?? `project:${record.projectId}`;
+            servedProjects.add(record2.projectId);
+            const key = record2.workId ?? `project:${record2.projectId}`;
             const existing = detachedById.get(key);
             const row = {
-              direction: record.direction,
-              projectId: record.projectId,
-              version: record.version,
-              updatedAt: record.updatedAt,
-              serverUrl: record.serverUrl,
-              accountId: record.accountId
+              direction: record2.direction,
+              projectId: record2.projectId,
+              version: record2.version,
+              updatedAt: record2.updatedAt,
+              serverUrl: record2.serverUrl,
+              accountId: record2.accountId
             };
             if (existing) {
               existing.published.push(row);
               continue;
             }
-            const name = (record.title ?? "").trim() || record.workId || record.projectId;
+            const name = (record2.title ?? "").trim() || record2.workId || record2.projectId;
             detachedById.set(key, {
               id: `published:${key}`,
               title: name,
               workName: name,
-              workId: record.workId ?? null,
+              workId: record2.workId ?? null,
               // 没有研究根：它现在不在这个会话工作区里
               path: "",
               researchRoot: "",
@@ -14836,7 +14836,7 @@ function createSettingsRpcHandler(deps) {
               counts: [],
               paper: false,
               clarity: "unknown",
-              updatedAt: record.updatedAt,
+              updatedAt: record2.updatedAt,
               published: [row],
               detached: true
             });
@@ -14890,7 +14890,7 @@ function createSettingsRpcHandler(deps) {
           const directory = source.directory;
           const localIdentity = publicationIdentity(source.root);
           const fingerprint = researchRootFingerprint(source.root);
-          const record = localIdentity.conflict ? void 0 : await recordOn(source, base, direction, localIdentity.workspaceId);
+          const record2 = localIdentity.conflict ? void 0 : await recordOn(source, base, direction, localIdentity.workspaceId);
           const publicationTarget = createHash2("sha256").update(JSON.stringify([
             base,
             direction,
@@ -14898,14 +14898,14 @@ function createSettingsRpcHandler(deps) {
             fingerprint,
             localIdentity.workspaceId,
             localIdentity.conflict,
-            record?.projectId
+            record2?.projectId
           ])).digest("hex");
-          const remembered = record?.selection ?? null;
+          const remembered = record2?.selection ?? null;
           const recommended = plan.categories.filter((c) => c.decision === "recommended").flatMap((c) => c.files.filter((f) => !f.relPath.endsWith("/")).map((f) => f.relPath));
           const exist = /* @__PURE__ */ new Set([...recommended, ...plan.categories.filter((c) => c.decision === "optional").flatMap((c) => c.files.map((f) => f.relPath))]);
           const effective = remembered === null ? recommended : [.../* @__PURE__ */ new Set([...remembered.filter((r) => exist.has(r)), ...recommended])];
-          const diff = await diffAgainstUploaded(source.root, record);
-          const knownFiles = record?.files ?? {};
+          const diff = await diffAgainstUploaded(source.root, record2);
+          const knownFiles = record2?.files ?? {};
           const added = effective.filter((r) => !(r in knownFiles));
           const changedAll = [.../* @__PURE__ */ new Set([...diff.changed, ...added])];
           const usage = apiKey ? await fetchUsage(resolveServerUrl(config, env()).url, apiKey, netOptions()) : null;
@@ -14924,7 +14924,7 @@ function createSettingsRpcHandler(deps) {
               direction,
               publicationTarget,
               identityConflict: localIdentity.conflict,
-              canPublishAsNew: Boolean(localIdentity.conflict || localIdentity.workspaceId || record),
+              canPublishAsNew: Boolean(localIdentity.conflict || localIdentity.workspaceId || record2),
               plan,
               /** 对话框的初始勾选。 */
               selection: effective,
@@ -14938,7 +14938,7 @@ function createSettingsRpcHandler(deps) {
                * （上次发布时用的价格），用于把对话框预填成"现在网络上挂的那个价"。
                * `null` = 还没挂过价。旧记录没有这个字段 → 也是 `null`，界面用价目参考的默认档。
                */
-              askingFee: typeof record?.askingFee === "number" ? record.askingFee : null,
+              askingFee: typeof record2?.askingFee === "number" ? record2.askingFee : null,
               /**
                * **价目参考**（服务器 `/mentorship/price-guide`）：下拉列表的档位来源。
                *
@@ -15236,7 +15236,7 @@ function createSettingsRpcHandler(deps) {
               }
             }
             const now = (/* @__PURE__ */ new Date()).toISOString();
-            const record = {
+            const record2 = {
               direction,
               projectId,
               // 这次用的名字（下次用它判断"要不要改名"）
@@ -15256,7 +15256,7 @@ function createSettingsRpcHandler(deps) {
             checkDirectory();
             if (created)
               rememberIdentity(workIdForWrite);
-            publishedStore.set(source.root, record);
+            publishedStore.set(source.root, record2);
             return {
               ok: true,
               value: {
@@ -17557,6 +17557,122 @@ import { existsSync as existsSync31, lstatSync as lstatSync2, mkdtempSync, readF
 import { isIP } from "node:net";
 import { homedir as homedir4 } from "node:os";
 import { dirname as dirname15, join as join30, resolve as resolve10 } from "node:path";
+
+// lib/codex/gpu-usage.js
+import { execFile as execFile2 } from "node:child_process";
+var usageScript = String.raw`
+import json
+import subprocess
+import time
+
+def cpu_times():
+    with open("/proc/stat") as stats:
+        fields = stats.readline().split()
+    if fields[0] != "cpu" or len(fields) < 9:
+        raise ValueError("CPU counters are unavailable")
+    counters = [int(value) for value in fields[1:9]]
+    return sum(counters), counters[3] + counters[4]
+
+def cpu_usage():
+    try:
+        total_before, idle_before = cpu_times()
+        time.sleep(0.5)
+        total_after, idle_after = cpu_times()
+        elapsed = total_after - total_before
+        idle = idle_after - idle_before
+        if elapsed > 0 and 0 <= idle <= elapsed:
+            return round(100 * (elapsed - idle) / elapsed, 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+def memory_usage():
+    try:
+        with open("/proc/meminfo") as stats:
+            fields = dict(line.split(":", 1) for line in stats)
+        total = int(fields["MemTotal"].split()[0])
+        available = int(fields["MemAvailable"].split()[0])
+        return {"usedMiB": (total - available) / 1024, "totalMiB": total / 1024}
+    except (OSError, ValueError, KeyError, IndexError):
+        return None
+
+def number(value):
+    return int(value) if value.isdecimal() else None
+
+def gpu_usage():
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=index,utilization.gpu,memory.used,memory.total",
+             "--format=csv,noheader,nounits"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True, timeout=4,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    rows = []
+    for line in result.stdout.splitlines():
+        fields = [value.strip() for value in line.split(",")]
+        if len(fields) == 4 and fields[0].isdecimal():
+            index, utilization, used, total = map(number, fields)
+            rows.append({"index": index, "utilizationPercent": utilization,
+                         "memory": {"usedMiB": used, "totalMiB": total}})
+    return rows
+
+print(json.dumps({"cpuPercent": cpu_usage(), "memory": memory_usage(), "gpus": gpu_usage()}))
+`;
+async function probeGpuUsage(configPath, alias) {
+  return new Promise((resolve13) => {
+    const child = execFile2("ssh", ["-T", "-o", "ClearAllForwardings=yes", "-F", configPath, alias, "/usr/bin/python3", "-I", "-"], {
+      encoding: "utf8",
+      timeout: 16e3,
+      maxBuffer: 64 * 1024,
+      windowsHide: true
+    }, (error2, stdout) => resolve13(error2 ? null : parseUsage(stdout)));
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(usageScript);
+  });
+}
+function parseUsage(stdout) {
+  let raw;
+  try {
+    raw = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  const snapshot3 = record(raw);
+  if (!snapshot3)
+    return null;
+  const cpuPercent = percent2(snapshot3.cpuPercent);
+  const memory = memoryUsage(snapshot3.memory);
+  const gpus = /* @__PURE__ */ new Map();
+  for (const item of Array.isArray(snapshot3.gpus) ? snapshot3.gpus : []) {
+    const gpu = record(item);
+    const index = gpu?.index;
+    if (!gpu || typeof index !== "number" || !Number.isSafeInteger(index) || index < 0)
+      continue;
+    gpus.set(index, { index, utilizationPercent: percent2(gpu.utilizationPercent), memory: memoryUsage(gpu.memory) });
+  }
+  if (cpuPercent === null && !memory && ![...gpus.values()].some((gpu) => gpu.utilizationPercent !== null || gpu.memory)) {
+    return null;
+  }
+  return { cpuPercent, memory, gpus: [...gpus.values()] };
+}
+function record(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+function percent2(value) {
+  return typeof value === "number" && value >= 0 && value <= 100 ? value : null;
+}
+function memoryUsage(value) {
+  const memory = record(value);
+  const usedMiB = memory?.usedMiB;
+  const totalMiB = memory?.totalMiB;
+  if (typeof usedMiB !== "number" || typeof totalMiB !== "number" || !Number.isFinite(totalMiB) || totalMiB <= 0 || usedMiB < 0 || !(usedMiB <= totalMiB))
+    return null;
+  return { usedMiB, totalMiB };
+}
+
+// lib/codex/gpu-workspaces.js
 var uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 var ed25519 = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
 async function gpuWorkspaceAccess(config, env, options, action, hostId) {
@@ -17601,13 +17717,12 @@ async function gpuWorkspaceAccess(config, env, options, action, hostId) {
   if (identity?.fingerprint !== workspace.keyFingerprint) {
     return failure2("gpu-key-mismatch", "\u5F53\u524D\u8BBE\u5907\u6CA1\u6709\u8FD9\u5957\u5B9E\u9A8C\u73AF\u5883\u5DF2\u767B\u8BB0\u7684\u5BC6\u94A5\u3002");
   }
-  if (action === "activity") {
-    const status = await fetchGpuActivity(base, apiKey, host.id, { ...options, timeoutMs: 1e4 });
-    return { ok: true, value: { status } };
-  }
+  const activity = action === "activity" ? fetchGpuActivity(base, apiKey, host.id, { ...options, timeoutMs: 1e4 }) : null;
   const address = host.tailscaleIp;
   const port = workspace.sshPort;
   if (!uuid.test(workspace.id) || !ed25519.test(workspace.hostPublicKey) || !Number.isInteger(port) || port < 1024 || port > 65535 || !isIP(address)) {
+    if (activity)
+      return { ok: true, value: { status: await activity, usage: null } };
     return failure2("gpu-workspace-invalid", "Docker \u5B9E\u9A8C\u73AF\u5883\u7684 SSH \u4FE1\u606F\u65E0\u6548\u3002");
   }
   const alias = `convfusion-gpu-${workspace.id}`;
@@ -17615,30 +17730,45 @@ async function gpuWorkspaceAccess(config, env, options, action, hostId) {
   const configPath = join30(connection, "ssh-config");
   const knownHosts = join30(connection, "known_hosts");
   const privateKey = join30(directory, "id_ed25519");
-  withPrivateLock(configPath, () => {
-    writeFileSync20(knownHosts, `${alias} ${workspace.hostPublicKey}
+  try {
+    withPrivateLock(configPath, () => {
+      writeFileSync20(knownHosts, `${alias} ${workspace.hostPublicKey}
 `, { mode: 384 });
-    writeFileSync20(configPath, [
-      `Host ${alias}`,
-      `  HostName ${address}`,
-      `  Port ${port}`,
-      "  User research",
-      `  IdentityFile ${sshPath(privateKey)}`,
-      "  IdentitiesOnly yes",
-      "  IdentityAgent none",
-      `  UserKnownHostsFile ${sshPath(knownHosts)}`,
-      "  GlobalKnownHostsFile none",
-      `  HostKeyAlias ${alias}`,
-      "  StrictHostKeyChecking yes",
-      "  HostKeyAlgorithms ssh-ed25519",
-      "  UpdateHostKeys no",
-      "  BatchMode yes",
-      "  PasswordAuthentication no",
-      "  KbdInteractiveAuthentication no",
-      "  ConnectTimeout 10",
-      ""
-    ].join("\n"), { mode: 384 });
-  });
+      writeFileSync20(configPath, [
+        `Host ${alias}`,
+        `  HostName ${address}`,
+        `  Port ${port}`,
+        "  User research",
+        `  IdentityFile ${sshPath(privateKey)}`,
+        "  IdentitiesOnly yes",
+        "  IdentityAgent none",
+        `  UserKnownHostsFile ${sshPath(knownHosts)}`,
+        "  GlobalKnownHostsFile none",
+        `  HostKeyAlias ${alias}`,
+        "  StrictHostKeyChecking yes",
+        "  HostKeyAlgorithms ssh-ed25519",
+        "  UpdateHostKeys no",
+        "  BatchMode yes",
+        "  PasswordAuthentication no",
+        "  KbdInteractiveAuthentication no",
+        "  ConnectTimeout 10",
+        ""
+      ].join("\n"), { mode: 384 });
+    });
+  } catch (error2) {
+    if (activity)
+      return { ok: true, value: { status: await activity, usage: null } };
+    throw error2;
+  }
+  const probeUsage = options.probeUsage ?? probeGpuUsage;
+  if (activity) {
+    const [status, usage] = await Promise.all([activity, probeUsage(configPath, alias)]);
+    return { ok: true, value: { status, usage } };
+  }
+  if (action === "usage") {
+    const usage = await probeUsage(configPath, alias);
+    return usage ? { ok: true, value: usage } : failure2("gpu-usage-unavailable", "\u65E0\u6CD5\u8BFB\u53D6\u8D44\u6E90\u7528\u91CF\uFF0C\u8BF7\u68C0\u67E5 Tailscale \u8FDE\u63A5\u540E\u91CD\u8BD5\u3002");
+  }
   const quotedPath = process.platform === "win32" ? `'${configPath.replaceAll("'", "''")}'` : `'${configPath.replaceAll("'", "'\\''")}'`;
   return { ok: true, value: {
     hostId: host.id,
@@ -17898,11 +18028,15 @@ function createCodexUiHost(options = {}) {
       "gpu/workspaces": "list",
       "gpu/workspace-request": "request",
       "gpu/workspace-connection": "connection",
-      "gpu/workspace-activity": "activity"
+      "gpu/workspace-activity": "activity",
+      "gpu/workspace-usage": "usage"
     };
     if (Object.hasOwn(gpuAction, endpoint)) {
       try {
-        return await gpuWorkspaceAccess(getConfig(), env, { fetchImpl: options.fetchImpl }, gpuAction[endpoint], payload?.hostId);
+        return await gpuWorkspaceAccess(getConfig(), env, {
+          fetchImpl: options.fetchImpl,
+          probeUsage: options.probeGpuUsage
+        }, gpuAction[endpoint], payload?.hostId);
       } catch (error2) {
         if (error2 instanceof ServerError) {
           if (error2.httpStatus === 404) return failure("gpu-hosts-unavailable", "\u5F53\u524D\u670D\u52A1\u5668\u6682\u4E0D\u652F\u6301\u6B64 GPU \u529F\u80FD\u3002");
@@ -28708,13 +28842,13 @@ recorded \u2192 ${v.path ?? ""}` : "";
         const answered = a.answer !== void 0;
         const evaluation = answered ? evaluateAnswer(state, String(a.answer), level) : evaluateDesign(state, structured ?? null);
         if (action === "record") {
-          const record = toRecord(evaluation, {
+          const record2 = toRecord(evaluation, {
             level,
             answer: answered ? String(a.answer) : null,
             design: structured ?? null,
             ...a.note !== void 0 ? { note: String(a.note) } : {}
           });
-          const path = appendActionRecord(workspace, record);
+          const path = appendActionRecord(workspace, record2);
           return losslessJson({
             ok: true,
             action,
@@ -28723,7 +28857,7 @@ recorded \u2192 ${v.path ?? ""}` : "";
             path,
             state,
             evaluation,
-            record
+            record: record2
           });
         }
         return losslessJson({
@@ -29561,7 +29695,7 @@ var codexTools = [
 ];
 var gpuTool = {
   name: "research_gpu_hosts",
-  description: "List assigned GPU Docker workspaces, check current GPU usage, or prepare a pinned SSH connection. Before launching a GPU experiment, use activity. If busy, tell the user another workload is using this host and wait for their choice before launching. The user may choose to run concurrently. An unknown result means usage could not be checked. Connection returns ssh_argv without connecting or sending files.",
+  description: "List assigned GPU Docker workspaces, check current resource usage, or prepare a pinned SSH connection. Activity returns a shared GPU workload status and, through the assigned workspace SSH connection, a snapshot of CPU, RAM, and each visible GPU\u2019s utilization and VRAM. Missing metrics are unavailable. Before launching a GPU experiment, use activity. If busy, tell the user another workload is using this host and wait for their choice before launching. If status is unknown, shared workload activity could not be checked. Connection returns ssh_argv without connecting or sending files.",
   parameters: {
     action: { type: "string", enum: ["list", "activity", "connection"] },
     host_id: { type: "string", description: "Assigned host ID returned by list. Required for activity and connection." }

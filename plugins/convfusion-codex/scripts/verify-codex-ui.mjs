@@ -21,6 +21,15 @@ let gpuHostsSupported = true
 let gpuRows = []
 let gpuActivity = 'busy'
 const gpuWorkspaceId = '7b9a8c51-4a1a-4ba1-8422-f8d445e372aa'
+const gpuUsage = {
+  cpuPercent: 22.5, memory: { usedMiB: 8192, totalMiB: 32768 },
+  gpus: [
+    { index: 0, utilizationPercent: 0, memory: { usedMiB: 124, totalMiB: 24576 } },
+    { index: 1, utilizationPercent: 84, memory: { usedMiB: 11584, totalMiB: 24576 } },
+  ],
+}
+let probeResult = gpuUsage
+let probeCalls = 0
 let gpuPublicKey
 const gbBytes = 1024 ** 3
 let capacityBytes = gbBytes
@@ -28,7 +37,7 @@ let available = 100
 let bytesPerToken = gbBytes
 let losePurchaseResponse = true
 const purchases = new Map()
-const host = createCodexUiHost({ home, env: { CONVFUSION_ENV: 'production', CONVFUSION_GPU_SSH_HOME: gpuSshHome }, fetchImpl: async (url, options) => {
+async function fixtureFetch(url, options) {
   calls.push({ url, method: options.method })
   assert.equal(options.headers.authorization, `Bearer ${key}`)
   if (url.endsWith('/auth/me')) return new Response(JSON.stringify({ id: 'offline-account', email: 'fixture@example.com', display_name: 'Offline fixture', status: 'ACTIVE', roles: ['RESEARCHER'] }), { status: 200 })
@@ -89,7 +98,20 @@ const host = createCodexUiHost({ home, env: { CONVFUSION_ENV: 'production', CONV
     return Response.json(emailPreferences)
   }
   throw new Error(`Unexpected request: ${url}`)
-} })
+}
+const host = createCodexUiHost({
+  home, env: { CONVFUSION_ENV: 'production', CONVFUSION_GPU_SSH_HOME: gpuSshHome },
+  fetchImpl: fixtureFetch,
+  probeGpuUsage: async (configPath, alias) => {
+    probeCalls += 1
+    const config = execFileSync('ssh', ['-T', '-G', '-F', configPath, alias], { encoding: 'utf8' })
+    assert.match(config, /^hostname 100\.80\.12\.34$/m)
+    assert.match(config, /^port 2333$/m)
+    assert.ok(config.split('\n').includes(`hostkeyalias ${alias}`))
+    assert.match(await readFile(configPath, 'utf8'), /StrictHostKeyChecking yes/)
+    return probeResult
+  },
+})
 try {
   assert.equal(compareVersions('0.6.2-codex.10', '0.6.2-codex.9'), 1)
   assert.equal(compareVersions('0.6.2-codex.1', '0.6.2-codex.2'), -1)
@@ -174,13 +196,19 @@ try {
   assert.equal((await workspaceCall('workspace-request', { hostId: assignedHostId })).ok, true)
   assert.equal((await workspaceCall('workspaces')).value[0].localIdentity, true)
   assert.equal((await workspaceCall('workspace-connection', { hostId: assignedHostId })).error.code, 'gpu-network-pending')
+  assert.equal((await workspaceCall('workspace-usage', { hostId: assignedHostId })).error.code, 'gpu-network-pending')
+  assert.equal(probeCalls, 0)
   gpuRows[0].network_access = 'accepted'
   Object.assign(gpuRows[0].workspace, { status: 'ready', ssh_port: 2333, host_public_key: gpuPublicKey })
-  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'busy' })
+  assert.deepEqual((await workspaceCall('workspace-usage', { hostId: assignedHostId })).value, gpuUsage)
+  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'busy', usage: gpuUsage })
   gpuActivity = 'idle'
-  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'idle' })
+  probeResult = null
+  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'idle', usage: null })
+  assert.equal((await workspaceCall('workspace-usage', { hostId: assignedHostId })).error.code, 'gpu-usage-unavailable')
   gpuActivity = null
-  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'unknown' })
+  probeResult = gpuUsage
+  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'unknown', usage: gpuUsage })
   const connection = await workspaceCall('workspace-connection', { hostId: assignedHostId })
   assert.equal(connection.ok, true)
   const configuration = await readFile(connection.value.configPath, 'utf8')

@@ -1,7 +1,10 @@
 import { type Config } from '../config.js';
 import { type ServerRequestOptions } from '../server-client.js';
-type Action = 'list' | 'request' | 'connection' | 'activity';
-export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEnv, options: ServerRequestOptions, action: Action, hostId?: string): Promise<{
+import { probeGpuUsage } from './gpu-usage.js';
+type Action = 'list' | 'request' | 'connection' | 'activity' | 'usage';
+export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEnv, options: ServerRequestOptions & {
+    probeUsage?: typeof probeGpuUsage;
+}, action: Action, hostId?: string): Promise<{
     ok: false;
     error: {
         code: string;
@@ -27,6 +30,7 @@ export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEn
     value: {
         requested: boolean;
         status?: undefined;
+        usage?: undefined;
         hostId?: undefined;
         hostName?: undefined;
         alias?: undefined;
@@ -39,6 +43,7 @@ export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEn
     ok: true;
     value: {
         status: "unknown" | "busy" | "idle";
+        usage: import("../client/gpu-host-types.js").GpuUsageSnapshot | null;
         requested?: undefined;
         hostId?: undefined;
         hostName?: undefined;
@@ -48,6 +53,9 @@ export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEn
         sshArgv?: undefined;
         command?: undefined;
     };
+} | {
+    ok: true;
+    value: import("../client/gpu-host-types.js").GpuUsageSnapshot;
 } | {
     ok: true;
     value: {
@@ -60,6 +68,7 @@ export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEn
         command: string;
         requested?: undefined;
         status?: undefined;
+        usage?: undefined;
     };
 }>;
 export {};
