@@ -1,12 +1,12 @@
 /** Native Codex lifecycle adapter. It observes assets and requests native continuation; no agent loop. */
 import { isAbsolute, join, resolve, relative, sep } from 'node:path'
-import { existsSync, mkdirSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { codexResearchContext } from './context.js'
 import { codexHome, stateKey, readPrivateJson, writePrivateJson, withPrivateLock, registerCodexWorkspace } from './storage.js'
 import { createFileCustomizationStore } from '../research/skill-customization.js'
 import { effectiveSkillContentById } from '../research/library.js'
-import { isResearchWorkspace, researchWorkspaceOf } from '../research/workspace.js'
+import { codexResearchWorkspace, writeCodexWorkspaceMarker } from './workspace.js'
 import { syncPlanHistoryDetailed } from '../research/plan-library.js'
 import { captureProgress, diffProgress, buildTurnReport, type ProgressSnapshot, type TurnProgressReport } from '../research/progress.js'
 import { DEFAULT_AUTO_CONTINUE, shouldAutoContinue } from '../research/advance.js'
@@ -37,28 +37,47 @@ export function requestsResearchContinuation(prompt: string): boolean {
 function contextOutput(event: string, text: string): Record<string, unknown> {
   return text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {}
 }
+
+function prepareMentionedWorkspace(input: LifecycleInput, root: string): Record<string, unknown> {
+  if (input.hook_event_name !== 'UserPromptSubmit' || input.permission_mode === 'plan') return {}
+  const prompt = input.prompt ?? ''
+  // The desktop composer serializes an explicit plugin mention as a Markdown link.
+  const mentionsConvFusion = /(?<![\\`])\[@[^\[\]\r\n]+\]\(plugin:\/\/convfusion-codex@[a-z0-9][a-z0-9._-]*\)/i.test(prompt)
+  const skipsWorkspaceCreation = /不(?:要|必|用)?(?:创建|建立|新建)\s*(?:(?:研究)?工作区|workspace\b)|(?:do not|don't) (?:create|initialize) (?:a |the )?(?:research )?workspace/i.test(prompt)
+  if (!mentionsConvFusion || isReadOnlyRequest(prompt) || skipsWorkspaceCreation ||
+      existsSync(join(root, 'plugins', 'convfusion-codex', '.codex-plugin', 'plugin.json'))) return {}
+  return contextOutput(input.hook_event_name,
+    'The user explicitly mentioned ConvFusion in a folder without a research project. If the request is just the mention or asks to start a project, ask for the research topic when it is missing. Once the user supplies a clear topic, call research_workspace with action init and the current task root. Do not pre-create an empty workspace/ directory. For other explicit requests, follow the requested operation without initializing.')
+}
+
 export function handleLifecycle(input: LifecycleInput, env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
   if (!input || typeof input.cwd !== 'string' || !isAbsolute(input.cwd) || typeof input.session_id !== 'string' || !input.session_id) return {}
-  const root = realpathSync(input.cwd)
+  let root: string
+  try { root = realpathSync(input.cwd) } catch { return {} }
   const plugin = realpathSync(fileURLToPath(new URL('../..', import.meta.url)))
   const fromPlugin = relative(plugin, root)
   if (!fromPlugin || (fromPlugin !== '..' && !fromPlugin.startsWith(`..${sep}`) && !isAbsolute(fromPlugin))) return {}
-  const ws = researchWorkspaceOf(root)
-  const research = isResearchWorkspace(ws)
+  const ws = codexResearchWorkspace(root)
+  if (!ws) return prepareMentionedWorkspace(input, root)
+  const event = input.hook_event_name
+  const planning = input.permission_mode === 'plan'
+  if (!planning && (event === 'SessionStart' || (event === 'UserPromptSubmit' && !isReadOnlyRequest(input.prompt ?? '')))) {
+    try { writeCodexWorkspaceMarker(ws) } catch { /* Read-only folders still work through legacy detection. */ }
+  }
   const home = resolve(codexHome(env))
   registerCodexWorkspace(home, root)
   const store = createFileCustomizationStore(() => join(home, 'skill-customizations.json'))
   const skillContent = (id: string) => effectiveSkillContentById(id, store)
   const decisionConfig = readPrivateJson<{ decisionAssistEnabled?: boolean }>(join(home, 'config.json'), {})
   const researchContext = (prompt = '') => codexResearchContext(root, prompt, store, decisionConfig)
+  const skillPath = join(plugin, 'skills', 'convfusion-research', 'SKILL.md')
+  const activeContext = (prompt = '') => `ConvFusion research workspace active. For ConvFusion workflows, read ${JSON.stringify(skillPath)}.\n\n${researchContext(prompt)}`.trimEnd()
   const path = join(home, 'sessions', `${stateKey(`${root}\n${input.session_id}`)}.json`)
   return withPrivateLock(path, () => {
     const state = readPrivateJson<SessionState>(path, {
       root, sessionId: input.session_id, readOnly: true, interrupted: false, canContinue: false,
       rounds: 0, staleRounds: 0, turn: 0, observations: [],
     })
-    const event = input.hook_event_name
-    const planning = input.permission_mode === 'plan'
     state.observations = [...state.observations, { event, ...(input.tool_name ? { tool: input.tool_name } : {}) }].slice(-64)
     let output: Record<string, unknown> = {}
     if (event === 'UserPromptSubmit') {
@@ -71,28 +90,16 @@ export function handleLifecycle(input: LifecycleInput, env: NodeJS.ProcessEnv = 
       }
       state.pendingContinuation = undefined
       state.lastStop = undefined; state.lastOutput = undefined
-      state.baseline = research ? captureProgress(ws, skillContent) : undefined
-      if (research && !state.readOnly && !planning) syncPlanHistoryDetailed(ws)
-      output = contextOutput(event, researchContext(prompt))
-      // The desktop composer serializes plugin mentions as Markdown links in the submitted prompt.
-      const mentionsConvFusion = /(?<![\\`])\[@[^\[\]\r\n]+\]\(plugin:\/\/convfusion-codex@[a-z0-9][a-z0-9._-]*\)/i.test(prompt)
-      const skipsWorkspaceCreation = /不(?:要|必|用)?(?:创建|建立|新建)\s*(?:(?:研究)?工作区|workspace\b)|(?:do not|don't) (?:create|initialize) (?:a |the )?(?:research )?workspace/i.test(prompt)
-      if (mentionsConvFusion && !continuation && !state.readOnly && !research &&
-          !skipsWorkspaceCreation &&
-          !existsSync(join(root, 'plugins', 'convfusion-codex', '.codex-plugin', 'plugin.json'))) {
-        try {
-          mkdirSync(ws, { recursive: true })
-        } catch {
-          output.systemMessage = 'ConvFusion could not create workspace/. Check that the task directory is writable and workspace is a directory.'
-        }
-      }
+      state.baseline = captureProgress(ws, skillContent)
+      if (!state.readOnly && !planning) syncPlanHistoryDetailed(ws)
+      output = contextOutput(event, activeContext(prompt))
     } else if (event === 'SessionStart' || event === 'PreToolUse') {
-      if (research && !state.baseline && event === 'PreToolUse') state.baseline = captureProgress(ws, skillContent)
-      if (research && event === 'PreToolUse' && !state.readOnly && !planning && !state.interrupted) syncPlanHistoryDetailed(ws)
-      output = contextOutput(event, researchContext())
+      if (!state.baseline && event === 'PreToolUse') state.baseline = captureProgress(ws, skillContent)
+      if (event === 'PreToolUse' && !state.readOnly && !planning && !state.interrupted) syncPlanHistoryDetailed(ws)
+      output = contextOutput(event, event === 'SessionStart' ? activeContext() : researchContext())
     } else if (event === 'Interrupt') {
       state.interrupted = true; state.pendingContinuation = undefined
-    } else if (event === 'Stop' && research) {
+    } else if (event === 'Stop') {
       // Duplicate delivery must neither consume another continuation nor replace its baseline.
       const stopId = input.turn_id || 'current'
       if (state.lastStop === stopId) return input.stop_hook_active ? {} : state.lastOutput ?? {}

@@ -10,7 +10,7 @@ Every tool receives the task's absolute `workspace_root`. New research data belo
 
 Use `research_context` to obtain current research guidance and `research_methods` to read customized methods. The method library lives at `skills/convfusion-research/references/` and contains 57 methods plus the sync operation. The source library is read-only; personal customizations are separate.
 
-Packaged native Hooks handle SessionStart, UserPromptSubmit, PreToolUse, Stop and Interrupt. Session/user/tool boundaries refresh the same effective context as `research_context`, including the shared research and language guide. Hooks register encountered task directories; the long-lived workbench refreshes that registry from disk. No internal Codex database or transcript format is assumed.
+Packaged native Hooks handle SessionStart, UserPromptSubmit, PreToolUse, Stop and Interrupt. They refresh the same effective context as `research_context` and register recognized research workspaces. Detection uses the local `.convfusion/workspace.json` marker alongside the research files, with support for previous ConvFusion definition formats. A standalone explicit plugin mention in an ordinary directory requests setup and asks for a topic before initialization.
 
 Codex must trust the installed hook definitions before running them. Installation alone does not activate them. Without trusted hooks, explicit MCP and Skill entrypoints still work; automatic context, native-edit snapshot capture and turn reports cannot be claimed as active. Shared DSH compatibility source remains available but is not the Codex runtime entrypoint.
 

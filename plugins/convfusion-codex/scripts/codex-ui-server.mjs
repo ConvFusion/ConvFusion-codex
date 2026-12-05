@@ -13,7 +13,7 @@ import { createFileSyncNoteStore } from '../lib/research/sync-note.js'
 import { createFileWorkIdentityStore, readLocalIdentity, researchDirectoryIdentity, researchRootFingerprint } from '../lib/research/work-identity.js'
 import { effectiveSkillContentById } from '../lib/research/library.js'
 import { listSystemSkills } from '../lib/research/skills.js'
-import { isResearchWorkspace, researchWorkspaceOf } from '../lib/research/workspace.js'
+import { codexResearchTarget, codexResearchWorkspace } from '../lib/codex/workspace.js'
 import { codexResearchContext } from '../lib/codex/context.js'
 import { codexHome, stateKey, readPrivateJson as readJson, writePrivateJson, readCodexWorkspaces, registerCodexWorkspace, resolveCodexThreadWorkspace } from '../lib/codex/storage.js'
 import { latestCodexTurn } from '../lib/codex/lifecycle.js'
@@ -149,6 +149,7 @@ export function createCodexUiHost(options = {}) {
     fetchImpl: options.fetchImpl ?? globalThis.fetch,
     resolvePath: () => path('skill-customizations.json'),
     resolveSessionWorkspace: (id) => workspaces.get(id)?.path,
+    resolveProgressWorkspace: codexResearchWorkspace,
     listLocalWorkspaces: async () => ({ available: true, items: workspaceRows() }),
     paidBriefStore: createFilePaidBriefStore(() => path('paid-briefs.json')),
     publishedStore: createFilePublishedStore(() => path('published.json'), {
@@ -167,14 +168,14 @@ export function createCodexUiHost(options = {}) {
     return [...workspaces.values()].filter((row) => { try { return statSync(row.path).isDirectory() } catch { return false } })
   }
   const exportMethods = (root, full = false) => {
-    const researchRoot = researchWorkspaceOf(root)
+    const researchRoot = codexResearchTarget(root)
     const { markdown, ...result } = writeMethodsExport(researchRoot, { store, full })
     return { ...result, path: isAbsolute(result.path) ? result.path : join(researchRoot, result.path) }
   }
   const bootstrap = (root) => {
     const row = root ? registerWorkspace(root) : null
     let research = false
-    try { research = Boolean(row && isResearchWorkspace(researchWorkspaceOf(row.path))) } catch { /* Keep the default view available. */ }
+    try { research = Boolean(row && codexResearchWorkspace(row.path)) } catch { /* Keep the default view available. */ }
     return {
       workspaceRoot: row?.path ?? null, sessionId: row?.id ?? null, title: row?.title ?? '研究工作台',
       version: pkg.version, autoCheckUpdates: autoCheckUpdates(), downloadTasks: true,
@@ -265,8 +266,9 @@ export function createCodexUiHost(options = {}) {
   const prepareSync = (root, zip) => {
     const resolved = resolveZipReference(String(zip), root)
     if (!resolved.ok) return { ok: false, ...resolved }
-    const facts = collectSyncFacts({ zip: resolved.path, sessionWorkspace: root, researchRoot: researchWorkspaceOf(root), noteStore: syncNotes, identityStore: workIdentity })
-    return { ok: facts.zipOk, facts, instructions: buildSyncText(facts, researchWorkspaceOf(root) === root ? '' : 'workspace') }
+    const researchRoot = codexResearchTarget(root)
+    const facts = collectSyncFacts({ zip: resolved.path, sessionWorkspace: root, researchRoot, noteStore: syncNotes, identityStore: workIdentity })
+    return { ok: facts.zipOk, facts, instructions: buildSyncText(facts, researchRoot === root ? '' : 'workspace') }
   }
   const uiHtml = () => readFileSync(join(pluginRoot, 'lib/codex-ui.html'), 'utf8')
   const sessionInfo = (token, state) => ({
@@ -289,7 +291,7 @@ export function createCodexUiHost(options = {}) {
     if (root === undefined) {
       const inferred = resolveCodexThreadWorkspace(home, requestMeta)
       try {
-        if (inferred && (progressOnly || isResearchWorkspace(researchWorkspaceOf(inferred)))) selected = registerWorkspace(inferred).path
+        if (inferred && codexResearchWorkspace(inferred)) selected = registerWorkspace(inferred).path
       } catch { /* An invalid automatic binding leaves the page without a workspace. */ }
     }
     if (!launch) launch = (async () => {

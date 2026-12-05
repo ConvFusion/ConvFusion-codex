@@ -1,11 +1,14 @@
 import { collectResearchContext, renderResearchContext, RESEARCH_GUIDE_TEXT } from '../research/context.js';
 import { effectiveSkillContentById } from '../research/library.js';
-import { researchWorkspaceOf } from '../research/workspace.js';
+import { codexResearchWorkspace } from './workspace.js';
 import { decisionAssistGuidance } from './decision-assist-display.js';
 /** One context path for native hooks and explicit MCP refreshes, including effective methods. */
 export function codexResearchContext(root, input, store, config = {}) {
+    const workspace = codexResearchWorkspace(root);
+    if (!workspace)
+        return '';
     const context = renderResearchContext(collectResearchContext({
-        workspace: researchWorkspaceOf(root), sessionWorkspace: root, userInput: input,
+        workspace, sessionWorkspace: root, userInput: input,
         skillContent: (id) => effectiveSkillContentById(id, store),
     }), input);
     if (!context)

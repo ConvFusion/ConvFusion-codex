@@ -16,7 +16,9 @@ try {
   const requests = [
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
     { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-    call(3, 'research_methods'), call(4, 'research_workspace', { action: 'init', topic: 'Standalone install verification' }),
+    call(9, 'research_methods'),
+    call(4, 'research_workspace', { action: 'init', topic: 'Standalone install verification' }),
+    call(3, 'research_methods'),
     call(5, 'research_context'),
     { jsonrpc: '2.0', id: 6, method: 'resources/read', params: { uri: 'ui://convfusion/workbench-v1.html' } },
     { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'research_ui', arguments: {} } },
@@ -28,6 +30,7 @@ try {
   const responses = new Map(result.stdout.trim().split('\n').map((line) => { const msg = JSON.parse(line); return [msg.id, msg] }))
   assert.equal(responses.size, requests.length)
   assert.equal(responses.get(2).result.tools.length, 25)
+  assert.deepEqual(responses.get(9).result, { content: [], structuredContent: { status: 'inactive' } })
   assert.equal(responses.get(3).result.structuredContent.methods.length, 58)
   assert.equal(responses.get(4).result.isError, false)
   assert.equal(responses.get(5).result.isError, false)

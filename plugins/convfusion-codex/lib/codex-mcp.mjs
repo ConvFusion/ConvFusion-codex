@@ -1,15 +1,15 @@
 import { createRequire as __codexCreateRequire } from 'node:module'; const require = __codexCreateRequire(import.meta.url);
 
 // scripts/convfusion-mcp.mjs
-import { readFileSync as readFileSync32 } from "node:fs";
-import { isAbsolute as isAbsolute12, resolve as resolve12 } from "node:path";
+import { lstatSync as lstatSync3, readFileSync as readFileSync33 } from "node:fs";
+import { isAbsolute as isAbsolute12, join as join41, resolve as resolve12 } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // scripts/codex-ui-server.mjs
 import { createServer } from "node:http";
 import { createHash as createHash6, randomBytes as randomBytes4 } from "node:crypto";
-import { accessSync, constants, existsSync as existsSync32, readFileSync as readFileSync28, realpathSync as realpathSync5, statSync as statSync12 } from "node:fs";
-import { basename as basename5, dirname as dirname16, isAbsolute as isAbsolute9, join as join31, resolve as resolve11, relative as relative7, sep as sep5 } from "node:path";
+import { accessSync, constants, existsSync as existsSync33, readFileSync as readFileSync29, realpathSync as realpathSync5, statSync as statSync13 } from "node:fs";
+import { basename as basename5, dirname as dirname17, isAbsolute as isAbsolute9, join as join32, resolve as resolve11, relative as relative7, sep as sep5 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // lib/codex/uploads.js
@@ -4777,6 +4777,24 @@ function firstHeading(source) {
 }
 function stripFrontmatter2(source) {
   return source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+}
+function parseFrontmatter2(source) {
+  const m = source.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!m)
+    return {};
+  const out = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith("#"))
+      continue;
+    const idx = line.indexOf(":");
+    if (idx <= 0)
+      continue;
+    const key = line.slice(0, idx).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key))
+      continue;
+    out[key] = line.slice(idx + 1).trim().replace(/^["']|["']$/g, "");
+  }
+  return out;
 }
 function isResearchWorkspace(dir) {
   try {
@@ -14359,7 +14377,7 @@ function createSettingsRpcHandler(deps) {
         case "progress/workspace": {
           const sessionId = asString3(p.sessionId);
           const sessionWorkspace = deps.resolveSessionWorkspace?.(sessionId);
-          const root = sessionWorkspace ? researchWorkspaceOf(sessionWorkspace) : void 0;
+          const root = sessionWorkspace ? (deps.resolveProgressWorkspace ?? researchWorkspaceOf)(sessionWorkspace) : void 0;
           if (!root || !isResearchWorkspace(root)) {
             return {
               ok: true,
@@ -16130,6 +16148,71 @@ function createFileSyncNoteStore(resolvePath) {
   };
 }
 
+// lib/codex/workspace.js
+import { existsSync as existsSync25, mkdirSync as mkdirSync19, readFileSync as readFileSync25, statSync as statSync9, writeFileSync as writeFileSync17 } from "node:fs";
+import { dirname as dirname12, join as join24 } from "node:path";
+var MARKER = ".convfusion/workspace.json";
+var FORMAT = "convfusion-workspace";
+function isFile(path) {
+  try {
+    return statSync9(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch {
+    return false;
+  }
+}
+function readWorkspaceFile(path) {
+  try {
+    if (isFile(path))
+      return readFileSync25(path, "utf8");
+  } catch {
+  }
+  return void 0;
+}
+function isCodexResearchWorkspace(root) {
+  const projectPath2 = join24(root, PROJECT_FILE);
+  const statePath2 = join24(root, RESEARCH_STATE_FILE);
+  if (!isFile(projectPath2) && !isFile(statePath2))
+    return false;
+  const marker = readWorkspaceFile(join24(root, MARKER));
+  if (marker) {
+    try {
+      const data = JSON.parse(marker);
+      if (data?.format === FORMAT && data.version === 1)
+        return true;
+    } catch {
+    }
+  }
+  const project = readWorkspaceFile(projectPath2) ?? "";
+  const projectData = parseFrontmatter2(project);
+  if (projectData.type === "research-project" || /^# Research Project\s*$/m.test(project) && /^## Research Statement\s*$/m.test(project))
+    return true;
+  const state = readWorkspaceFile(statePath2) ?? "";
+  return parseFrontmatter2(state).type === "research-state" || Boolean(projectData.topic && /^# Research State\s*$/m.test(state));
+}
+function codexResearchWorkspace(taskRoot) {
+  const nested = join24(taskRoot, RESEARCH_ROOT_DIR);
+  if (isCodexResearchWorkspace(nested))
+    return nested;
+  if (isCodexResearchWorkspace(taskRoot))
+    return taskRoot;
+  return void 0;
+}
+function codexResearchTarget(taskRoot) {
+  return codexResearchWorkspace(taskRoot) ?? join24(taskRoot, RESEARCH_ROOT_DIR);
+}
+function writeCodexWorkspaceMarker(root) {
+  const path = join24(root, MARKER);
+  if (existsSync25(path))
+    return;
+  mkdirSync19(dirname12(path), { recursive: true });
+  try {
+    writeFileSync17(path, JSON.stringify({ format: FORMAT, version: 1 }, null, 2) + "\n", { flag: "wx" });
+  } catch (error2) {
+    if (error2.code !== "EEXIST")
+      throw error2;
+  }
+}
+
 // lib/research/context.js
 import { isAbsolute as isAbsolute5, relative as relative5, resolve as resolve7 } from "node:path";
 
@@ -16197,10 +16280,10 @@ function renderUnmetPrerequisites(status) {
 }
 
 // lib/research/plan-library.js
-import { existsSync as existsSync25, mkdirSync as mkdirSync19, readFileSync as readFileSync25, readdirSync as readdirSync15, rmSync as rmSync8, writeFileSync as writeFileSync17 } from "node:fs";
-import { join as join24 } from "node:path";
+import { existsSync as existsSync26, mkdirSync as mkdirSync20, readFileSync as readFileSync26, readdirSync as readdirSync15, rmSync as rmSync8, writeFileSync as writeFileSync18 } from "node:fs";
+import { join as join25 } from "node:path";
 function planHistoryDir(workspace, id) {
-  return join24(workspace, PLAN_HISTORY_DIR, id);
+  return join25(workspace, PLAN_HISTORY_DIR, id);
 }
 function loadPlanLibrary(workspace) {
   const docs = listPlanDocuments(workspace);
@@ -16226,8 +16309,8 @@ function isPlanWriteError(v) {
   return typeof v === "object" && v !== null && "error" in v;
 }
 function ensurePlansDir(workspace) {
-  const dir = join24(workspace, PLANS_DIR);
-  mkdirSync19(dir, { recursive: true });
+  const dir = join25(workspace, PLANS_DIR);
+  mkdirSync20(dir, { recursive: true });
   return dir;
 }
 function planSectionsTemplate(input) {
@@ -16279,12 +16362,12 @@ function createPlan(workspace, input) {
     };
   }
   const dir = ensurePlansDir(workspace);
-  const file = join24(dir, `${id}.md`);
-  if (existsSync25(file))
+  const file = join25(dir, `${id}.md`);
+  if (existsSync26(file))
     return { error: `Plan \`${id}\` \u5DF2\u5B58\u5728\u3002` };
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const sections = input.sections ?? planSectionsTemplate(input);
-  writeFileSync17(file, serializePlanDocument({
+  writeFileSync18(file, serializePlanDocument({
     name,
     type: input.type ?? "research-plan",
     status: input.status ?? "draft",
@@ -16304,7 +16387,7 @@ function updatePlanMeta(workspace, id, patch) {
   const doc = readPlan(workspace, id);
   if (!doc)
     return { error: `\u627E\u4E0D\u5230 Plan \`${id}\`\u3002` };
-  writeFileSync17(doc.path, serializePlanDocument({
+  writeFileSync18(doc.path, serializePlanDocument({
     name: patch.name ?? doc.name,
     type: patch.type ?? doc.type,
     status: doc.status,
@@ -16326,7 +16409,7 @@ function setPlanStatus(workspace, id, status) {
     return { error: `\u627E\u4E0D\u5230 Plan \`${id}\`\u3002` };
   if (!canTransition(doc.status, status))
     return { error: transitionError(doc.status, status) };
-  writeFileSync17(doc.path, serializePlanDocument({
+  writeFileSync18(doc.path, serializePlanDocument({
     name: doc.name,
     type: doc.type,
     status,
@@ -16371,7 +16454,7 @@ function archivePlanVersion(workspace, doc, note) {
   const dir = planHistoryDir(workspace, doc.id);
   let current;
   try {
-    current = readFileSync25(doc.path, "utf8");
+    current = readFileSync26(doc.path, "utf8");
   } catch {
     return void 0;
   }
@@ -16385,8 +16468,8 @@ function archivePlanVersion(workspace, doc, note) {
   const seq = String(existing.length + 1).padStart(3, "0");
   const header = `<!-- archived: ${(/* @__PURE__ */ new Date()).toISOString()} \u2014 plan_version: ${doc.version}${note ? ` \u2014 ${note}` : ""} -->
 `;
-  mkdirSync19(dir, { recursive: true });
-  writeFileSync17(join24(dir, `v${seq}.md`), header + current, "utf8");
+  mkdirSync20(dir, { recursive: true });
+  writeFileSync18(join25(dir, `v${seq}.md`), header + current, "utf8");
   return `${PLAN_HISTORY_DIR}/${doc.id}/v${seq}.md`;
 }
 function syncPlanHistoryDetailed(workspace) {
@@ -16399,9 +16482,9 @@ function syncPlanHistoryDetailed(workspace) {
   return out;
 }
 function readPlanVersion(workspace, id, version2) {
-  const file = join24(planHistoryDir(workspace, id), `v${version2.replace(/^v/i, "")}.md`);
+  const file = join25(planHistoryDir(workspace, id), `v${version2.replace(/^v/i, "")}.md`);
   try {
-    return readFileSync25(file, "utf8");
+    return readFileSync26(file, "utf8");
   } catch {
     return void 0;
   }
@@ -16431,7 +16514,7 @@ function revisePlan(workspace, id, input) {
     return { error: `\u627E\u4E0D\u5230 Plan \`${id}\`\u3002` };
   archivePlanVersion(workspace, before, input.note);
   if (input.body !== void 0) {
-    writeFileSync17(before.path, input.body, "utf8");
+    writeFileSync18(before.path, input.body, "utf8");
   }
   const nextVersion = bumpPlanVersion(before.version, input.bump ?? "minor");
   return updatePlanMeta(workspace, id, { version: nextVersion });
@@ -16832,8 +16915,11 @@ Make the involvement prominent: use a standalone bold DCRM decision-assistance l
 
 // lib/codex/context.js
 function codexResearchContext(root, input, store, config = {}) {
+  const workspace = codexResearchWorkspace(root);
+  if (!workspace)
+    return "";
   const context = renderResearchContext(collectResearchContext({
-    workspace: researchWorkspaceOf(root),
+    workspace,
     sessionWorkspace: root,
     userInput: input,
     skillContent: (id) => effectiveSkillContentById(id, store)
@@ -16850,39 +16936,39 @@ ${decisionAssistGuidance(config.decisionAssistEnabled !== false)}`;
 
 // lib/codex/storage.js
 import { createHash as createHash3, randomBytes as randomBytes2 } from "node:crypto";
-import { existsSync as existsSync26, readFileSync as readFileSync26, mkdirSync as mkdirSync20, writeFileSync as writeFileSync18, renameSync as renameSync6, chmodSync, realpathSync as realpathSync3, statSync as statSync9, openSync as openSync2, closeSync as closeSync2, unlinkSync as unlinkSync2 } from "node:fs";
+import { existsSync as existsSync27, readFileSync as readFileSync27, mkdirSync as mkdirSync21, writeFileSync as writeFileSync19, renameSync as renameSync6, chmodSync, realpathSync as realpathSync3, statSync as statSync10, openSync as openSync2, closeSync as closeSync2, unlinkSync as unlinkSync2 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename2, dirname as dirname12, isAbsolute as isAbsolute6, join as join25 } from "node:path";
+import { basename as basename2, dirname as dirname13, isAbsolute as isAbsolute6, join as join26 } from "node:path";
 function codexHome(env = process.env) {
-  return env.CONVFUSION_CODEX_HOME || join25(env.CODEX_HOME || join25(homedir3(), ".codex"), "convfusion");
+  return env.CONVFUSION_CODEX_HOME || join26(env.CODEX_HOME || join26(homedir3(), ".codex"), "convfusion");
 }
 function stateKey(value) {
   return createHash3("sha256").update(value).digest("hex").slice(0, 24);
 }
 function readPrivateJson(path, fallback) {
-  return existsSync26(path) ? JSON.parse(readFileSync26(path, "utf8")) : fallback;
+  return existsSync27(path) ? JSON.parse(readFileSync27(path, "utf8")) : fallback;
 }
 function writePrivateJson(path, value) {
-  mkdirSync20(dirname12(path), { recursive: true, mode: 448 });
+  mkdirSync21(dirname13(path), { recursive: true, mode: 448 });
   const temp = `${path}.${randomBytes2(8).toString("hex")}.tmp`;
-  writeFileSync18(temp, JSON.stringify(value, null, 2) + "\n", { mode: 384, flag: "wx" });
+  writeFileSync19(temp, JSON.stringify(value, null, 2) + "\n", { mode: 384, flag: "wx" });
   renameSync6(temp, path);
   chmodSync(path, 384);
 }
 function withPrivateLock(path, work) {
-  mkdirSync20(dirname12(path), { recursive: true, mode: 448 });
+  mkdirSync21(dirname13(path), { recursive: true, mode: 448 });
   const lock = `${path}.lock`;
   let fd;
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       fd = openSync2(lock, "wx", 384);
-      writeFileSync18(fd, String(process.pid));
+      writeFileSync19(fd, String(process.pid));
       break;
     } catch (error2) {
       if (error2.code !== "EEXIST")
         throw error2;
       try {
-        const owner = Number(readFileSync26(lock, "utf8"));
+        const owner = Number(readFileSync27(lock, "utf8"));
         if (Number.isInteger(owner) && owner > 0) {
           try {
             process.kill(owner, 0);
@@ -16908,10 +16994,10 @@ function withPrivateLock(path, work) {
   }
 }
 function readCodexWorkspaces(home) {
-  const rows = readPrivateJson(join25(home, "workspaces.json"), []);
+  const rows = readPrivateJson(join26(home, "workspaces.json"), []);
   return Array.isArray(rows) ? rows.filter((row) => {
     try {
-      return typeof row?.path === "string" && isAbsolute6(row.path) && typeof row.id === "string" && statSync9(row.path).isDirectory();
+      return typeof row?.path === "string" && isAbsolute6(row.path) && typeof row.id === "string" && statSync10(row.path).isDirectory();
     } catch {
       return false;
     }
@@ -16920,9 +17006,9 @@ function readCodexWorkspaces(home) {
 function registerCodexWorkspace(home, root) {
   const path = realpathSync3(root);
   const row = { id: stateKey(path), path, title: basename2(path), updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  withPrivateLock(join25(home, "workspaces.json"), () => {
+  withPrivateLock(join26(home, "workspaces.json"), () => {
     const rows = readCodexWorkspaces(home).filter((old) => old.id !== row.id);
-    writePrivateJson(join25(home, "workspaces.json"), [row, ...rows]);
+    writePrivateJson(join26(home, "workspaces.json"), [row, ...rows]);
   });
   return row;
 }
@@ -16941,7 +17027,7 @@ function resolveCodexThreadWorkspace(home, metadata) {
     for (const row of readCodexWorkspaces(home)) {
       try {
         const root = realpathSync3(row.path);
-        const state = readPrivateJson(join25(home, "sessions", `${stateKey(`${root}
+        const state = readPrivateJson(join26(home, "sessions", `${stateKey(`${root}
 ${sessionId}`)}.json`), null);
         if (state?.sessionId === sessionId && state.root === root)
           matches.add(root);
@@ -16955,15 +17041,15 @@ ${sessionId}`)}.json`), null);
 }
 
 // lib/codex/lifecycle.js
-import { isAbsolute as isAbsolute7, join as join26, resolve as resolve8, relative as relative6, sep as sep4 } from "node:path";
-import { existsSync as existsSync27, mkdirSync as mkdirSync21, realpathSync as realpathSync4 } from "node:fs";
+import { isAbsolute as isAbsolute7, join as join27, resolve as resolve8, relative as relative6, sep as sep4 } from "node:path";
+import { existsSync as existsSync28, realpathSync as realpathSync4 } from "node:fs";
 function latestCodexTurn(home, root) {
-  return readPrivateJson(join26(home, "reports", `${stateKey(realpathSync4(root))}.json`), null);
+  return readPrivateJson(join27(home, "reports", `${stateKey(realpathSync4(root))}.json`), null);
 }
 
 // lib/research/methods-export.js
-import { existsSync as existsSync28, mkdirSync as mkdirSync22, writeFileSync as writeFileSync19 } from "node:fs";
-import { join as join27 } from "node:path";
+import { existsSync as existsSync29, mkdirSync as mkdirSync22, writeFileSync as writeFileSync20 } from "node:fs";
+import { join as join28 } from "node:path";
 var METHODS_EXPORT_FILE = "research/methods-export.md";
 function groupByCategory(docs) {
   const groups = /* @__PURE__ */ new Map();
@@ -17062,17 +17148,17 @@ function buildMethodsExport(opts = {}) {
 function writeMethodsExport(workspace, opts = {}) {
   const result = buildMethodsExport(opts);
   const rel = opts.path?.trim() || METHODS_EXPORT_FILE;
-  const abs = join27(workspace, rel);
+  const abs = join28(workspace, rel);
   const dir = abs.slice(0, abs.lastIndexOf("/"));
-  if (dir && !existsSync28(dir))
+  if (dir && !existsSync29(dir))
     mkdirSync22(dir, { recursive: true });
-  writeFileSync19(abs, result.markdown, "utf8");
+  writeFileSync20(abs, result.markdown, "utf8");
   return { ...result, path: rel };
 }
 
 // lib/research/sync-request.js
-import { closeSync as closeSync3, existsSync as existsSync29, openSync as openSync3, readdirSync as readdirSync16, readSync, statSync as statSync10 } from "node:fs";
-import { basename as basename3, dirname as dirname13, isAbsolute as isAbsolute8, join as join28, resolve as resolve9 } from "node:path";
+import { closeSync as closeSync3, existsSync as existsSync30, openSync as openSync3, readdirSync as readdirSync16, readSync, statSync as statSync11 } from "node:fs";
+import { basename as basename3, dirname as dirname14, isAbsolute as isAbsolute8, join as join29, resolve as resolve9 } from "node:path";
 function normalizeZipRef(ref, sessionWorkspace) {
   let s = ref.trim();
   if (s.startsWith('@"') && s.endsWith('"') && s.length > 2)
@@ -17089,9 +17175,9 @@ function resolveZipReference(ref, sessionWorkspace) {
   if (!ref.trim()) {
     return { ok: false, path, error: "\u6CA1\u6709\u7ED9\u51FA\u538B\u7F29\u5305", candidates: [] };
   }
-  if (existsSync29(path)) {
+  if (existsSync30(path)) {
     try {
-      if (!statSync10(path).isFile()) {
+      if (!statSync11(path).isFile()) {
         return { ok: false, path, error: `${path} \u4E0D\u662F\u6587\u4EF6`, candidates: [] };
       }
     } catch {
@@ -17101,10 +17187,10 @@ function resolveZipReference(ref, sessionWorkspace) {
   return { ok: false, path, error: `\u627E\u4E0D\u5230\u8FD9\u4E2A\u6587\u4EF6\uFF1A${path}`, candidates: siblingCandidates(path) };
 }
 function siblingCandidates(path) {
-  const dir = dirname13(path);
+  const dir = dirname14(path);
   const base = basename3(path).replace(/\.zip$/i, "");
   try {
-    return readdirSync16(dir).filter((name) => new RegExp(`^${escapeRe(base)}(?:-\\d+)?\\.zip$`, "i").test(name)).filter((name) => name !== basename3(path)).sort().map((name) => join28(dir, name));
+    return readdirSync16(dir).filter((name) => new RegExp(`^${escapeRe(base)}(?:-\\d+)?\\.zip$`, "i").test(name)).filter((name) => name !== basename3(path)).sort().map((name) => join29(dir, name));
   } catch {
     return [];
   }
@@ -17116,7 +17202,7 @@ var ZIP_MAGIC = Buffer.from([80, 75, 3, 4]);
 function inspectZip(path) {
   let bytes = 0;
   try {
-    bytes = statSync10(path).size;
+    bytes = statSync11(path).size;
   } catch {
     return { ok: false, bytes: 0, error: `\u8BFB\u4E0D\u5230\u8FD9\u4E2A\u6587\u4EF6\uFF1A${path}` };
   }
@@ -17135,7 +17221,7 @@ function inspectZip(path) {
       error: `${basename3(path)} \u4E0D\u662F ZIP \u6587\u4EF6\uFF08\u5F00\u5934\u4E0D\u662F PK\\x03\\x04\uFF09\u2014\u2014 \u53EF\u80FD\u8FD8\u6CA1\u4E0B\u5B8C\uFF0C\u6216\u8005\u9009\u9519\u4E86\u6587\u4EF6`
     };
   }
-  const part = newestPart(dirname13(path));
+  const part = newestPart(dirname14(path));
   const notice = part ? `${basename3(path)} \u65C1\u8FB9\u8FD8\u6709\u6CA1\u5199\u5B8C\u7684\u4E0B\u8F7D\u7247\u6BB5 ${basename3(part)}\uFF0C\u786E\u8BA4\u8FD9\u6B21\u4E0B\u8F7D\u5DF2\u5B8C\u6210` : void 0;
   return notice ? { ok: true, bytes, notice } : { ok: true, bytes };
 }
@@ -17151,10 +17237,10 @@ function readHead(path, length) {
 }
 function newestPart(dir) {
   try {
-    const parts = readdirSync16(dir).filter((name) => name.startsWith(".convfusion-") && name.endsWith(".part")).map((name) => join28(dir, name));
+    const parts = readdirSync16(dir).filter((name) => name.startsWith(".convfusion-") && name.endsWith(".part")).map((name) => join29(dir, name));
     if (parts.length === 0)
       return null;
-    return parts.sort((a, b) => statSync10(b).mtimeMs - statSync10(a).mtimeMs)[0] ?? null;
+    return parts.sort((a, b) => statSync11(b).mtimeMs - statSync11(a).mtimeMs)[0] ?? null;
   } catch {
     return null;
   }
@@ -17166,9 +17252,9 @@ function collectSyncFacts(input) {
   const root = input.researchRoot;
   const note = input.noteStore?.get(input.zip);
   const local = readLocalIdentity(root, input.identityStore);
-  const hasResearch = hasProjectDefinition(root) || existsSync29(join28(root, "research-state.md"));
+  const hasResearch = hasProjectDefinition(root) || existsSync30(join29(root, "research-state.md"));
   const status = syncStatusOf(judgeWorkspace({
-    exists: existsSync29(root),
+    exists: existsSync30(root),
     hasResearch,
     localWorkspaceId: local.workspaceId,
     remoteWorkspaceId: note?.remoteWorkspaceId ?? null
@@ -17225,7 +17311,7 @@ function buildSyncText(facts, rootPrefix) {
   if (facts.localTopic)
     lines.push(`- \u672C\u673A\u7814\u7A76\u7684\u4E3B\u9898\uFF1A${facts.localTopic}`);
   if (facts.localWorkspaceId) {
-    lines.push(`- \u672C\u673A\u6807\u8BC6\uFF1A\`${join28(facts.researchRoot, ".convfusion", "work.json")}\` \u2192 \`${facts.localWorkspaceId}\``);
+    lines.push(`- \u672C\u673A\u6807\u8BC6\uFF1A\`${join29(facts.researchRoot, ".convfusion", "work.json")}\` \u2192 \`${facts.localWorkspaceId}\``);
   } else {
     lines.push("- \u672C\u673A\u6807\u8BC6\uFF1A\u8BFB\u4E0D\u5230\uFF08\u6CA1\u6709 `.convfusion/work.json`\uFF09");
   }
@@ -17250,14 +17336,14 @@ function buildSyncText(facts, rootPrefix) {
 
 // lib/codex/downloads.js
 import { createHash as createHash4, randomBytes as randomBytes3 } from "node:crypto";
-import { existsSync as existsSync30, statSync as statSync11, unlinkSync as unlinkSync3 } from "node:fs";
-import { dirname as dirname14, join as join29, basename as basename4 } from "node:path";
+import { existsSync as existsSync31, statSync as statSync12, unlinkSync as unlinkSync3 } from "node:fs";
+import { dirname as dirname15, join as join30, basename as basename4 } from "node:path";
 var active = (job) => ["running", "finalizing", "cancelling"].includes(job.state);
 var stamp = (file) => {
   if (typeof file !== "string")
     return null;
   try {
-    const s = statSync11(file);
+    const s = statSync12(file);
     return s.isFile() ? [s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join(":") : null;
   } catch {
     return null;
@@ -17267,9 +17353,9 @@ var resultStamp = (result) => stamp(result?.value?.path);
 var view = ({ id, state, phase, received, totalBytes, result }) => ({ id, state, phase, received, totalBytes, ...result ? { result } : {} });
 function createDownloadJobs(home) {
   const workers = /* @__PURE__ */ new Map();
-  const fileOf = (scope) => join29(home, "download-jobs", `${createHash4("sha256").update(scope).digest("hex")}.json`);
-  const cancellationFile = (scope, intent) => join29(home, "download-cancellations", `${createHash4("sha256").update(JSON.stringify([scope, intent])).digest("hex")}.json`);
-  const cancelledIntent = (scope, intent) => intent && existsSync30(cancellationFile(scope, intent)) ? {
+  const fileOf = (scope) => join30(home, "download-jobs", `${createHash4("sha256").update(scope).digest("hex")}.json`);
+  const cancellationFile = (scope, intent) => join30(home, "download-cancellations", `${createHash4("sha256").update(JSON.stringify([scope, intent])).digest("hex")}.json`);
+  const cancelledIntent = (scope, intent) => intent && existsSync31(cancellationFile(scope, intent)) ? {
     id: `cancelled-${createHash4("sha256").update(intent).digest("hex").slice(0, 32)}`,
     state: "cancelled",
     phase: "preparing",
@@ -17284,7 +17370,7 @@ function createDownloadJobs(home) {
   } : null;
   const read = (file) => readPrivateJson(file, null);
   const clean = (job) => {
-    if (job.part && dirname14(job.part) === job.directory && /^\.convfusion-.*\.zip\.part$/.test(basename4(job.part))) {
+    if (job.part && dirname15(job.part) === job.directory && /^\.convfusion-.*\.zip\.part$/.test(basename4(job.part))) {
       try {
         unlinkSync3(job.part);
       } catch {
@@ -17553,10 +17639,10 @@ async function pickDownloadFolder() {
 // lib/codex/gpu-workspaces.js
 import { spawnSync as spawnSync2 } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
-import { existsSync as existsSync31, lstatSync as lstatSync2, mkdtempSync, readFileSync as readFileSync27, renameSync as renameSync7, rmSync as rmSync9, writeFileSync as writeFileSync20 } from "node:fs";
+import { existsSync as existsSync32, lstatSync as lstatSync2, mkdtempSync, readFileSync as readFileSync28, renameSync as renameSync7, rmSync as rmSync9, writeFileSync as writeFileSync21 } from "node:fs";
 import { isIP } from "node:net";
 import { homedir as homedir4 } from "node:os";
-import { dirname as dirname15, join as join30, resolve as resolve10 } from "node:path";
+import { dirname as dirname16, join as join31, resolve as resolve10 } from "node:path";
 
 // lib/codex/gpu-usage.js
 import { execFile as execFile2 } from "node:child_process";
@@ -17726,15 +17812,15 @@ async function gpuWorkspaceAccess(config, env, options, action, hostId) {
     return failure2("gpu-workspace-invalid", "Docker \u5B9E\u9A8C\u73AF\u5883\u7684 SSH \u4FE1\u606F\u65E0\u6548\u3002");
   }
   const alias = `convfusion-gpu-${workspace.id}`;
-  const connection = join30(directory, "workspaces", workspace.id);
-  const configPath = join30(connection, "ssh-config");
-  const knownHosts = join30(connection, "known_hosts");
-  const privateKey = join30(directory, "id_ed25519");
+  const connection = join31(directory, "workspaces", workspace.id);
+  const configPath = join31(connection, "ssh-config");
+  const knownHosts = join31(connection, "known_hosts");
+  const privateKey = join31(directory, "id_ed25519");
   try {
     withPrivateLock(configPath, () => {
-      writeFileSync20(knownHosts, `${alias} ${workspace.hostPublicKey}
+      writeFileSync21(knownHosts, `${alias} ${workspace.hostPublicKey}
 `, { mode: 384 });
-      writeFileSync20(configPath, [
+      writeFileSync21(configPath, [
         `Host ${alias}`,
         `  HostName ${address}`,
         `  Port ${port}`,
@@ -17781,18 +17867,18 @@ async function gpuWorkspaceAccess(config, env, options, action, hostId) {
   } };
 }
 function identityDirectory(env, base, accountId) {
-  const root = resolve10(env.CONVFUSION_GPU_SSH_HOME || join30(homedir4(), ".convfusion", "gpu-ssh"));
+  const root = resolve10(env.CONVFUSION_GPU_SSH_HOME || join31(homedir4(), ".convfusion", "gpu-ssh"));
   const server = new URL(base).href.replace(/\/+$/, "");
-  return join30(root, stateKey(JSON.stringify([server, accountId])));
+  return join31(root, stateKey(JSON.stringify([server, accountId])));
 }
 function readIdentity(directory) {
-  const path = join30(directory, "id_ed25519");
-  if (!existsSync31(path) || !existsSync31(`${path}.pub`))
+  const path = join31(directory, "id_ed25519");
+  if (!existsSync32(path) || !existsSync32(`${path}.pub`))
     return null;
   const file = lstatSync2(path);
   if (!lstatSync2(directory).isDirectory() || !file.isFile() || !lstatSync2(`${path}.pub`).isFile() || process.platform !== "win32" && (file.mode & 63) !== 0)
     return null;
-  const publicKey = readFileSync27(`${path}.pub`, "utf8").trim().split(/\s+/).slice(0, 2).join(" ");
+  const publicKey = readFileSync28(`${path}.pub`, "utf8").trim().split(/\s+/).slice(0, 2).join(" ");
   if (!ed25519.test(publicKey))
     return null;
   const fingerprint = createHash5("sha256").update(Buffer.from(publicKey.split(" ")[1], "base64")).digest("base64").replace(/=+$/, "");
@@ -17803,11 +17889,11 @@ function ensureIdentity(directory) {
     const existing = readIdentity(directory);
     if (existing)
       return existing;
-    if (existsSync31(directory))
+    if (existsSync32(directory))
       throw new Error("\u73B0\u6709 ConvFusion SSH \u5BC6\u94A5\u4E0D\u5B8C\u6574\u6216\u6743\u9650\u4E0D\u6B63\u786E\u3002");
-    const temp = mkdtempSync(join30(dirname15(directory), "gpu-key-"));
+    const temp = mkdtempSync(join31(dirname16(directory), "gpu-key-"));
     try {
-      const generated = spawnSync2("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "ConvFusion GPU workspace", "-f", join30(temp, "id_ed25519")], {
+      const generated = spawnSync2("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "ConvFusion GPU workspace", "-f", join31(temp, "id_ed25519")], {
         stdio: "ignore",
         timeout: 5e3,
         windowsHide: true
@@ -17829,8 +17915,8 @@ function sshPath(path) {
 }
 
 // scripts/codex-ui-server.mjs
-var pluginRoot = resolve11(dirname16(fileURLToPath4(new URL("../scripts/codex-ui-server.mjs", import.meta.url).href)), "..");
-var pkg = JSON.parse(readFileSync28(join31(pluginRoot, "package.json"), "utf8"));
+var pluginRoot = resolve11(dirname17(fileURLToPath4(new URL("../scripts/codex-ui-server.mjs", import.meta.url).href)), "..");
+var pkg = JSON.parse(readFileSync29(join32(pluginRoot, "package.json"), "utf8"));
 var UI_URI = "ui://convfusion/workbench-v1.html";
 var UI_MIME = "text/html;profile=mcp-app";
 var failure = (code, message) => ({ ok: false, error: { code, message, details: {} } });
@@ -17842,21 +17928,21 @@ var inside = (parent, child) => {
 function createCodexUiHost(options = {}) {
   const env = options.env ?? process.env;
   const home = resolve11(options.home ?? codexHome(env));
-  const path = (name) => join31(home, name);
+  const path = (name) => join32(home, name);
   const workspaces = /* @__PURE__ */ new Map();
   const downloads = createDownloadJobs(home);
   const pickFolder = options.pickDownloadFolder ?? pickDownloadFolder;
   let pickerOpen = false;
   const saved = readPrivateJson(path("workspaces.json"), []);
   if (Array.isArray(saved)) for (const row of saved) {
-    if (typeof row?.path === "string" && isAbsolute9(row.path) && existsSync32(row.path)) workspaces.set(row.id, row);
+    if (typeof row?.path === "string" && isAbsolute9(row.path) && existsSync33(row.path)) workspaces.set(row.id, row);
   }
   const store = createFileCustomizationStore(() => path("skill-customizations.json"));
   const syncNotes = createFileSyncNoteStore(() => path("sync-notes.json"));
   const workIdentity = createFileWorkIdentityStore(() => path("work-identities.json"));
   let server;
   let launch;
-  const sessionPath = (token) => typeof token === "string" && /^[a-f0-9]{64}$/.test(token) ? path(join31("ui-sessions", `${createHash6("sha256").update(token).digest("hex")}.json`)) : null;
+  const sessionPath = (token) => typeof token === "string" && /^[a-f0-9]{64}$/.test(token) ? path(join32("ui-sessions", `${createHash6("sha256").update(token).digest("hex")}.json`)) : null;
   const readSession = (token) => {
     const file = sessionPath(token);
     if (!file) return null;
@@ -17871,7 +17957,7 @@ function createCodexUiHost(options = {}) {
     }
   };
   const saveSession = (token, state) => writePrivateJson(sessionPath(token), { version: 1, ...state });
-  const pickedPath = (token, scope) => token && path(join31("download-destinations", `${stateKey(JSON.stringify([token, scope]))}.json`));
+  const pickedPath = (token, scope) => token && path(join32("download-destinations", `${stateKey(JSON.stringify([token, scope]))}.json`));
   const downloadScope = (config, key, payload) => [
     resolveServerUrl(config, env).url,
     stateKey(key),
@@ -17909,7 +17995,7 @@ function createCodexUiHost(options = {}) {
       try {
         if (typeof picked !== "string" || !isAbsolute9(picked)) throw new Error("Invalid path");
         const directory = realpathSync5(picked);
-        if (inside(realpathSync5(pluginRoot), directory) || inside(existsSync32(home) ? realpathSync5(home) : home, directory)) {
+        if (inside(realpathSync5(pluginRoot), directory) || inside(existsSync33(home) ? realpathSync5(home) : home, directory)) {
           throw new Error("Private plugin directory");
         }
         const identity = researchDirectoryIdentity(directory);
@@ -17953,7 +18039,7 @@ function createCodexUiHost(options = {}) {
   const registerWorkspace = (root, persist = false) => {
     if (typeof root !== "string" || !isAbsolute9(root)) throw new Error("\u8BF7\u8F93\u5165\u9879\u76EE\u6587\u4EF6\u5939\u7684\u7EDD\u5BF9\u8DEF\u5F84");
     const canonical = realpathSync5(root);
-    if (!statSync12(canonical).isDirectory()) throw new Error("\u8BF7\u9009\u62E9\u73B0\u6709\u7684\u9879\u76EE\u6587\u4EF6\u5939");
+    if (!statSync13(canonical).isDirectory()) throw new Error("\u8BF7\u9009\u62E9\u73B0\u6709\u7684\u9879\u76EE\u6587\u4EF6\u5939");
     const fromPlugin = relative7(realpathSync5(pluginRoot), canonical);
     if (!fromPlugin || !fromPlugin.startsWith(`..${sep5}`) && fromPlugin !== ".." && !isAbsolute9(fromPlugin)) throw new Error("\u8BF7\u9009\u62E9\u7814\u7A76\u9879\u76EE\u76EE\u5F55\uFF0C\u4E0D\u80FD\u4F7F\u7528\u63D2\u4EF6\u5B89\u88C5\u76EE\u5F55");
     const id = stateKey(canonical);
@@ -17971,6 +18057,7 @@ function createCodexUiHost(options = {}) {
     fetchImpl: options.fetchImpl ?? globalThis.fetch,
     resolvePath: () => path("skill-customizations.json"),
     resolveSessionWorkspace: (id) => workspaces.get(id)?.path,
+    resolveProgressWorkspace: codexResearchWorkspace,
     listLocalWorkspaces: async () => ({ available: true, items: workspaceRows() }),
     paidBriefStore: createFilePaidBriefStore(() => path("paid-briefs.json")),
     publishedStore: createFilePublishedStore(() => path("published.json"), {
@@ -17989,22 +18076,22 @@ function createCodexUiHost(options = {}) {
     for (const row of readCodexWorkspaces(home)) workspaces.set(row.id, row);
     return [...workspaces.values()].filter((row) => {
       try {
-        return statSync12(row.path).isDirectory();
+        return statSync13(row.path).isDirectory();
       } catch {
         return false;
       }
     });
   };
   const exportMethods = (root, full = false) => {
-    const researchRoot2 = researchWorkspaceOf(root);
+    const researchRoot2 = codexResearchTarget(root);
     const { markdown, ...result } = writeMethodsExport(researchRoot2, { store, full });
-    return { ...result, path: isAbsolute9(result.path) ? result.path : join31(researchRoot2, result.path) };
+    return { ...result, path: isAbsolute9(result.path) ? result.path : join32(researchRoot2, result.path) };
   };
   const bootstrap = (root) => {
     const row = root ? registerWorkspace(root) : null;
     let research = false;
     try {
-      research = Boolean(row && isResearchWorkspace(researchWorkspaceOf(row.path)));
+      research = Boolean(row && codexResearchWorkspace(row.path));
     } catch {
     }
     return {
@@ -18115,10 +18202,11 @@ function createCodexUiHost(options = {}) {
   const prepareSync = (root, zip) => {
     const resolved = resolveZipReference(String(zip), root);
     if (!resolved.ok) return { ok: false, ...resolved };
-    const facts = collectSyncFacts({ zip: resolved.path, sessionWorkspace: root, researchRoot: researchWorkspaceOf(root), noteStore: syncNotes, identityStore: workIdentity });
-    return { ok: facts.zipOk, facts, instructions: buildSyncText(facts, researchWorkspaceOf(root) === root ? "" : "workspace") };
+    const researchRoot2 = codexResearchTarget(root);
+    const facts = collectSyncFacts({ zip: resolved.path, sessionWorkspace: root, researchRoot: researchRoot2, noteStore: syncNotes, identityStore: workIdentity });
+    return { ok: facts.zipOk, facts, instructions: buildSyncText(facts, researchRoot2 === root ? "" : "workspace") };
   };
-  const uiHtml = () => readFileSync28(join31(pluginRoot, "lib/codex-ui.html"), "utf8");
+  const uiHtml = () => readFileSync29(join32(pluginRoot, "lib/codex-ui.html"), "utf8");
   const sessionInfo = (token, state) => ({
     ...bootstrap(state.root),
     uiScope: state.selectable ? "global" : "workspace",
@@ -18140,7 +18228,7 @@ function createCodexUiHost(options = {}) {
     if (root === void 0) {
       const inferred = resolveCodexThreadWorkspace(home, requestMeta);
       try {
-        if (inferred && (progressOnly || isResearchWorkspace(researchWorkspaceOf(inferred)))) selected = registerWorkspace(inferred).path;
+        if (inferred && codexResearchWorkspace(inferred)) selected = registerWorkspace(inferred).path;
       } catch {
       }
     }
@@ -22416,12 +22504,12 @@ function escapeSectionTitle(title) {
 }
 
 // lib/research/research-tools.js
-import { existsSync as existsSync38, mkdirSync as mkdirSync25, readFileSync as readFileSync31, readdirSync as readdirSync20, renameSync as renameSync8, statSync as statSync17, writeFileSync as writeFileSync24 } from "node:fs";
-import { isAbsolute as isAbsolute11, join as join38 } from "node:path";
+import { existsSync as existsSync39, mkdirSync as mkdirSync25, readFileSync as readFileSync32, readdirSync as readdirSync20, renameSync as renameSync8, statSync as statSync18, writeFileSync as writeFileSync25 } from "node:fs";
+import { isAbsolute as isAbsolute11, join as join39 } from "node:path";
 
 // lib/research/state-sync.js
-import { readdirSync as readdirSync17, statSync as statSync13, writeFileSync as writeFileSync21 } from "node:fs";
-import { join as join32 } from "node:path";
+import { readdirSync as readdirSync17, statSync as statSync14, writeFileSync as writeFileSync22 } from "node:fs";
+import { join as join33 } from "node:path";
 var STATE_AUTO_HEADING = "### Auto-synced artifacts";
 var AUTO_NOTE = "*Auto-maintained by ConvFusion: everything from this heading to the end of this section is rewritten on every sync. Keep hand-written content above this line.*";
 var STATE_AUTO_MAX_ITEMS = 40;
@@ -22434,7 +22522,7 @@ function firstLine2(input) {
   return oneLine(input.split(/\r?\n/).find((l) => l.trim()) ?? "");
 }
 function countResultFiles(workspace, experiment) {
-  const dir = join32(workspace, "experiments", experiment, "results");
+  const dir = join33(workspace, "experiments", experiment, "results");
   try {
     return readdirSync17(dir, { withFileTypes: true }).filter((e) => e.isFile()).length;
   } catch {
@@ -22443,14 +22531,14 @@ function countResultFiles(workspace, experiment) {
 }
 function listExperimentDirs(workspace) {
   try {
-    return readdirSync17(join32(workspace, "experiments"), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort();
+    return readdirSync17(join33(workspace, "experiments"), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort();
   } catch {
     return [];
   }
 }
 function countFulltexts(workspace) {
   try {
-    return readdirSync17(join32(workspace, FULLTEXT_DIR)).filter((f) => /\.(pdf|html|txt)$/i.test(f)).length;
+    return readdirSync17(join33(workspace, FULLTEXT_DIR)).filter((f) => /\.(pdf|html|txt)$/i.test(f)).length;
   } catch {
     return 0;
   }
@@ -22459,7 +22547,7 @@ function newestMtimeMs(paths) {
   let newest = 0;
   for (const p of paths) {
     try {
-      newest = Math.max(newest, statSync13(p).mtimeMs);
+      newest = Math.max(newest, statSync14(p).mtimeMs);
     } catch {
     }
   }
@@ -22565,7 +22653,7 @@ function syncStateFromArtifacts(workspace, options = {}) {
   const archived = archiveStateVersion(workspace, current, options.reason ?? `auto-sync ${synced.join(", ")}`);
   const from2 = current.version;
   const to = bumpStateVersion(from2);
-  writeFileSync21(current.path, serializeResearchState({
+  writeFileSync22(current.path, serializeResearchState({
     version: to,
     dimensions,
     // ⚠️ 成熟度**不动**：它是研究方法的判断，不是产物清单能推出来的
@@ -22607,7 +22695,7 @@ function reconcileStateWithArtifacts(workspace) {
 function artifactPathsFor(workspace, dimension2) {
   const dirOf = (rel) => {
     try {
-      return readdirSync17(join32(workspace, rel)).map((f) => join32(workspace, rel, f));
+      return readdirSync17(join33(workspace, rel)).map((f) => join33(workspace, rel, f));
     } catch {
       return [];
     }
@@ -22622,7 +22710,7 @@ function artifactPathsFor(workspace, dimension2) {
     case "Literature":
       return dirOf("research/literature");
     case "Experiments":
-      return listExperimentDirs(workspace).map((d) => join32(workspace, "experiments", d));
+      return listExperimentDirs(workspace).map((d) => join33(workspace, "experiments", d));
     default:
       return [];
   }
@@ -25334,8 +25422,8 @@ function renderEdgeLabel(text, pos, anchor) {
 }
 
 // lib/research/diagram/store.js
-import { existsSync as existsSync33, mkdirSync as mkdirSync23, readFileSync as readFileSync29, readdirSync as readdirSync18, statSync as statSync14, writeFileSync as writeFileSync22 } from "node:fs";
-import { join as join33 } from "node:path";
+import { existsSync as existsSync34, mkdirSync as mkdirSync23, readFileSync as readFileSync30, readdirSync as readdirSync18, statSync as statSync15, writeFileSync as writeFileSync23 } from "node:fs";
+import { join as join34 } from "node:path";
 var FIGURES_SUBDIR = "figures";
 var LAST_GOOD_SUBDIR = ".last-good";
 var NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -25356,53 +25444,53 @@ function sanitizeDiagramName(raw) {
   return { ok: true, name: trimmed };
 }
 function figuresDir(paperDir2) {
-  return join33(paperDir2, FIGURES_SUBDIR);
+  return join34(paperDir2, FIGURES_SUBDIR);
 }
 function diagramPaths(ws, paperId, name) {
-  const paperDir2 = join33(ws, "papers", paperId);
+  const paperDir2 = join34(ws, "papers", paperId);
   const dir = figuresDir(paperDir2);
   return {
     dir,
-    irPath: join33(dir, `${name}.json`),
-    svgPath: join33(dir, `${name}.svg`),
-    lastGoodIrPath: join33(dir, LAST_GOOD_SUBDIR, `${name}.json`),
-    lastGoodSvgPath: join33(dir, LAST_GOOD_SUBDIR, `${name}.svg`),
+    irPath: join34(dir, `${name}.json`),
+    svgPath: join34(dir, `${name}.svg`),
+    lastGoodIrPath: join34(dir, LAST_GOOD_SUBDIR, `${name}.json`),
+    lastGoodSvgPath: join34(dir, LAST_GOOD_SUBDIR, `${name}.svg`),
     relIr: `papers/${paperId}/${FIGURES_SUBDIR}/${name}.json`,
     relSvg: `papers/${paperId}/${FIGURES_SUBDIR}/${name}.svg`
   };
 }
 function readDiagramIr(paths) {
-  if (!existsSync33(paths.irPath))
+  if (!existsSync34(paths.irPath))
     return { ok: false, error: `No diagram at ${paths.relIr}.` };
   try {
-    const text = readFileSync29(paths.irPath, "utf8");
+    const text = readFileSync30(paths.irPath, "utf8");
     return { ok: true, raw: JSON.parse(text), text };
   } catch (e) {
     return { ok: false, error: `Cannot read ${paths.relIr}: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
 function writeDiagramIr(paths, raw) {
-  if (!existsSync33(paths.dir))
+  if (!existsSync34(paths.dir))
     mkdirSync23(paths.dir, { recursive: true });
-  writeFileSync22(paths.irPath, `${JSON.stringify(raw, null, 2)}
+  writeFileSync23(paths.irPath, `${JSON.stringify(raw, null, 2)}
 `, "utf8");
 }
 function writeDiagramSvg(paths, svg) {
-  if (!existsSync33(paths.dir))
+  if (!existsSync34(paths.dir))
     mkdirSync23(paths.dir, { recursive: true });
-  writeFileSync22(paths.svgPath, svg, "utf8");
+  writeFileSync23(paths.svgPath, svg, "utf8");
 }
 function saveLastGood(paths, raw, svg) {
-  const dir = join33(paths.dir, LAST_GOOD_SUBDIR);
-  if (!existsSync33(dir))
+  const dir = join34(paths.dir, LAST_GOOD_SUBDIR);
+  if (!existsSync34(dir))
     mkdirSync23(dir, { recursive: true });
-  writeFileSync22(paths.lastGoodIrPath, `${JSON.stringify(raw, null, 2)}
+  writeFileSync23(paths.lastGoodIrPath, `${JSON.stringify(raw, null, 2)}
 `, "utf8");
-  writeFileSync22(paths.lastGoodSvgPath, svg, "utf8");
+  writeFileSync23(paths.lastGoodSvgPath, svg, "utf8");
 }
 function listDiagramArtifacts(ws, paperId) {
-  const dir = figuresDir(join33(ws, "papers", paperId));
-  if (!existsSync33(dir))
+  const dir = figuresDir(join34(ws, "papers", paperId));
+  if (!existsSync34(dir))
     return [];
   const names = /* @__PURE__ */ new Set();
   for (const f of readdirSync18(dir)) {
@@ -25415,17 +25503,17 @@ function listDiagramArtifacts(ws, paperId) {
   const out = [];
   for (const name of [...names].sort()) {
     const stat = (p) => {
-      if (!existsSync33(p))
+      if (!existsSync34(p))
         return null;
-      const s = statSync14(p);
+      const s = statSync15(p);
       return { path: p.slice(p.indexOf(FIGURES_SUBDIR)), bytes: s.size, mtimeMs: s.mtimeMs };
     };
-    const ir = stat(join33(dir, `${name}.json`));
-    const svg = stat(join33(dir, `${name}.svg`));
+    const ir = stat(join34(dir, `${name}.json`));
+    const svg = stat(join34(dir, `${name}.svg`));
     let type = null;
     if (ir !== null) {
       try {
-        const parsed = JSON.parse(readFileSync29(join33(dir, `${name}.json`), "utf8"));
+        const parsed = JSON.parse(readFileSync30(join34(dir, `${name}.json`), "utf8"));
         if (typeof parsed.type === "string")
           type = parsed.type;
       } catch {
@@ -25439,24 +25527,24 @@ function listDiagramArtifacts(ws, paperId) {
 
 // lib/research/diagram/export.js
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync34, statSync as statSync15 } from "node:fs";
-import { dirname as dirname17, join as join34 } from "node:path";
+import { existsSync as existsSync35, statSync as statSync16 } from "node:fs";
+import { dirname as dirname18, join as join35 } from "node:path";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
-var SVG2PDF_SCRIPT = join34("assets", "diagram", "svg2pdf.py");
+var SVG2PDF_SCRIPT = join35("assets", "diagram", "svg2pdf.py");
 var PYTHON_ENV = "CONVFUSION_PYTHON";
 var EXPORT_TIMEOUT_MS = 3e4;
 var RESULT_PREFIX = "@@SVG2PDF@@ ";
 var COLUMN_WIDTH_PT = 252;
 var MIN_LEGIBLE_PT = 7;
 function findSvg2PdfScript() {
-  const here2 = dirname17(fileURLToPath5(new URL("./research/diagram/export.js", import.meta.url).href));
+  const here2 = dirname18(fileURLToPath5(new URL("./research/diagram/export.js", import.meta.url).href));
   const candidates = [
-    join34(here2, "..", "..", "..", SVG2PDF_SCRIPT),
-    join34(here2, "..", "..", SVG2PDF_SCRIPT),
-    join34(process.cwd(), SVG2PDF_SCRIPT)
+    join35(here2, "..", "..", "..", SVG2PDF_SCRIPT),
+    join35(here2, "..", "..", SVG2PDF_SCRIPT),
+    join35(process.cwd(), SVG2PDF_SCRIPT)
   ];
   for (const candidate of candidates) {
-    if (existsSync34(candidate))
+    if (existsSync35(candidate))
       return candidate;
   }
   return null;
@@ -25532,7 +25620,7 @@ function exportDiagramPdf(options) {
   if (script === null) {
     return { ok: false, error: `Bundled converter not found (expected ${SVG2PDF_SCRIPT}).`, ...base };
   }
-  if (!existsSync34(options.svgPath)) {
+  if (!existsSync35(options.svgPath)) {
     return { ok: false, error: `SVG not found: ${options.svgPath}. Render the diagram first.`, ...base };
   }
   const probe = findDiagramPython();
@@ -25556,10 +25644,10 @@ function exportDiagramPdf(options) {
   if (parsed.ok !== true) {
     return { ok: false, error: parsed.error ?? "converter reported failure", ...base };
   }
-  if (!existsSync34(options.pdfPath)) {
+  if (!existsSync35(options.pdfPath)) {
     return { ok: false, error: `converter reported success but ${options.pdfPath} does not exist.`, ...base };
   }
-  const size = statSync15(options.pdfPath).size;
+  const size = statSync16(options.pdfPath).size;
   if (size <= 0) {
     return { ok: false, error: `converter wrote an empty ${options.pdfPath}.`, ...base };
   }
@@ -25692,21 +25780,21 @@ function formatDiagnostics(report, limit = 12) {
 
 // lib/research/schematic/index.js
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { existsSync as existsSync35, statSync as statSync16 } from "node:fs";
-import { dirname as dirname18, join as join35 } from "node:path";
+import { existsSync as existsSync36, statSync as statSync17 } from "node:fs";
+import { dirname as dirname19, join as join36 } from "node:path";
 import { fileURLToPath as fileURLToPath6 } from "node:url";
-var SCHEMATIC_SCRIPT = join35("assets", "figures_kit", "render_schematic.py");
+var SCHEMATIC_SCRIPT = join36("assets", "figures_kit", "render_schematic.py");
 var RENDER_TIMEOUT_MS = 6e4;
 var RESULT_PREFIX2 = "@@SCHEMATIC@@ ";
 function findSchematicScript() {
-  const here2 = dirname18(fileURLToPath6(new URL("./research/schematic/index.js", import.meta.url).href));
+  const here2 = dirname19(fileURLToPath6(new URL("./research/schematic/index.js", import.meta.url).href));
   const candidates = [
-    join35(here2, "..", "..", "..", SCHEMATIC_SCRIPT),
-    join35(here2, "..", "..", SCHEMATIC_SCRIPT),
-    join35(process.cwd(), SCHEMATIC_SCRIPT)
+    join36(here2, "..", "..", "..", SCHEMATIC_SCRIPT),
+    join36(here2, "..", "..", SCHEMATIC_SCRIPT),
+    join36(process.cwd(), SCHEMATIC_SCRIPT)
   ];
   for (const candidate of candidates) {
-    if (existsSync35(candidate))
+    if (existsSync36(candidate))
       return candidate;
   }
   return null;
@@ -26306,8 +26394,8 @@ function summarizeDelta(delta) {
 }
 
 // lib/research/ir/store.js
-import { existsSync as existsSync36, mkdirSync as mkdirSync24, readFileSync as readFileSync30, readdirSync as readdirSync19, writeFileSync as writeFileSync23 } from "node:fs";
-import { join as join36 } from "node:path";
+import { existsSync as existsSync37, mkdirSync as mkdirSync24, readFileSync as readFileSync31, readdirSync as readdirSync19, writeFileSync as writeFileSync24 } from "node:fs";
+import { join as join37 } from "node:path";
 var IR_DIR = `${RESEARCH_DIR}/ir`;
 var IR_HISTORY_DIR = `${IR_DIR}/.history`;
 var IR_STATES_DIR = `${IR_DIR}/states`;
@@ -26330,17 +26418,17 @@ function isIRWriteError(v) {
   return Boolean(v) && typeof v === "object" && typeof v.error === "string";
 }
 function irFile(workspace, id) {
-  return join36(workspace, IR_DIR, `${id.toUpperCase()}.json`);
+  return join37(workspace, IR_DIR, `${id.toUpperCase()}.json`);
 }
 function historyFile(workspace, id, revision) {
-  return join36(workspace, IR_HISTORY_DIR, `${id.toUpperCase()}.rev-${String(revision).padStart(3, "0")}.json`);
+  return join37(workspace, IR_HISTORY_DIR, `${id.toUpperCase()}.rev-${String(revision).padStart(3, "0")}.json`);
 }
 function stateFile(workspace, stateId) {
-  return join36(workspace, IR_STATES_DIR, `${stateId.toUpperCase()}.json`);
+  return join37(workspace, IR_STATES_DIR, `${stateId.toUpperCase()}.json`);
 }
 function readJson(path) {
   try {
-    return JSON.parse(readFileSync30(path, "utf8"));
+    return JSON.parse(readFileSync31(path, "utf8"));
   } catch {
     return void 0;
   }
@@ -26353,9 +26441,9 @@ function listJson(dir, pattern2) {
   }
 }
 function listIRs(workspace) {
-  const dir = join36(workspace, IR_DIR);
+  const dir = join37(workspace, IR_DIR);
   return listJson(dir, /^IR\d{3,4}\.json$/i).flatMap((f) => {
-    const ir = readJson(join36(dir, f));
+    const ir = readJson(join37(dir, f));
     if (!ir?.id)
       return [];
     const satisfied = ir.evidenceRequirements.filter((r) => (r.satisfiedBy ?? []).length > 0).length;
@@ -26382,52 +26470,52 @@ function readIRRevision(workspace, id, revision) {
 }
 function listIRRevisions(workspace, id) {
   const norm2 = id.trim().toUpperCase();
-  return listJson(join36(workspace, IR_HISTORY_DIR), new RegExp(`^${norm2}\\.rev-\\d{3,4}\\.json$`, "i")).flatMap((f) => {
+  return listJson(join37(workspace, IR_HISTORY_DIR), new RegExp(`^${norm2}\\.rev-\\d{3,4}\\.json$`, "i")).flatMap((f) => {
     const m = f.match(/\.rev-(\d{3,4})\.json$/i);
     return m ? [Number(m[1])] : [];
   });
 }
 function saveIR(workspace, ir) {
-  const dir = join36(workspace, IR_DIR);
+  const dir = join37(workspace, IR_DIR);
   mkdirSync24(dir, { recursive: true });
-  mkdirSync24(join36(workspace, IR_HISTORY_DIR), { recursive: true });
+  mkdirSync24(join37(workspace, IR_HISTORY_DIR), { recursive: true });
   const existing = ir.id ? readIR(workspace, ir.id) : void 0;
   const id = ir.id?.trim().toUpperCase() || nextIrId(workspace);
   if (!parseIrId(id))
     return { error: `\u975E\u6CD5 IR id\uFF1A${ir.id}\uFF08\u5E94\u4E3A IR001 \u5F62\u5F0F\uFF09` };
   if (existing) {
-    writeFileSync23(historyFile(workspace, id, existing.revision), `${JSON.stringify(existing, null, 2)}
+    writeFileSync24(historyFile(workspace, id, existing.revision), `${JSON.stringify(existing, null, 2)}
 `, "utf8");
   }
   const saved = { ...ir, id };
-  writeFileSync23(irFile(workspace, id), `${JSON.stringify(saved, null, 2)}
+  writeFileSync24(irFile(workspace, id), `${JSON.stringify(saved, null, 2)}
 `, "utf8");
   return saved;
 }
 function nextIrId(workspace) {
-  const nums = listJson(join36(workspace, IR_DIR), /^IR\d{3,4}\.json$/i).map((f) => {
+  const nums = listJson(join37(workspace, IR_DIR), /^IR\d{3,4}\.json$/i).map((f) => {
     const m = f.match(/^IR(\d{3,4})\.json$/i);
     return m ? Number(m[1]) : 0;
   });
   return makeIrId(Math.max(0, ...nums) + 1);
 }
 function writeState(workspace, state) {
-  const dir = join36(workspace, IR_STATES_DIR);
+  const dir = join37(workspace, IR_STATES_DIR);
   mkdirSync24(dir, { recursive: true });
   const norm2 = state.stateId.trim().toUpperCase();
   if (!parseStateId(norm2))
     return { error: `\u975E\u6CD5 State id\uFF1A${state.stateId}\uFF08\u5E94\u4E3A S001 \u5F62\u5F0F\uFF09` };
   const file = stateFile(workspace, norm2);
-  if (existsSync36(file))
+  if (existsSync37(file))
     return { error: `State \`${norm2}\` \u5DF2\u5B58\u5728\uFF08\u72B6\u6001\u4E0D\u53EF\u8986\u76D6\uFF09\u3002` };
-  writeFileSync23(file, `${JSON.stringify({ ...state, stateId: norm2 }, null, 2)}
+  writeFileSync24(file, `${JSON.stringify({ ...state, stateId: norm2 }, null, 2)}
 `, "utf8");
   return { ...state, stateId: norm2 };
 }
 function listStates(workspace) {
-  const dir = join36(workspace, IR_STATES_DIR);
+  const dir = join37(workspace, IR_STATES_DIR);
   return listJson(dir, /^S\d{3,4}\.json$/i).flatMap((f) => {
-    const s = readJson(join36(dir, f));
+    const s = readJson(join37(dir, f));
     return s?.stateId ? [s] : [];
   }).sort((a, b) => (parseStateId(a.stateId) ?? 0) - (parseStateId(b.stateId) ?? 0));
 }
@@ -26440,14 +26528,14 @@ function nextStateId(workspace) {
   return makeStateId(Math.max(0, ...nums) + 1);
 }
 function appendTrace(workspace, entry) {
-  const dir = join36(workspace, IR_DIR);
+  const dir = join37(workspace, IR_DIR);
   mkdirSync24(dir, { recursive: true });
-  writeFileSync23(join36(workspace, IR_TRACE_FILE), `${JSON.stringify(entry)}
+  writeFileSync24(join37(workspace, IR_TRACE_FILE), `${JSON.stringify(entry)}
 `, { encoding: "utf8", flag: "a" });
 }
 function readTrace(workspace) {
   try {
-    return readFileSync30(join36(workspace, IR_TRACE_FILE), "utf8").split("\n").filter((l) => l.trim()).flatMap((l) => {
+    return readFileSync31(join37(workspace, IR_TRACE_FILE), "utf8").split("\n").filter((l) => l.trim()).flatMap((l) => {
       try {
         return [JSON.parse(l)];
       } catch {
@@ -26460,8 +26548,8 @@ function readTrace(workspace) {
 }
 
 // lib/research/ir/transition.js
-import { existsSync as existsSync37 } from "node:fs";
-import { isAbsolute as isAbsolute10, join as join37 } from "node:path";
+import { existsSync as existsSync38 } from "node:fs";
+import { isAbsolute as isAbsolute10, join as join38 } from "node:path";
 function err2(code, field, message, repair) {
   return { code, layer: "transition", field, message, repair };
 }
@@ -26501,8 +26589,8 @@ function validateTransition(workspace, input) {
       continue;
     }
     if (artifact) {
-      const abs = isAbsolute10(artifact) ? artifact : join37(workspace, artifact);
-      if (!existsSync37(abs)) {
+      const abs = isAbsolute10(artifact) ? artifact : join38(workspace, artifact);
+      if (!existsSync38(abs)) {
         errors.push(err2("R203", `plan.steps.${step.id}`, `Recorded artifact "${artifact}" does not exist on disk.`, "fix_artifact_path"));
       }
     }
@@ -28040,12 +28128,12 @@ ${e.path ?? ""}${e.downloadedFrom ? `
       const a = args;
       const action = String(a.action ?? "status");
       const paperId = resolvePaperParameter(ws, typeof a.paperId === "string" ? a.paperId : void 0);
-      const paperDir2 = join38(ws, "papers", paperId);
-      const latexDir = join38(paperDir2, LATEX_SUBDIR);
-      const texPath = join38(latexDir, MAIN_TEX);
+      const paperDir2 = join39(ws, "papers", paperId);
+      const latexDir = join39(paperDir2, LATEX_SUBDIR);
+      const texPath = join39(latexDir, MAIN_TEX);
       try {
         if (action === "status") {
-          if (!existsSync38(latexDir)) {
+          if (!existsSync39(latexDir)) {
             return losslessJson({
               ok: true,
               action: "status",
@@ -28054,39 +28142,39 @@ ${e.path ?? ""}${e.downloadedFrom ? `
             });
           }
           const files = readdirSync20(latexDir).filter((f) => !f.startsWith(".")).map((f) => {
-            const st = statSync17(join38(latexDir, f));
+            const st = statSync18(join39(latexDir, f));
             return `${f} (${st.size} B, ${st.mtime.toISOString()})`;
           });
           return losslessJson({ ok: true, action: "status", files });
         }
         if (action === "compose") {
-          const mdPath = join38(paperDir2, "paper.md");
-          if (!existsSync38(mdPath))
+          const mdPath = join39(paperDir2, "paper.md");
+          if (!existsSync39(mdPath))
             return fail2(`\u8BBA\u6587\u6B63\u6587\u4E0D\u5B58\u5728\uFF1Apapers/${paperId}/paper.md`);
-          const source = readFileSync31(mdPath, "utf8");
+          const source = readFileSync32(mdPath, "utf8");
           const template = normalizeTemplate(typeof a.template === "string" ? a.template : void 0);
           const input = buildComposeInput(source, template, readPaperMeta(paperDir2));
           const result = composeDocument(input);
-          if (!existsSync38(latexDir))
+          if (!existsSync39(latexDir))
             mkdirSync25(latexDir, { recursive: true });
-          if (existsSync38(texPath)) {
+          if (existsSync39(texPath)) {
             const force = a.force === true || process.env.CONVFUSION_LATEX_COMPOSE_FORCE === "1";
             if (!force) {
-              const lost = detectComposeLoss(readFileSync31(texPath, "utf8"), result.latex);
+              const lost = detectComposeLoss(readFileSync32(texPath, "utf8"), result.latex);
               if (lost.length) {
                 return fail2("compose \u5DF2\u4E2D\u6B62\uFF1A\u91CD\u5199 main.tex \u4F1A\u4E22\u5931\u5176\u4E2D\u4EC5\u5B58\u5728\u4E8E .tex \u7684\u5185\u5BB9\uFF08\u672A\u5199\u76D8\uFF0C\u65E7\u6587\u4EF6\u4FDD\u6301\u539F\u6837\uFF09\u3002\n" + lost.map((l) => `  - ${l}`).join("\n") + "\n\u628A\u4E0A\u8FF0\u5185\u5BB9\u642C\u8FDB `paper.md`\uFF08compose \u7684\u6E90\uFF1B\u4E66\u76EE\u5199\u5728 `## References` \u4E00\u8282\uFF0C\u683C\u5F0F\u4E3A `- [key] \u8457\u5F55\u4FE1\u606F`\uFF09\u540E\u91CD\u8BD5\uFF1B\u786E\u8BA4\u53EF\u4EE5\u4E22\u5F03\u65F6\u7528 CONVFUSION_LATEX_COMPOSE_FORCE=1\u3002");
               }
             }
           }
           let backup;
-          if (existsSync38(texPath)) {
+          if (existsSync39(texPath)) {
             const ts = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:T]/g, "").slice(0, 15);
-            const bak = join38(latexDir, `main_bak_${ts}.tex`);
+            const bak = join39(latexDir, `main_bak_${ts}.tex`);
             renameSync8(texPath, bak);
             backup = `${LATEX_SUBDIR}/main_bak_${ts}.tex`;
           }
-          writeFileSync24(texPath, result.latex, "utf8");
-          writeFileSync24(join38(latexDir, INTERMEDIATE_TEX), result.latexIntermediate, "utf8");
+          writeFileSync25(texPath, result.latex, "utf8");
+          writeFileSync25(join39(latexDir, INTERMEDIATE_TEX), result.latexIntermediate, "utf8");
           return losslessJson({
             ok: true,
             action: "compose",
@@ -28099,10 +28187,10 @@ ${e.path ?? ""}${e.downloadedFrom ? `
           });
         }
         if (action === "compile") {
-          if (!existsSync38(texPath))
+          if (!existsSync39(texPath))
             return fail2("main.tex \u4E0D\u5B58\u5728 \u2014\u2014 \u5148\u6267\u884C compose\u3002");
-          const cacheDir = join38(ws, "harness", ".tectonic-cache");
-          if (!existsSync38(cacheDir))
+          const cacheDir = join39(ws, "harness", ".tectonic-cache");
+          if (!existsSync39(cacheDir))
             mkdirSync25(cacheDir, { recursive: true });
           const res = compileLatex(texPath, { cacheDir });
           return losslessJson({
@@ -28116,15 +28204,15 @@ ${e.path ?? ""}${e.downloadedFrom ? `
           });
         }
         if (action === "errors") {
-          if (!existsSync38(texPath))
+          if (!existsSync39(texPath))
             return fail2("main.tex \u4E0D\u5B58\u5728 \u2014\u2014 \u5148\u6267\u884C compose\u3002");
-          const logPath = join38(latexDir, "main.log");
-          if (!existsSync38(logPath))
+          const logPath = join39(latexDir, "main.log");
+          if (!existsSync39(logPath))
             return fail2("\u5C1A\u65E0 main.log \u2014\u2014 \u5148\u6267\u884C compile\u3002");
-          const errors = parseCompileErrors(readFileSync31(logPath, "utf8"));
+          const errors = parseCompileErrors(readFileSync32(logPath, "utf8"));
           const max = typeof a.maxErrors === "number" ? Math.max(1, Math.floor(a.maxErrors)) : 15;
           const ctxSize = typeof a.contextSize === "number" ? Math.max(1, Math.floor(a.contextSize)) : 6;
-          const tex = readFileSync31(texPath, "utf8");
+          const tex = readFileSync32(texPath, "utf8");
           const enriched = errors.slice(0, max).map((e) => ({
             ...e,
             context: e.line > 0 ? extractErrorContext(tex, e.line, ctxSize).text : ""
@@ -28132,16 +28220,16 @@ ${e.path ?? ""}${e.downloadedFrom ? `
           return losslessJson({ ok: true, action: "errors", errors: enriched });
         }
         if (action === "repair") {
-          if (!existsSync38(texPath))
+          if (!existsSync39(texPath))
             return fail2("main.tex \u4E0D\u5B58\u5728 \u2014\u2014 \u5148\u6267\u884C compose\u3002");
-          const logPath = join38(latexDir, "main.log");
-          if (!existsSync38(logPath))
+          const logPath = join39(latexDir, "main.log");
+          if (!existsSync39(logPath))
             return fail2("\u5C1A\u65E0 main.log \u2014\u2014 \u5148\u6267\u884C compile\uFF0C\u518D repair\u3002");
-          const errors = parseCompileErrors(readFileSync31(logPath, "utf8"));
-          const tex = readFileSync31(texPath, "utf8");
+          const errors = parseCompileErrors(readFileSync32(logPath, "utf8"));
+          const tex = readFileSync32(texPath, "utf8");
           const repaired = repairLatex(tex, errors);
           if (repaired.fixedCount > 0)
-            writeFileSync24(texPath, repaired.latex, "utf8");
+            writeFileSync25(texPath, repaired.latex, "utf8");
           return losslessJson({
             ok: true,
             action: "repair",
@@ -28151,9 +28239,9 @@ ${e.path ?? ""}${e.downloadedFrom ? `
           });
         }
         if (action === "validate") {
-          if (!existsSync38(texPath))
+          if (!existsSync39(texPath))
             return fail2("main.tex \u4E0D\u5B58\u5728 \u2014\u2014 \u5148\u6267\u884C compose\u3002");
-          const scan = scanUnsafeTokens(readFileSync31(texPath, "utf8"));
+          const scan = scanUnsafeTokens(readFileSync32(texPath, "utf8"));
           return losslessJson({
             ok: true,
             action: "validate",
@@ -28295,7 +28383,7 @@ ${JSON.stringify(v.ir ?? null, null, 2)}` }];
           return losslessJson({ ok: true, action, irPath: paths.relIr, ir: read.raw });
         }
         if (action === "export") {
-          if (!existsSync38(paths.svgPath)) {
+          if (!existsSync39(paths.svgPath)) {
             return fail2(`No rendered figure at ${paths.relSvg} \u2014 run \`render\` first (and fix any validation errors).`);
           }
           const columnWidthPt = typeof a.column_width_pt === "number" && a.column_width_pt > 0 ? a.column_width_pt : COLUMN_WIDTH_PT;
@@ -28371,8 +28459,8 @@ ${JSON.stringify(v.ir ?? null, null, 2)}` }];
           writeDiagramSvg(paths, build.svg);
           saveLastGood(paths, canonical, build.svg);
           svgWritten = true;
-        } else if (existsSync38(paths.svgPath)) {
-          const st = statSync17(paths.svgPath);
+        } else if (existsSync39(paths.svgPath)) {
+          const st = statSync18(paths.svgPath);
           keptPrevious = `${paths.relSvg} (from ${st.mtime.toISOString()})`;
         }
         return losslessJson({
@@ -28502,7 +28590,7 @@ Do **not** use this tool for statistical charts (bar/line/scatter): those must b
         paperId,
         name,
         outDir: paths.dir,
-        latexFiguresDir: join38(paths.dir, "..", "latex", "figures")
+        latexFiguresDir: join39(paths.dir, "..", "latex", "figures")
       };
       const columnWidthPt = typeof a.column_width_pt === "number" && a.column_width_pt > 0 ? a.column_width_pt : COLUMN_WIDTH_PT;
       const result = renderSchematic({ spec, targetWidthPt: columnWidthPt });
@@ -28766,11 +28854,11 @@ recorded \u2192 ${v.path ?? ""}` : "";
           let planPath = "";
           if (a.plan !== void 0) {
             planPath = String(a.plan);
-            const full = isAbsolute11(planPath) ? planPath : join38(workspace, planPath);
-            if (!existsSync38(full)) {
+            const full = isAbsolute11(planPath) ? planPath : join39(workspace, planPath);
+            if (!existsSync39(full)) {
               return fail2(`Plan not found: ${planPath}`, { workspace });
             }
-            fromPlan = readFileSync31(full, "utf8");
+            fromPlan = readFileSync32(full, "utf8");
           }
           const fromText = a.text !== void 0 ? String(a.text) : "";
           const markdown = [fromPlan, fromText, fromActions].filter(Boolean).join("\n");
@@ -29193,10 +29281,10 @@ function parseBibEntries(text) {
   return { entries, numberToKey };
 }
 function readPaperMeta(paperDir2) {
-  const p = join38(paperDir2, PAPER_FILES.metadata);
-  if (!existsSync38(p))
+  const p = join39(paperDir2, PAPER_FILES.metadata);
+  if (!existsSync39(p))
     return {};
-  const fm = parseFrontmatter(readFileSync31(p, "utf8"));
+  const fm = parseFrontmatter(readFileSync32(p, "utf8"));
   const keywords = (fm.keywords ?? "").split(/[;,]/).map((s) => s.trim()).filter(Boolean);
   return {
     ...fm.authors ? { authors: fm.authors } : {},
@@ -29232,8 +29320,8 @@ function buildComposeInput(source, template, meta = {}) {
 
 // lib/research/decision-assist.js
 import { createHash as createHash7 } from "node:crypto";
-import { existsSync as existsSync39 } from "node:fs";
-import { join as join39 } from "node:path";
+import { existsSync as existsSync40 } from "node:fs";
+import { join as join40 } from "node:path";
 var DECISION_TYPES2 = [
   "C1_next_action_selection",
   "B1_evidence_sufficiency",
@@ -29269,7 +29357,7 @@ function decisionState(workspace) {
       history: list("history", d.Decisions)
     },
     truncated_fields: truncated,
-    sources: ["project.md", "research-state.md"].filter((file) => existsSync39(join39(workspace, file))),
+    sources: ["project.md", "research-state.md"].filter((file) => existsSync40(join40(workspace, file))),
     state_version: state?.version ?? null
   };
 }
@@ -29436,8 +29524,8 @@ function buildHandoffText(doc) {
 }
 
 // scripts/convfusion-mcp.mjs
-var packageInfo = JSON.parse(readFileSync32(new URL("../package.json", new URL("../scripts/convfusion-mcp.mjs", import.meta.url).href), "utf8"));
-var workbenchIcons = [{ src: `data:image/svg+xml;base64,${readFileSync32(new URL("../assets/sidebar-icon.svg", new URL("../scripts/convfusion-mcp.mjs", import.meta.url).href)).toString("base64")}`, mimeType: "image/svg+xml", sizes: ["any"] }];
+var packageInfo = JSON.parse(readFileSync33(new URL("../package.json", new URL("../scripts/convfusion-mcp.mjs", import.meta.url).href), "utf8"));
+var workbenchIcons = [{ src: `data:image/svg+xml;base64,${readFileSync33(new URL("../assets/sidebar-icon.svg", new URL("../scripts/convfusion-mcp.mjs", import.meta.url).href)).toString("base64")}`, mimeType: "image/svg+xml", sizes: ["any"] }];
 if (typeof packageInfo.name !== "string" || typeof packageInfo.version !== "string") {
   throw new Error("package.json must define string name and version fields");
 }
@@ -29459,7 +29547,7 @@ function sessionRoot(value) {
   return resolve12(value);
 }
 function researchRoot(value) {
-  return researchWorkspaceOf(sessionRoot(value));
+  return codexResearchTarget(sessionRoot(value));
 }
 function concisePlan(doc) {
   return {
@@ -29484,11 +29572,15 @@ var workspaceTool = {
     questions: { type: "array", items: { type: "string" } }
   },
   async execute(args) {
-    const root = researchRoot(args.workspace_root);
+    const existing = codexResearchWorkspace(args.workspace_root);
+    const root = existing ?? researchRoot(args.workspace_root);
     const action = args.action ?? "status";
     if (action === "init") {
       const topic = typeof args.topic === "string" ? args.topic.trim() : "";
       if (!topic) return { ok: false, error: "topic is required for init" };
+      if (!existing && [PROJECT_FILE, RESEARCH_STATE_FILE].some((file) => lstatSync3(join41(root, file), { throwIfNoEntry: false }))) {
+        return { ok: false, error: "The workspace/ folder already contains a conflicting project.md or research-state.md." };
+      }
       const createdDirectories = ensureWorkspaceLayout(root);
       const project2 = saveProjectFile(root, {
         topic,
@@ -29498,9 +29590,11 @@ var workspaceTool = {
       });
       const state2 = ensureResearchState(root);
       if (state2 && typeof state2 === "object" && "error" in state2) return { ok: false, error: state2.error };
+      writeCodexWorkspaceMarker(root);
       return { ok: true, action, workspace: root, createdDirectories, project: project2, stateVersion: state2.version };
     }
     if (action !== "status") return { ok: false, error: `Unknown action "${action}".` };
+    if (!existing) return { ok: true, action, workspace: root, isResearch: false };
     const project = loadProjectFile(root);
     const state = loadResearchState(root);
     const inspection = inspectWorkspace(root);
@@ -29508,7 +29602,7 @@ var workspaceTool = {
       ok: true,
       action,
       workspace: root,
-      isResearch: inspection.isResearch,
+      isResearch: true,
       project,
       state: state ? { version: state.version, dimensions: state.dimensions, maturity: state.maturity } : null,
       counts: {
@@ -29654,19 +29748,19 @@ var codexTools = [
   },
   {
     name: "research_methods",
-    description: "List research methods, read an effective method, or export all 57 methods in stable code order with user customizations. Export writes research/methods-export.md; full includes historical source prompts.",
+    description: "For the current ConvFusion research workspace, list, read, or export effective methods with user customizations. Export writes research/methods-export.md; full includes historical source prompts. The sync method is also available for an explicit ConvFusion archive import.",
     parameters: { id: { type: "string", description: "Method id; omit to list all methods and operations." }, action: { type: "string", enum: ["list", "read", "export"] }, full: { type: "boolean" } },
     execute: (args) => args.action === "export" ? { ok: true, ...uiHost.exportMethods(args.workspace_root, args.full === true) } : { ok: true, methods: uiHost.methods(args.id) }
   },
   {
     name: "research_sync",
-    description: "Read-only preparation for synchronizing a downloaded research ZIP: verify the archive header, compare research identities, and return facts and the sync workflow. Never extracts or replaces research files automatically.",
+    description: "When the user explicitly requests a ConvFusion archive import, read the provided research ZIP header, compare research identities, and return facts and the sync workflow. Never extracts or replaces research files automatically.",
     parameters: { zip: { type: "string", description: "Downloaded research ZIP path, absolute or relative to the task workspace." } },
     execute: (args) => uiHost.prepareSync(args.workspace_root, args.zip ?? "")
   },
   {
     name: "research_ui",
-    description: "Open the ConvFusion workbench for research progress, method customization and ConvFusion.com accounts, research publishing, finding mentors/students and file exchange. Pass workspace_root for the current task, or {} for a global workbench with directory selection. Returns an MCP Apps UI and a local browser URL. Network publishing, paid actions and file selection are confirmed by the user in the UI.",
+    description: "Open the ConvFusion workbench only when the user requests it. Pass workspace_root for an existing ConvFusion project, or {} for global access to the ConvFusion account, research network and methods. Returns an MCP Apps UI and a local browser URL. Network publishing, paid actions and file selection are confirmed by the user in the UI.",
     title: "ConvFusion \u5DE5\u4F5C\u53F0",
     icons: workbenchIcons,
     parameters: {},
@@ -29725,7 +29819,7 @@ function advertisedTool(tool) {
     name: tool.name,
     ...tool.title ? { title: tool.title } : {},
     ...tool.icons ? { icons: tool.icons } : {},
-    description: tool.description,
+    description: tool.optionalWorkspace || tool === workspaceTool || tool.name === "research_sync" || tool.name === "research_methods" ? tool.description : `For the current ConvFusion research workspace only. ${tool.description}`,
     ...tool.annotations ? { annotations: tool.annotations } : {},
     ...tool._meta ? { _meta: tool._meta } : {},
     inputSchema: objectSchema(
@@ -29741,9 +29835,12 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
   const tool = byName.get(name);
   if (!tool) throw new Error(`Unknown tool: ${name}`);
   const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? { ...rawArgs } : {};
-  const root = tool.optionalWorkspace ? void 0 : researchRoot(args.workspace_root);
-  if (tool.optionalWorkspace && args.workspace_root !== void 0) args.workspace_root = sessionRoot(args.workspace_root);
-  const taskRoot = args.workspace_root;
+  const taskRoot = tool.optionalWorkspace && args.workspace_root === void 0 ? void 0 : sessionRoot(args.workspace_root);
+  const root = taskRoot === void 0 ? void 0 : codexResearchWorkspace(taskRoot);
+  const archiveImport = name === "research_sync" && typeof args.zip === "string" && args.zip.trim() || name === "research_methods" && args.id === "sync" && (args.action === void 0 || args.action === "read");
+  if (taskRoot !== void 0 && !root && tool !== workspaceTool && name !== "research_ui_action" && !archiveImport) {
+    return { content: [], structuredContent: { status: "inactive" } };
+  }
   delete args.workspace_root;
   const isDecisionAssist = name === "research_decision_assist";
   const token = requestMeta?.progressToken;
@@ -29761,7 +29858,7 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
     }
   };
   const context = { requestMeta, onRequest: () => report("\u3010\u6B63\u5728\u8C03\u7528 DCRM\u3011\u6B63\u5728\u901A\u8FC7 ConvFusion \u51B3\u7B56\u670D\u52A1\u8BC4\u4F30\u5F53\u524D\u5019\u9009\u9879\u3002") };
-  const value = tool.optionalWorkspace ? await tool.execute({ ...args, workspace_root: taskRoot }, context) : taskTools.has(tool) ? await tool.execute({ ...args, workspace_root: sessionRoot(rawArgs.workspace_root) }, context) : await tool.execute(args, { agent: { id: root } });
+  const value = tool.optionalWorkspace ? await tool.execute({ ...args, workspace_root: taskRoot }, context) : taskTools.has(tool) ? await tool.execute({ ...args, workspace_root: taskRoot }, context) : await tool.execute(args, { agent: { id: root } });
   const structuredContent = jsonSafe(value);
   const notice = isDecisionAssist ? decisionAssistSummary(structuredContent) : void 0;
   if (notice) report(notice, true);
@@ -29774,8 +29871,6 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
 async function handleRequest(message, sendNotification) {
   const { id, method, params = {} } = message;
   if (method === "initialize") {
-    void uiHost.checkForUpdates().catch(() => {
-    });
     return {
       jsonrpc: "2.0",
       id,
@@ -29783,7 +29878,7 @@ async function handleRequest(message, sendNotification) {
         protocolVersion: params.protocolVersion ?? "2025-06-18",
         capabilities: { tools: { listChanged: false }, resources: {} },
         serverInfo: SERVER_INFO,
-        instructions: "ConvFusion stores research data under the current task workspace. Research tools require workspace_root: pass the absolute Codex task cwd, never this plugin installation directory. research_ui also accepts {} for global sidebar access to accounts, research network and methods. For project progress, open research_ui from the project chat with its workspace_root. research_progress_ui is the chat side-panel entrypoint. research_ui_action is restricted to the UI session."
+        instructions: "Use ConvFusion research tools only when the current Codex task root or its direct workspace/ child contains ConvFusion research definitions. Otherwise continue the user\u2019s task without ConvFusion. Only use research_workspace action init with a known topic when the user explicitly requests ConvFusion project creation or follows up on a ConvFusion setup prompt. Use research_sync and its sync method only for an explicit ConvFusion archive import. Pass the absolute task cwd as workspace_root. Open the global workbench with research_ui {} only when explicitly requested. research_ui_action is restricted to the UI session."
       }
     };
   }

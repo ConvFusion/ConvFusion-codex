@@ -107,7 +107,7 @@ try {
   assert.doesNotMatch(notifications[1].params.message, /已调用 DCRM|未请求决策服务/)
   assert.ok(notifications.every(n => !JSON.stringify(n).includes('cf_live_offline_display_only')), 'notices never include credentials')
   const { handleLifecycle, isReadOnlyRequest } = await import('../lib/codex/lifecycle.js')
-  const started = handleLifecycle({ hook_event_name: 'SessionStart', cwd: root, session_id: 'display-check' })
+  const started = handleLifecycle({ hook_event_name: 'SessionStart', cwd: root, session_id: 'display-check', permission_mode: 'plan' })
   assert.match(started.hookSpecificOutput.additionalContext, /DCRM decision assistance is enabled at this refresh/)
   config.decisionAssistEnabled = false
   await save()

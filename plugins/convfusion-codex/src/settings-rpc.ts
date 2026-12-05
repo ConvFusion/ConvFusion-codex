@@ -850,6 +850,8 @@ export interface SettingsRpcDeps {
    * （2026-09 实测发生）。
    */
   resolveSessionWorkspace?: (sessionId: string) => string | undefined
+  /** Per-host research detection for the progress panel. */
+  resolveProgressWorkspace?: (taskRoot: string) => string | undefined
   /**
    * 把配置补丁写回 **profile 条目 config**（保存 API Key / 服务器地址）。
    *
@@ -1979,7 +1981,9 @@ export function createSettingsRpcHandler(
           const sessionId = asString(p.sessionId)
           const sessionWorkspace = deps.resolveSessionWorkspace?.(sessionId)
           // 研究根目录（新布局 = 会话工作区下的 `workspace/`，见 workspace.ts）
-          const root = sessionWorkspace ? researchWorkspaceOf(sessionWorkspace) : undefined
+          const root = sessionWorkspace
+            ? (deps.resolveProgressWorkspace ?? researchWorkspaceOf)(sessionWorkspace)
+            : undefined
           if (!root || !isResearchWorkspace(root)) {
             return {
               ok: true,

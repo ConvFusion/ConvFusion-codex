@@ -1,7 +1,7 @@
 {
   "entry": "codex-hooks.mjs",
   "source": "scripts/convfusion-hooks.mjs",
-  "inputCount": 48,
+  "inputCount": 49,
   "dependencies": [
     {
       "id": "@deepseek-ai/cordis@4.0.4",

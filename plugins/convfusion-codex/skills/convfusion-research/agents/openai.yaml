@@ -5,6 +5,8 @@ interface:
   icon_large: "assets/favicon.svg"
   brand_color: "#3157A4"
   default_prompt: "Use ConvFusion to assess and advance this research project."
+policy:
+  allow_implicit_invocation: false
 dependencies:
   tools:
     - type: "mcp"

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Exercise installed hook JSON contracts across separate processes and the real MCP UI adapter. */
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, rmSync, realpathSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, rmSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -37,6 +37,7 @@ try {
   for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop', 'Interrupt']) assert.ok(hooks[event]?.length)
   assert.deepEqual(invoke('SessionStart'), {}, 'ordinary directories never initialize research')
   assert.deepEqual(readdirSync(root), [])
+  assert.equal(existsSync(home), false, 'inactive hooks do not register ordinary directories')
 
   const mention = '[@ConvFusion Research](plugin://convfusion-codex@convfusion)'
   invoke('UserPromptSubmit', { prompt: 'What is @ConvFusion Research?' })
@@ -44,28 +45,35 @@ try {
   invoke('UserPromptSubmit', { prompt: `${mention} 不要创建工作区` })
   invoke('UserPromptSubmit', { prompt: mention, permission_mode: 'plan' })
   assert.deepEqual(readdirSync(root), [], 'plain text, other plugins, read-only requests and Plan mode leave the task alone')
-  invoke('UserPromptSubmit', { prompt: mention })
-  assert.deepEqual(readdirSync(root), ['workspace'])
-  assert.deepEqual(readdirSync(ws), [], 'mention creates the directory without initializing a research project')
-  writeFileSync(join(ws, 'existing.txt'), 'Preserve existing content')
-  invoke('UserPromptSubmit', { prompt: mention })
-  assert.deepEqual(tree(ws), [[join(ws, 'existing.txt'), 'Preserve existing content']])
+  assert.match(invoke('UserPromptSubmit', { prompt: mention }).hookSpecificOutput.additionalContext, /ask for the research topic/)
+  assert.deepEqual(readdirSync(root), [], 'an explicit mention requests a topic without creating an empty directory')
+  mkdirSync(ws)
+  assert.deepEqual(invoke('UserPromptSubmit', { prompt: 'Review my paper' }), {})
+  const ordinaryProject = join(ws, 'project.md')
+  writeFileSync(ordinaryProject, '# Ordinary project')
+  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop', 'Interrupt']) {
+    assert.deepEqual(invoke(event), {}, 'an ordinary project.md never activates research hooks')
+  }
+  assert.equal(existsSync(home), false, 'the setup hint and ordinary hooks leave no adapter state')
+  rmSync(ordinaryProject)
   const legacy = join(temp, 'legacy'); mkdirSync(legacy)
   saveProjectFile(legacy, { topic: 'Existing research' })
-  invoke('UserPromptSubmit', { prompt: mention }, legacy)
-  assert.deepEqual(readdirSync(legacy), ['project.md'], 'legacy projects keep using their existing root')
+  assert.match(invoke('UserPromptSubmit', { prompt: '只做检查' }, legacy).hookSpecificOutput.additionalContext, /Existing research/)
+  assert.deepEqual(readdirSync(legacy), ['project.md'], 'read-only requests do not upgrade a legacy workspace')
+  assert.match(invoke('SessionStart', {}, legacy).hookSpecificOutput.additionalContext, /Existing research/)
+  assert.equal(JSON.parse(readFileSync(join(legacy, '.convfusion/workspace.json'), 'utf8')).format, 'convfusion-workspace')
   const collision = join(temp, 'collision'); mkdirSync(collision)
   writeFileSync(join(collision, 'workspace'), 'Existing file')
-  assert.match(invoke('UserPromptSubmit', { prompt: mention }, collision).systemMessage, /could not create workspace/)
+  assert.deepEqual(invoke('SessionStart', {}, collision), {})
   assert.equal(readFileSync(join(collision, 'workspace'), 'utf8'), 'Existing file')
   assert.deepEqual(invoke('UserPromptSubmit', { prompt: mention }, plugin), {}, 'plugin installation is never a research target')
 
-  // Start intent is remembered even if the research is initialized later in the same turn.
-  invoke('UserPromptSubmit', { prompt: 'Create and continue this research', turn_id: 'kickoff' })
   ensureWorkspaceLayout(ws); saveProjectFile(ws, { topic: 'Lifecycle research' }); ensureResearchState(ws)
   createPlan(ws, { id: 'experiment-design', name: 'Experiment design', objective: 'Original objective' })
   const host = createCodexUiHost({ home })
   assert.match(invoke('SessionStart').hookSpecificOutput.additionalContext, /Lifecycle research/)
+  assert.equal(JSON.parse(readFileSync(join(ws, '.convfusion/workspace.json'), 'utf8')).version, 1)
+  invoke('UserPromptSubmit', { prompt: 'Continue the authorized research', turn_id: 'kickoff' })
   assert.match(invoke('PreToolUse', { tool_name: 'apply_patch' }).hookSpecificOutput.additionalContext, /Write paper materials and data in English/)
   assert.equal(listPlanVersions(ws, 'experiment-design').length, 1)
   const unchanged = JSON.stringify(tree(ws))

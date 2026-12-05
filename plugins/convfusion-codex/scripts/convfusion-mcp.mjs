@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
-import { readFileSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { lstatSync, readFileSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createCodexUiHost, UI_URI, UI_MIME } from './codex-ui-server.mjs'
 import { defineResearchTools } from '../lib/research/research-tools.js'
 import { createDecisionAssistant, DECISION_TYPES } from '../lib/research/decision-assist.js'
 import { decisionAssistSummary } from '../lib/codex/decision-assist-display.js'
-import { researchWorkspaceOf } from '../lib/research/workspace.js'
+import { codexResearchWorkspace, codexResearchTarget, writeCodexWorkspaceMarker } from '../lib/codex/workspace.js'
+import { PROJECT_FILE, RESEARCH_STATE_FILE } from '../lib/research/research-data.js'
 import { ensureWorkspaceLayout, inspectWorkspace } from '../lib/research/workspace-layout.js'
 import { loadProjectFile, saveProjectFile } from '../lib/research/project.js'
 import {
@@ -64,7 +65,7 @@ function sessionRoot(value) {
 }
 
 function researchRoot(value) {
-  return researchWorkspaceOf(sessionRoot(value))
+  return codexResearchTarget(sessionRoot(value))
 }
 
 function concisePlan(doc) {
@@ -92,11 +93,15 @@ const workspaceTool = {
     questions: { type: 'array', items: { type: 'string' } },
   },
   async execute(args) {
-    const root = researchRoot(args.workspace_root)
+    const existing = codexResearchWorkspace(args.workspace_root)
+    const root = existing ?? researchRoot(args.workspace_root)
     const action = args.action ?? 'status'
     if (action === 'init') {
       const topic = typeof args.topic === 'string' ? args.topic.trim() : ''
       if (!topic) return { ok: false, error: 'topic is required for init' }
+      if (!existing && [PROJECT_FILE, RESEARCH_STATE_FILE].some((file) => lstatSync(join(root, file), { throwIfNoEntry: false }))) {
+        return { ok: false, error: 'The workspace/ folder already contains a conflicting project.md or research-state.md.' }
+      }
       const createdDirectories = ensureWorkspaceLayout(root)
       const project = saveProjectFile(root, {
         topic,
@@ -106,9 +111,11 @@ const workspaceTool = {
       })
       const state = ensureResearchState(root)
       if (state && typeof state === 'object' && 'error' in state) return { ok: false, error: state.error }
+      writeCodexWorkspaceMarker(root)
       return { ok: true, action, workspace: root, createdDirectories, project, stateVersion: state.version }
     }
     if (action !== 'status') return { ok: false, error: `Unknown action "${action}".` }
+    if (!existing) return { ok: true, action, workspace: root, isResearch: false }
     const project = loadProjectFile(root)
     const state = loadResearchState(root)
     const inspection = inspectWorkspace(root)
@@ -116,7 +123,7 @@ const workspaceTool = {
       ok: true,
       action,
       workspace: root,
-      isResearch: inspection.isResearch,
+      isResearch: true,
       project,
       state: state
         ? { version: state.version, dimensions: state.dimensions, maturity: state.maturity }
@@ -269,7 +276,7 @@ const codexTools = [
   },
   {
     name: 'research_methods',
-    description: 'List research methods, read an effective method, or export all 57 methods in stable code order with user customizations. Export writes research/methods-export.md; full includes historical source prompts.',
+    description: 'For the current ConvFusion research workspace, list, read, or export effective methods with user customizations. Export writes research/methods-export.md; full includes historical source prompts. The sync method is also available for an explicit ConvFusion archive import.',
     parameters: { id: { type: 'string', description: 'Method id; omit to list all methods and operations.' }, action: { type: 'string', enum: ['list', 'read', 'export'] }, full: { type: 'boolean' } },
     execute: (args) => args.action === 'export'
       ? { ok: true, ...uiHost.exportMethods(args.workspace_root, args.full === true) }
@@ -277,13 +284,13 @@ const codexTools = [
   },
   {
     name: 'research_sync',
-    description: 'Read-only preparation for synchronizing a downloaded research ZIP: verify the archive header, compare research identities, and return facts and the sync workflow. Never extracts or replaces research files automatically.',
+    description: 'When the user explicitly requests a ConvFusion archive import, read the provided research ZIP header, compare research identities, and return facts and the sync workflow. Never extracts or replaces research files automatically.',
     parameters: { zip: { type: 'string', description: 'Downloaded research ZIP path, absolute or relative to the task workspace.' } },
     execute: (args) => uiHost.prepareSync(args.workspace_root, args.zip ?? ''),
   },
   {
     name: 'research_ui',
-    description: 'Open the ConvFusion workbench for research progress, method customization and ConvFusion.com accounts, research publishing, finding mentors/students and file exchange. Pass workspace_root for the current task, or {} for a global workbench with directory selection. Returns an MCP Apps UI and a local browser URL. Network publishing, paid actions and file selection are confirmed by the user in the UI.',
+    description: 'Open the ConvFusion workbench only when the user requests it. Pass workspace_root for an existing ConvFusion project, or {} for global access to the ConvFusion account, research network and methods. Returns an MCP Apps UI and a local browser URL. Network publishing, paid actions and file selection are confirmed by the user in the UI.',
     title: 'ConvFusion 工作台',
     icons: workbenchIcons,
     parameters: {},
@@ -337,7 +344,9 @@ function advertisedTool(tool) {
     name: tool.name,
     ...(tool.title ? { title: tool.title } : {}),
     ...(tool.icons ? { icons: tool.icons } : {}),
-    description: tool.description,
+    description: tool.optionalWorkspace || tool === workspaceTool || tool.name === 'research_sync' || tool.name === 'research_methods'
+      ? tool.description
+      : `For the current ConvFusion research workspace only. ${tool.description}`,
     ...(tool.annotations ? { annotations: tool.annotations } : {}),
     ...(tool._meta ? { _meta: tool._meta } : {}),
     inputSchema: objectSchema(
@@ -355,9 +364,13 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
   const tool = byName.get(name)
   if (!tool) throw new Error(`Unknown tool: ${name}`)
   const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...rawArgs } : {}
-  const root = tool.optionalWorkspace ? undefined : researchRoot(args.workspace_root)
-  if (tool.optionalWorkspace && args.workspace_root !== undefined) args.workspace_root = sessionRoot(args.workspace_root)
-  const taskRoot = args.workspace_root
+  const taskRoot = tool.optionalWorkspace && args.workspace_root === undefined ? undefined : sessionRoot(args.workspace_root)
+  const root = taskRoot === undefined ? undefined : codexResearchWorkspace(taskRoot)
+  const archiveImport = (name === 'research_sync' && typeof args.zip === 'string' && args.zip.trim()) ||
+    (name === 'research_methods' && args.id === 'sync' && (args.action === undefined || args.action === 'read'))
+  if (taskRoot !== undefined && !root && tool !== workspaceTool && name !== 'research_ui_action' && !archiveImport) {
+    return { content: [], structuredContent: { status: 'inactive' } }
+  }
   delete args.workspace_root
   const isDecisionAssist = name === 'research_decision_assist'
   const token = requestMeta?.progressToken
@@ -374,7 +387,7 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
   const value = tool.optionalWorkspace
     ? await tool.execute({ ...args, workspace_root: taskRoot }, context)
     : taskTools.has(tool)
-    ? await tool.execute({ ...args, workspace_root: sessionRoot(rawArgs.workspace_root) }, context)
+    ? await tool.execute({ ...args, workspace_root: taskRoot }, context)
     : await tool.execute(args, { agent: { id: root } })
   const structuredContent = jsonSafe(value)
   const notice = isDecisionAssist ? decisionAssistSummary(structuredContent) : undefined
@@ -389,7 +402,6 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
 export async function handleRequest(message, sendNotification) {
   const { id, method, params = {} } = message
   if (method === 'initialize') {
-    void uiHost.checkForUpdates().catch(() => {})
     return {
       jsonrpc: '2.0',
       id,
@@ -398,7 +410,7 @@ export async function handleRequest(message, sendNotification) {
         capabilities: { tools: { listChanged: false }, resources: {} },
         serverInfo: SERVER_INFO,
         instructions:
-          'ConvFusion stores research data under the current task workspace. Research tools require workspace_root: pass the absolute Codex task cwd, never this plugin installation directory. research_ui also accepts {} for global sidebar access to accounts, research network and methods. For project progress, open research_ui from the project chat with its workspace_root. research_progress_ui is the chat side-panel entrypoint. research_ui_action is restricted to the UI session.',
+          'Use ConvFusion research tools only when the current Codex task root or its direct workspace/ child contains ConvFusion research definitions. Otherwise continue the user’s task without ConvFusion. Only use research_workspace action init with a known topic when the user explicitly requests ConvFusion project creation or follows up on a ConvFusion setup prompt. Use research_sync and its sync method only for an explicit ConvFusion archive import. Pass the absolute task cwd as workspace_root. Open the global workbench with research_ui {} only when explicitly requested. research_ui_action is restricted to the UI session.',
       },
     }
   }

@@ -1,8 +1,8 @@
 import { createRequire as __codexCreateRequire } from 'node:module'; const require = __codexCreateRequire(import.meta.url);
 
 // lib/codex/lifecycle.js
-import { isAbsolute as isAbsolute4, join as join16, resolve as resolve3, relative as relative4, sep as sep2 } from "node:path";
-import { existsSync as existsSync16, mkdirSync as mkdirSync13, realpathSync as realpathSync2 } from "node:fs";
+import { isAbsolute as isAbsolute4, join as join17, resolve as resolve3, relative as relative4, sep as sep2 } from "node:path";
+import { existsSync as existsSync17, realpathSync as realpathSync2 } from "node:fs";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // lib/research/context.js
@@ -306,25 +306,25 @@ function firstHeading(source) {
 function stripFrontmatter2(source) {
   return source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
 }
-function isResearchWorkspace(dir) {
-  try {
-    if (!statSync(dir).isDirectory())
-      return false;
-  } catch {
-    return false;
+function parseFrontmatter2(source) {
+  const m = source.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!m)
+    return {};
+  const out = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith("#"))
+      continue;
+    const idx = line.indexOf(":");
+    if (idx <= 0)
+      continue;
+    const key = line.slice(0, idx).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key))
+      continue;
+    out[key] = line.slice(idx + 1).trim().replace(/^["']|["']$/g, "");
   }
-  return existsSync2(join2(dir, PROJECT_FILE)) || existsSync2(join2(dir, RESEARCH_STATE_FILE));
+  return out;
 }
 var RESEARCH_ROOT_DIR = "workspace";
-function researchWorkspaceOf(sessionWorkspace) {
-  const base = resolve(sessionWorkspace);
-  const nested = join2(base, RESEARCH_ROOT_DIR);
-  if (isResearchWorkspace(nested))
-    return nested;
-  if (isResearchWorkspace(base))
-    return base;
-  return nested;
-}
 function loadPaper(workspace, paperId = DEFAULT_PAPER_ID, excerptChars = 4e3) {
   const source = readText(join2(workspace, "papers", paperId, "paper.md"));
   if (source === null)
@@ -3117,6 +3117,68 @@ function renderResearchContext(ctx, userInput = "") {
   return lines.join("\n").trim();
 }
 
+// lib/codex/workspace.js
+import { existsSync as existsSync15, mkdirSync as mkdirSync12, readFileSync as readFileSync16, statSync as statSync3, writeFileSync as writeFileSync12 } from "node:fs";
+import { dirname as dirname5, join as join15 } from "node:path";
+var MARKER = ".convfusion/workspace.json";
+var FORMAT = "convfusion-workspace";
+function isFile(path) {
+  try {
+    return statSync3(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch {
+    return false;
+  }
+}
+function readWorkspaceFile(path) {
+  try {
+    if (isFile(path))
+      return readFileSync16(path, "utf8");
+  } catch {
+  }
+  return void 0;
+}
+function isCodexResearchWorkspace(root) {
+  const projectPath2 = join15(root, PROJECT_FILE);
+  const statePath2 = join15(root, RESEARCH_STATE_FILE);
+  if (!isFile(projectPath2) && !isFile(statePath2))
+    return false;
+  const marker = readWorkspaceFile(join15(root, MARKER));
+  if (marker) {
+    try {
+      const data = JSON.parse(marker);
+      if (data?.format === FORMAT && data.version === 1)
+        return true;
+    } catch {
+    }
+  }
+  const project = readWorkspaceFile(projectPath2) ?? "";
+  const projectData = parseFrontmatter2(project);
+  if (projectData.type === "research-project" || /^# Research Project\s*$/m.test(project) && /^## Research Statement\s*$/m.test(project))
+    return true;
+  const state = readWorkspaceFile(statePath2) ?? "";
+  return parseFrontmatter2(state).type === "research-state" || Boolean(projectData.topic && /^# Research State\s*$/m.test(state));
+}
+function codexResearchWorkspace(taskRoot) {
+  const nested = join15(taskRoot, RESEARCH_ROOT_DIR);
+  if (isCodexResearchWorkspace(nested))
+    return nested;
+  if (isCodexResearchWorkspace(taskRoot))
+    return taskRoot;
+  return void 0;
+}
+function writeCodexWorkspaceMarker(root) {
+  const path = join15(root, MARKER);
+  if (existsSync15(path))
+    return;
+  mkdirSync12(dirname5(path), { recursive: true });
+  try {
+    writeFileSync12(path, JSON.stringify({ format: FORMAT, version: 1 }, null, 2) + "\n", { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST")
+      throw error;
+  }
+}
+
 // lib/codex/decision-assist-display.js
 function decisionAssistGuidance(enabled) {
   const preference = enabled ? "DCRM decision assistance is enabled at this refresh. You must consult research_decision_assist when selecting the next research action, assessing evidence sufficiency or claim consistency, or deciding research direction, including read-only/chat-only analysis. Briefly announce the consultation in chat. Workspace write permission is not a prerequisite; respect an explicit network prohibition and the tool's auth/service gates." : "DCRM decision assistance is disabled at this refresh. Continue the normal workflow without consulting it, unless the user explicitly asks to test the disabled behavior.";
@@ -3131,8 +3193,11 @@ Make the involvement prominent: use a standalone bold DCRM decision-assistance l
 
 // lib/codex/context.js
 function codexResearchContext(root, input, store, config = {}) {
+  const workspace = codexResearchWorkspace(root);
+  if (!workspace)
+    return "";
   const context = renderResearchContext(collectResearchContext({
-    workspace: researchWorkspaceOf(root),
+    workspace,
     sessionWorkspace: root,
     userInput: input,
     skillContent: (id) => effectiveSkillContentById(id, store)
@@ -3149,39 +3214,39 @@ ${decisionAssistGuidance(config.decisionAssistEnabled !== false)}`;
 
 // lib/codex/storage.js
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync as existsSync15, readFileSync as readFileSync16, mkdirSync as mkdirSync12, writeFileSync as writeFileSync12, renameSync, chmodSync, realpathSync, statSync as statSync3, openSync, closeSync, unlinkSync } from "node:fs";
+import { existsSync as existsSync16, readFileSync as readFileSync17, mkdirSync as mkdirSync13, writeFileSync as writeFileSync13, renameSync, chmodSync, realpathSync, statSync as statSync4, openSync, closeSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname as dirname5, isAbsolute as isAbsolute3, join as join15 } from "node:path";
+import { basename, dirname as dirname6, isAbsolute as isAbsolute3, join as join16 } from "node:path";
 function codexHome(env = process.env) {
-  return env.CONVFUSION_CODEX_HOME || join15(env.CODEX_HOME || join15(homedir(), ".codex"), "convfusion");
+  return env.CONVFUSION_CODEX_HOME || join16(env.CODEX_HOME || join16(homedir(), ".codex"), "convfusion");
 }
 function stateKey(value) {
   return createHash("sha256").update(value).digest("hex").slice(0, 24);
 }
 function readPrivateJson(path, fallback) {
-  return existsSync15(path) ? JSON.parse(readFileSync16(path, "utf8")) : fallback;
+  return existsSync16(path) ? JSON.parse(readFileSync17(path, "utf8")) : fallback;
 }
 function writePrivateJson(path, value) {
-  mkdirSync12(dirname5(path), { recursive: true, mode: 448 });
+  mkdirSync13(dirname6(path), { recursive: true, mode: 448 });
   const temp = `${path}.${randomBytes(8).toString("hex")}.tmp`;
-  writeFileSync12(temp, JSON.stringify(value, null, 2) + "\n", { mode: 384, flag: "wx" });
+  writeFileSync13(temp, JSON.stringify(value, null, 2) + "\n", { mode: 384, flag: "wx" });
   renameSync(temp, path);
   chmodSync(path, 384);
 }
 function withPrivateLock(path, work) {
-  mkdirSync12(dirname5(path), { recursive: true, mode: 448 });
+  mkdirSync13(dirname6(path), { recursive: true, mode: 448 });
   const lock = `${path}.lock`;
   let fd;
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       fd = openSync(lock, "wx", 384);
-      writeFileSync12(fd, String(process.pid));
+      writeFileSync13(fd, String(process.pid));
       break;
     } catch (error) {
       if (error.code !== "EEXIST")
         throw error;
       try {
-        const owner = Number(readFileSync16(lock, "utf8"));
+        const owner = Number(readFileSync17(lock, "utf8"));
         if (Number.isInteger(owner) && owner > 0) {
           try {
             process.kill(owner, 0);
@@ -3207,10 +3272,10 @@ function withPrivateLock(path, work) {
   }
 }
 function readCodexWorkspaces(home) {
-  const rows = readPrivateJson(join15(home, "workspaces.json"), []);
+  const rows = readPrivateJson(join16(home, "workspaces.json"), []);
   return Array.isArray(rows) ? rows.filter((row) => {
     try {
-      return typeof row?.path === "string" && isAbsolute3(row.path) && typeof row.id === "string" && statSync3(row.path).isDirectory();
+      return typeof row?.path === "string" && isAbsolute3(row.path) && typeof row.id === "string" && statSync4(row.path).isDirectory();
     } catch {
       return false;
     }
@@ -3219,9 +3284,9 @@ function readCodexWorkspaces(home) {
 function registerCodexWorkspace(home, root) {
   const path = realpathSync(root);
   const row = { id: stateKey(path), path, title: basename(path), updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  withPrivateLock(join15(home, "workspaces.json"), () => {
+  withPrivateLock(join16(home, "workspaces.json"), () => {
     const rows = readCodexWorkspaces(home).filter((old) => old.id !== row.id);
-    writePrivateJson(join15(home, "workspaces.json"), [row, ...rows]);
+    writePrivateJson(join16(home, "workspaces.json"), [row, ...rows]);
   });
   return row;
 }
@@ -3508,23 +3573,51 @@ function requestsResearchContinuation(prompt) {
 function contextOutput(event, text) {
   return text ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : {};
 }
+function prepareMentionedWorkspace(input, root) {
+  if (input.hook_event_name !== "UserPromptSubmit" || input.permission_mode === "plan")
+    return {};
+  const prompt = input.prompt ?? "";
+  const mentionsConvFusion = /(?<![\\`])\[@[^\[\]\r\n]+\]\(plugin:\/\/convfusion-codex@[a-z0-9][a-z0-9._-]*\)/i.test(prompt);
+  const skipsWorkspaceCreation = /不(?:要|必|用)?(?:创建|建立|新建)\s*(?:(?:研究)?工作区|workspace\b)|(?:do not|don't) (?:create|initialize) (?:a |the )?(?:research )?workspace/i.test(prompt);
+  if (!mentionsConvFusion || isReadOnlyRequest(prompt) || skipsWorkspaceCreation || existsSync17(join17(root, "plugins", "convfusion-codex", ".codex-plugin", "plugin.json")))
+    return {};
+  return contextOutput(input.hook_event_name, "The user explicitly mentioned ConvFusion in a folder without a research project. If the request is just the mention or asks to start a project, ask for the research topic when it is missing. Once the user supplies a clear topic, call research_workspace with action init and the current task root. Do not pre-create an empty workspace/ directory. For other explicit requests, follow the requested operation without initializing.");
+}
 function handleLifecycle(input, env = process.env) {
   if (!input || typeof input.cwd !== "string" || !isAbsolute4(input.cwd) || typeof input.session_id !== "string" || !input.session_id)
     return {};
-  const root = realpathSync2(input.cwd);
+  let root;
+  try {
+    root = realpathSync2(input.cwd);
+  } catch {
+    return {};
+  }
   const plugin = realpathSync2(fileURLToPath3(new URL("../..", new URL("./codex/lifecycle.js", import.meta.url).href)));
   const fromPlugin = relative4(plugin, root);
   if (!fromPlugin || fromPlugin !== ".." && !fromPlugin.startsWith(`..${sep2}`) && !isAbsolute4(fromPlugin))
     return {};
-  const ws = researchWorkspaceOf(root);
-  const research = isResearchWorkspace(ws);
+  const ws = codexResearchWorkspace(root);
+  if (!ws)
+    return prepareMentionedWorkspace(input, root);
+  const event = input.hook_event_name;
+  const planning = input.permission_mode === "plan";
+  if (!planning && (event === "SessionStart" || event === "UserPromptSubmit" && !isReadOnlyRequest(input.prompt ?? ""))) {
+    try {
+      writeCodexWorkspaceMarker(ws);
+    } catch {
+    }
+  }
   const home = resolve3(codexHome(env));
   registerCodexWorkspace(home, root);
-  const store = createFileCustomizationStore(() => join16(home, "skill-customizations.json"));
+  const store = createFileCustomizationStore(() => join17(home, "skill-customizations.json"));
   const skillContent = (id) => effectiveSkillContentById(id, store);
-  const decisionConfig = readPrivateJson(join16(home, "config.json"), {});
+  const decisionConfig = readPrivateJson(join17(home, "config.json"), {});
   const researchContext = (prompt = "") => codexResearchContext(root, prompt, store, decisionConfig);
-  const path = join16(home, "sessions", `${stateKey(`${root}
+  const skillPath = join17(plugin, "skills", "convfusion-research", "SKILL.md");
+  const activeContext = (prompt = "") => `ConvFusion research workspace active. For ConvFusion workflows, read ${JSON.stringify(skillPath)}.
+
+${researchContext(prompt)}`.trimEnd();
+  const path = join17(home, "sessions", `${stateKey(`${root}
 ${input.session_id}`)}.json`);
   return withPrivateLock(path, () => {
     const state = readPrivateJson(path, {
@@ -3538,8 +3631,6 @@ ${input.session_id}`)}.json`);
       turn: 0,
       observations: []
     });
-    const event = input.hook_event_name;
-    const planning = input.permission_mode === "plan";
     state.observations = [...state.observations, { event, ...input.tool_name ? { tool: input.tool_name } : {} }].slice(-64);
     let output = {};
     if (event === "UserPromptSubmit") {
@@ -3555,29 +3646,20 @@ ${input.session_id}`)}.json`);
       state.pendingContinuation = void 0;
       state.lastStop = void 0;
       state.lastOutput = void 0;
-      state.baseline = research ? captureProgress(ws, skillContent) : void 0;
-      if (research && !state.readOnly && !planning)
+      state.baseline = captureProgress(ws, skillContent);
+      if (!state.readOnly && !planning)
         syncPlanHistoryDetailed(ws);
-      output = contextOutput(event, researchContext(prompt));
-      const mentionsConvFusion = /(?<![\\`])\[@[^\[\]\r\n]+\]\(plugin:\/\/convfusion-codex@[a-z0-9][a-z0-9._-]*\)/i.test(prompt);
-      const skipsWorkspaceCreation = /不(?:要|必|用)?(?:创建|建立|新建)\s*(?:(?:研究)?工作区|workspace\b)|(?:do not|don't) (?:create|initialize) (?:a |the )?(?:research )?workspace/i.test(prompt);
-      if (mentionsConvFusion && !continuation && !state.readOnly && !research && !skipsWorkspaceCreation && !existsSync16(join16(root, "plugins", "convfusion-codex", ".codex-plugin", "plugin.json"))) {
-        try {
-          mkdirSync13(ws, { recursive: true });
-        } catch {
-          output.systemMessage = "ConvFusion could not create workspace/. Check that the task directory is writable and workspace is a directory.";
-        }
-      }
+      output = contextOutput(event, activeContext(prompt));
     } else if (event === "SessionStart" || event === "PreToolUse") {
-      if (research && !state.baseline && event === "PreToolUse")
+      if (!state.baseline && event === "PreToolUse")
         state.baseline = captureProgress(ws, skillContent);
-      if (research && event === "PreToolUse" && !state.readOnly && !planning && !state.interrupted)
+      if (event === "PreToolUse" && !state.readOnly && !planning && !state.interrupted)
         syncPlanHistoryDetailed(ws);
-      output = contextOutput(event, researchContext());
+      output = contextOutput(event, event === "SessionStart" ? activeContext() : researchContext());
     } else if (event === "Interrupt") {
       state.interrupted = true;
       state.pendingContinuation = void 0;
-    } else if (event === "Stop" && research) {
+    } else if (event === "Stop") {
       const stopId = input.turn_id || "current";
       if (state.lastStop === stopId)
         return input.stop_hook_active ? {} : state.lastOutput ?? {};
@@ -3587,10 +3669,10 @@ ${input.session_id}`)}.json`);
       state.staleRounds = diff.changed ? 0 : state.staleRounds + 1;
       const assessed = captureProgress(ws, skillContent, { staleRounds: state.staleRounds });
       const report = buildTurnReport(diff, ++state.turn, assessed.advance);
-      writePrivateJson(join16(home, "reports", `${stateKey(root)}.json`), { sessionId: input.session_id, workspaceRoot: root, report });
+      writePrivateJson(join17(home, "reports", `${stateKey(root)}.json`), { sessionId: input.session_id, workspaceRoot: root, report });
       if (!state.readOnly && !planning && !state.interrupted)
         syncPlanHistoryDetailed(ws);
-      const config = readPrivateJson(join16(home, "config.json"), {});
+      const config = readPrivateJson(join17(home, "config.json"), {});
       const configuredMax = config.autoContinueMaxRounds;
       const policy = {
         enabled: config.autoContinue ?? DEFAULT_AUTO_CONTINUE.enabled,

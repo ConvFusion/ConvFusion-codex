@@ -7,7 +7,7 @@
 <p align="center"><strong>面向 Codex 的科研工作流插件</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.7.5--codex.9-4a43ea" alt="Version 0.7.5-codex.9">
+  <img src="https://img.shields.io/badge/version-v0.7.5--codex.10-4a43ea" alt="Version 0.7.5-codex.10">
   <img src="https://img.shields.io/badge/Codex-plugin-4a43ea" alt="Codex Plugin">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT License"></a>
 </p>
@@ -104,7 +104,7 @@ $convfusion-research 帮我建立一个关于无人机视觉-LiDAR 跨模态定�
 评估当前研究还缺少哪些证据，并给出下一步实验计划。
 ```
 
-新建研究项目后，资料保存在当前任务目录的 `workspace/` 中。
+插件只在已识别的 ConvFusion 研究工作区自动启用研究流程。新项目的研究定义、初始研究状态和 `.convfusion/workspace.json` 标记保存在当前任务目录的 `workspace/` 中。旧项目仍可通过已有的 ConvFusion 研究文件识别。要创建新项目，可以明确提出请求，或通过 Codex 选择器发送 `@ConvFusion Research`。缺少研究主题时，插件会先询问主题。
 
 ## 交互界面
 

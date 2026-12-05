@@ -1,6 +1,6 @@
 ---
 name: convfusion-research
-description: "Use for evidence-first research: problem framing, literature, hypotheses, experiments, plans, research state, traceable claims, paper figures, research IR, paper revision, patents, reports, presentations, mentor/student discovery, and downloaded research synchronization. Also use when asked to initialize, assess, continue, or audit a ConvFusion research project. Do not use for ordinary coding without a research objective."
+description: "Research workflows for an existing ConvFusion workspace, explicit ConvFusion project setup or archive import, and explicit requests for the ConvFusion workbench."
 ---
 
 # ConvFusion Research
@@ -9,10 +9,9 @@ Codex supplies reasoning, browsing, coding, experiments and document execution. 
 
 ## Start with the actual workspace
 
-1. Resolve the current task directory to an absolute path and pass it as `workspace_root` to every ConvFusion tool. Never substitute the plugin installation or cache directory.
-2. Call `research_workspace` with `action: status` first. This is read-only. Only use `action: init` when the user explicitly asks to create or initialize a research project.
+1. Use ConvFusion in an existing ConvFusion research workspace. Check for `.convfusion/workspace.json` beside the research definitions or the ConvFusion research definition format, either at the task root or in its direct `workspace/` child. In other directories, continue silently unless the user explicitly requests ConvFusion setup, archive import, or the global workbench.
+2. For ConvFusion project work, pass the absolute task root as `workspace_root` and call `research_workspace` with `action: status` first. In a folder without a research project, treat a standalone explicit ConvFusion mention as a setup request. Ask for the research topic if missing. Once the user supplies a topic for setup, call `research_workspace` with `action: init` and the topic. Let init create the research files and marker.
 3. Call `research_context` with the current request as `input` to read the adopted topic, research state, current process stage, gaps and relevant methods. Refresh context after material changes; do not infer current state from an older conversation.
-4. Without a research project, remain read-only unless the user asked to initialize one. Opening the account/method UI does not authorize research initialization or publishing.
 
 Trusted native lifecycle hooks refresh research context at session start, user input and tool boundaries. They save Plan snapshots and compute real turn deltas when a research turn ends. Explicit context/status tools remain available when hooks are not trusted or supported. Never describe hooks as active solely because their files are installed.
 

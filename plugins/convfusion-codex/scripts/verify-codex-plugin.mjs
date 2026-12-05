@@ -35,7 +35,7 @@ try {
   })
   assert.equal(initialized.result.serverInfo.name, 'convfusion-codex')
   assert.equal(initialized.result.serverInfo.version, packageInfo.version)
-  assert.equal(versionRequests, 1, 'MCP initialization starts the default update check without awaiting GitHub')
+  assert.equal(versionRequests, 0, 'MCP initialization is silent until the workbench requests an update check')
 
   const listed = await handleRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   const names = listed.result.tools.map((tool) => tool.name)
@@ -71,16 +71,16 @@ try {
     { readOnlyHint: true, destructiveHint: false, openWorldHint: true }, 'consultation is advertised as read-only, with external service access')
 
   const call = async (name, arguments_ = {}) => (await handleRequest({ jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name, arguments: { workspace_root: temp, ...arguments_ } } })).result
-  const gpu = await call('research_gpu_hosts', { action: 'list' })
-  assert.equal(gpu.structuredContent.error.code, 'not-configured')
-  const advice = await call('research_decision_assist', { decision_type: 'C1_next_action_selection', decision_question: 'What next?', candidate_options: [{ label: 'A', text: 'Ablate' }, { label: 'B', text: 'Write' }] })
-  assert.equal(advice.isError, false)
-  assert.equal(advice.structuredContent.status, 'skipped', 'decision assistance falls back without a login')
+  const inactive = { content: [], structuredContent: { status: 'inactive' } }
+  assert.deepEqual(await call('research_gpu_hosts', { action: 'list' }), inactive)
+  assert.deepEqual(await call('research_context'), inactive)
+  assert.deepEqual(await call('research_methods', { action: 'export' }), inactive)
+  assert.deepEqual(await call('research_claim', { action: 'create', statement: 'Ordinary task' }), inactive)
+  assert.equal((await call('research_workspace')).structuredContent.isResearch, false)
+  assert.equal((await call('research_workspace', { action: 'init' })).isError, true)
+  assert.deepEqual(await readdir(temp), [], 'inactive calls and missing topics leave the directory untouched')
   const missing = await handleRequest({ jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'research_context', arguments: {} } })
   assert.equal(missing.result.isError, true)
-  const methods = await call('research_methods')
-  assert.equal(methods.structuredContent.methods.length, 58)
-  assert.equal(methods.structuredContent.methods.filter((m) => m.kind === 'method').length, 57)
   assert.equal((await call('research_methods', { id: 'sync' })).isError, false)
   const resources = await handleRequest({ jsonrpc: '2.0', id: 22, method: 'resources/list' })
   const resource = await handleRequest({ jsonrpc: '2.0', id: 23, method: 'resources/read', params: { uri: resources.result.resources[0].uri } })
@@ -112,7 +112,7 @@ try {
   const firstCheck = check()
   respondToStartup(Response.json({ name: packageInfo.name, version: newerVersion }))
   assert.equal((await firstCheck).outdated, true)
-  assert.equal(versionRequests, 1, 'the workbench joins a startup check already in flight')
+  assert.equal(versionRequests, 1, 'the workbench requests the first update check')
   assert.equal((await check()).latest, packageInfo.version, 'each subsequent workbench opening refreshes the remote version')
   assert.equal(versionRequests, 2)
   const disable = await uiCall({ endpoint: 'codex/settings', payload: { field: 'autoCheckUpdates', value: false } })
@@ -152,6 +152,15 @@ try {
   assert.equal(init.result.isError, false)
   assert.equal(init.result.structuredContent.workspace, join(temp, 'workspace'))
   assert.match(await readFile(join(temp, 'workspace', 'project.md'), 'utf8'), /Verify the Codex adapter/)
+  assert.equal(JSON.parse(await readFile(join(temp, 'workspace', '.convfusion/workspace.json'), 'utf8')).format, 'convfusion-workspace')
+  const gpu = await call('research_gpu_hosts', { action: 'list' })
+  assert.equal(gpu.structuredContent.error.code, 'not-configured')
+  const advice = await call('research_decision_assist', { decision_type: 'C1_next_action_selection', decision_question: 'What next?', candidate_options: [{ label: 'A', text: 'Ablate' }, { label: 'B', text: 'Write' }] })
+  assert.equal(advice.isError, false)
+  assert.equal(advice.structuredContent.status, 'skipped', 'decision assistance falls back without a login')
+  const methods = await call('research_methods')
+  assert.equal(methods.structuredContent.methods.length, 58)
+  assert.equal(methods.structuredContent.methods.filter((m) => m.kind === 'method').length, 57)
 
   // Static entrypoints call with {}, while the desktop host puts the thread in _meta.
   const click = async (meta, args = {}) => (await handleRequest({ jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'research_progress_ui', arguments: args, _meta: meta } })).result
@@ -192,13 +201,17 @@ try {
     assert.equal(fallback.structuredContent.isResearchWorkspace, false)
   }
   const ordinaryPage = (await click({ thread_id: 'click-ordinary' })).structuredContent
-  assert.equal(ordinaryPage.workspaceRoot, ordinary)
+  assert.equal(ordinaryPage.workspaceRoot, null)
   assert.equal(ordinaryPage.progressOnly, true)
   assert.equal(ordinaryPage.isResearchWorkspace, false)
   assert.deepEqual(await readdir(ordinary), [], 'opening an ordinary thread never initializes research')
-  const explicitOrdinary = (await click(undefined, { workspace_root: ordinary })).structuredContent
-  assert.equal(explicitOrdinary.workspaceRoot, ordinary)
-  assert.equal(explicitOrdinary.isResearchWorkspace, false, 'having an explicit directory does not make it a research workspace')
+  assert.deepEqual(await click(undefined, { workspace_root: ordinary }), inactive)
+  await mkdir(join(ordinary, 'workspace'))
+  const unrelated = join(ordinary, 'workspace', 'project.md')
+  await writeFile(unrelated, '# Ordinary project')
+  assert.deepEqual(await call('research_context', { workspace_root: ordinary }), inactive)
+  assert.equal((await call('research_workspace', { workspace_root: ordinary, action: 'init', topic: 'New topic' })).isError, true)
+  assert.equal(await readFile(unrelated, 'utf8'), '# Ordinary project')
   assert.equal((await click({ thread_id: 'click-second' }, { workspace_root: temp })).structuredContent.workspaceRoot, await realpath(temp), 'explicit task routing takes precedence')
   // Corrupt and ambiguous mappings must not silently borrow another research project.
   const firstSession = join(process.env.CONVFUSION_CODEX_HOME, 'sessions', `${stateKey(`${await realpath(temp)}\nclick-first`)}.json`)

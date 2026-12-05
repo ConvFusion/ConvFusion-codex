@@ -1339,7 +1339,9 @@ export function createSettingsRpcHandler(deps) {
                     const sessionId = asString(p.sessionId);
                     const sessionWorkspace = deps.resolveSessionWorkspace?.(sessionId);
                     // 研究根目录（新布局 = 会话工作区下的 `workspace/`，见 workspace.ts）
-                    const root = sessionWorkspace ? researchWorkspaceOf(sessionWorkspace) : undefined;
+                    const root = sessionWorkspace
+                        ? (deps.resolveProgressWorkspace ?? researchWorkspaceOf)(sessionWorkspace)
+                        : undefined;
                     if (!root || !isResearchWorkspace(root)) {
                         return {
                             ok: true,
