@@ -1203,9 +1203,17 @@ dialog::backdrop {
 
 .gpu-panel-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.gpu-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 
 .gpu-host-list {
@@ -1225,10 +1233,9 @@ dialog::backdrop {
 }
 
 .gpu-host-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 10px 16px;
 }
 
@@ -1244,6 +1251,7 @@ dialog::backdrop {
   font-weight: 720;
   letter-spacing: -0.015em;
   line-height: 1.25;
+  overflow-wrap: anywhere;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1266,6 +1274,7 @@ dialog::backdrop {
 }
 
 .gpu-host-badges {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1343,6 +1352,21 @@ dialog::backdrop {
   border-block-start: 1px solid var(--dsw-alias-border-l1);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--cf-type-meta);
+}
+
+.gpu-host-usage > summary {
+  inline-size: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.gpu-host-usage > summary:focus-visible {
+  outline: 2px solid var(--cf-accent-border);
+  outline-offset: 3px;
+}
+
+.gpu-host-usage-content {
+  margin-block-start: 8px;
 }
 
 .gpu-host-usage .gpu-host-meta-details {

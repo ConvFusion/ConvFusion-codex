@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createCodexUiHost } from './codex-ui-server.mjs'
 import { compareVersions } from '../lib/settings-rpc.js'
+import { GPU_PROBE_TTL_MS } from '../lib/client/gpu-host-types.js'
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'convfusion-codex-ui-')))
 const home = join(temp, 'home')
 const gpuSshHome = join(temp, 'shared-gpu-ssh')
@@ -266,6 +267,20 @@ try {
   Object.assign(gpuRows[0].workspace, { status: 'ready', ssh_port: 2333, host_public_key: gpuPublicKey })
   assert.deepEqual((await workspaceCall('workspace-usage', { hostId: assignedHostId })).value, gpuUsage)
   assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'busy', usage: gpuUsage })
+  const sample = await workspaceCall('workspace-activity', { hostId: assignedHostId, remember: true })
+  assert.deepEqual(sample.value, { status: 'busy', usage: gpuUsage })
+  const listCallsAfterSampling = hostReads()
+  const clock = Date.now
+  try {
+    Date.now = () => sample.checkedAt + GPU_PROBE_TTL_MS - 1
+    const recent = await workspaceCall('workspaces', { includeActivity: true })
+    assert.deepEqual(recent.recentActivity, { [assignedHostId]: { checkedAt: sample.checkedAt, activity: sample.value } })
+    Date.now = () => sample.checkedAt + GPU_PROBE_TTL_MS
+    assert.deepEqual((await workspaceCall('workspaces', { includeActivity: true })).recentActivity, {})
+    assert.equal(hostReads(), listCallsAfterSampling, 'reading or expiring probe results never refetches the inventory')
+  } finally {
+    Date.now = clock
+  }
   gpuActivity = 'idle'
   probeResult = null
   assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'idle', usage: null })

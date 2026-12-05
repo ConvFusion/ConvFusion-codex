@@ -32,7 +32,7 @@ export declare function gpuWorkspaceAccess(base: string, apiKey: string, env: No
 } | {
     ok: true;
     value: {
-        status: "unknown" | "busy" | "idle";
+        status: "unknown" | "idle" | "busy";
         usage: import("../client/gpu-host-types.js").GpuUsageSnapshot | null;
         requested?: undefined;
         hostId?: undefined;

@@ -1,8 +1,14 @@
+import type { TimedGpuActivity } from './gpu-host-types.js';
 import type { Translate } from './i18n/index.js';
-import type { SettingsSend } from './settings.js';
-export declare function GpuUsagePanel({ hostId, hostName, send, t }: {
-    hostId: string;
-    hostName: string;
-    send: SettingsSend;
+export type GpuProbe = {
+    status: 'checking';
+} | {
+    status: 'error';
+    checkedAt: number;
+} | ({
+    status: 'complete';
+} & TimedGpuActivity);
+export declare function GpuUsagePanel({ probe, t }: {
+    probe: GpuProbe;
     t: Translate;
 }): JSX.Element;

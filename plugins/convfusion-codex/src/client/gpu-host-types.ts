@@ -41,3 +41,15 @@ export interface GpuUsageSnapshot {
   memory: GpuUsageMemory | null
   gpus: Array<{ index: number; utilizationPercent: number | null; memory: GpuUsageMemory | null }>
 }
+
+export interface GpuActivitySnapshot {
+  status: 'idle' | 'busy' | 'unknown'
+  usage: GpuUsageSnapshot | null
+}
+
+export const GPU_PROBE_TTL_MS = 60_000
+
+export interface TimedGpuActivity {
+  checkedAt: number
+  activity: GpuActivitySnapshot
+}

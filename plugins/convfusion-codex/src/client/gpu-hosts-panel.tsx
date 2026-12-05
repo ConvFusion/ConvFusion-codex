@@ -1,6 +1,6 @@
 import React from 'react'
-import type { GpuWorkspaceSummary } from './gpu-host-types.js'
-import { GpuUsagePanel } from './gpu-usage-panel.js'
+import { GPU_PROBE_TTL_MS, type GpuActivitySnapshot, type GpuWorkspaceSummary, type TimedGpuActivity } from './gpu-host-types.js'
+import { GpuUsagePanel, type GpuProbe } from './gpu-usage-panel.js'
 import type { Translate } from './i18n/index.js'
 import { copyText, type SettingsSend } from './settings.js'
 
@@ -12,6 +12,10 @@ type ConnectionPanel =
   | { hostId: string; mode: 'codex' }
   | { hostId: string; mode: 'ssh'; outcome?: { command: string } | { error: string } }
 
+const GPU_PROBE_CONCURRENCY = 4
+const canProbe = (host: GpuWorkspaceSummary) => host.workspaceStatus === 'ready' &&
+  host.localIdentity === true && (host.networkAccess === 'existing' || host.networkAccess === 'accepted')
+
 export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate }): JSX.Element {
   const [state, setState] = React.useState<HostsState>({ status: 'loading' })
   const [query, setQuery] = React.useState({ refresh: false })
@@ -19,6 +23,9 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
   const [checkingIdentity, setCheckingIdentity] = React.useState(false)
   const [actionHost, setActionHost] = React.useState<string | null>(null)
   const [actionError, setActionError] = React.useState('')
+  const [probes, setProbes] = React.useState<Record<string, GpuProbe>>({})
+  const [probing, setProbing] = React.useState<'batch' | 'single' | null>(null)
+  const probeController = React.useRef<AbortController | null>(null)
   const [connection, setConnection] = React.useState<ConnectionPanel | null>(null)
   const [copyFeedback, setCopyFeedback] = React.useState<{ hostId: string; target: 'prompt' | 'ssh'; ok: boolean } | null>(null)
   const toastRef = React.useRef<HTMLDivElement>(null)
@@ -40,6 +47,22 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
   }, [toast])
 
   React.useEffect(() => {
+    return () => probeController.current?.abort()
+  }, [])
+
+  React.useEffect(() => {
+    const expiresAt = Object.values(probes).reduce((earliest, probe) =>
+      probe.status === 'checking' ? earliest : Math.min(earliest, probe.checkedAt + GPU_PROBE_TTL_MS), Infinity)
+    if (!Number.isFinite(expiresAt)) return
+    const timer = setTimeout(() => {
+      const now = Date.now()
+      setProbes((current) => Object.fromEntries(Object.entries(current).filter(([, probe]) =>
+        probe.status === 'checking' || now - probe.checkedAt < GPU_PROBE_TTL_MS)))
+    }, Math.max(0, expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [probes])
+
+  React.useEffect(() => {
     const controller = new AbortController()
     setCheckingIdentity(false)
     const applyList = (result: Awaited<ReturnType<SettingsSend>>) => {
@@ -54,9 +77,14 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
       setState({ status: 'ready', hosts, refreshFailed })
       return refreshFailed ? null : hosts
     }
-    void send('gpu/workspaces', { refresh: query.refresh, deferIdentity: true }, controller.signal).then(async (result) => {
+    void send('gpu/workspaces', { refresh: query.refresh, deferIdentity: true, includeActivity: true }, controller.signal).then(async (result) => {
       if (controller.signal.aborted) return
       const hosts = applyList(result)
+      const recent = result.ok && 'recentActivity' in result ? result.recentActivity as Record<string, TimedGpuActivity> : {}
+      const now = Date.now()
+      setProbes(Object.fromEntries(Object.entries(recent)
+        .filter(([, sample]) => now - sample.checkedAt < GPU_PROBE_TTL_MS)
+        .map(([id, sample]) => [id, { ...sample, status: 'complete' }])))
       setRefreshing(false)
       if (!hosts?.some((host) => host.workspaceStatus === 'ready' && host.localIdentity === null)) return
       setCheckingIdentity(true)
@@ -77,8 +105,39 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
   }, [send, query])
 
   const loading = state.status === 'loading' || refreshing
+  const eligibleHosts = state.status === 'ready' ? state.hosts.filter(canProbe) : []
+  const probeHosts = async (hosts: GpuWorkspaceSummary[], mode: 'batch' | 'single') => {
+    if (loading || actionHost || probeController.current || !hosts.length) return
+    const controller = new AbortController()
+    probeController.current = controller
+    setProbing(mode)
+    setProbes((current) => ({ ...current, ...Object.fromEntries(hosts.map(({ id }) => [id, { status: 'checking' }])) }))
+    let next = 0
+    const worker = async () => {
+      while (!controller.signal.aborted && next < hosts.length) {
+        const { id } = hosts[next++]
+        let probe: GpuProbe
+        try {
+          const result = await send('gpu/workspace-activity', { hostId: id, remember: true }, controller.signal)
+          probe = result.ok
+            ? { status: 'complete', activity: result.value as GpuActivitySnapshot,
+              checkedAt: 'checkedAt' in result && typeof result.checkedAt === 'number' ? result.checkedAt : Date.now() }
+            : { status: 'error', checkedAt: Date.now() }
+        } catch {
+          probe = { status: 'error', checkedAt: Date.now() }
+        }
+        if (!controller.signal.aborted) setProbes((current) => ({ ...current, [id]: probe }))
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: Math.min(hosts.length, GPU_PROBE_CONCURRENCY) }, worker))
+    } finally {
+      probeController.current = null
+      if (!controller.signal.aborted) setProbing(null)
+    }
+  }
   const refresh = () => {
-    if (loading || actionHost) return
+    if (loading || actionHost || probeController.current) return
     setConnection(null)
     setCopyFeedback(null)
     setActionError('')
@@ -86,7 +145,7 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
     setQuery({ refresh: true })
   }
   const requestWorkspace = async (host: GpuWorkspaceSummary) => {
-    if (loading || actionHost) return
+    if (loading || actionHost || probeController.current) return
     setActionHost(host.id)
     setActionError('')
     setConnection(null)
@@ -134,7 +193,11 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
   return <section className="gpu-panel" aria-labelledby="gpu-hosts-title">
     <div className="gpu-panel-header">
       <h2 id="gpu-hosts-title">{t('gpu.title')}</h2>
-      <button type="button" aria-disabled={loading || Boolean(actionHost) || undefined} onClick={refresh}>{t('gpu.refresh')}</button>
+      <div className="gpu-panel-actions">
+        <button type="button" aria-disabled={loading || Boolean(actionHost || probing) || undefined} onClick={refresh}>{t('gpu.refresh')}</button>
+        <button type="button" aria-disabled={loading || Boolean(actionHost || probing) || !eligibleHosts.length || undefined}
+          onClick={() => { void probeHosts(eligibleHosts, 'batch') }}>{t(probing === 'batch' ? 'gpu.probeAllRunning' : 'gpu.probeAll')}</button>
+      </div>
     </div>
     <p role="status">{status}</p>
     {!loading && state.status === 'ready' && state.refreshFailed && <p role="alert">{t('gpu.refreshFailed')}</p>}
@@ -152,7 +215,11 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
           : host.workspaceStatus === 'ready' ? 'success'
             : host.workspaceStatus === 'requested' ? 'warn' : 'neutral'
         const workspaceBadgeKey = missingKey ? 'gpu.workspaceBadge.keyMissing' : `gpu.workspaceBadge.${host.workspaceStatus}`
-        const canUseWorkspace = host.workspaceStatus === 'ready' && host.localIdentity && networkReady
+        const canUseWorkspace = canProbe(host)
+        const probe = canUseWorkspace ? probes[host.id] : undefined
+        const activity = probe?.status === 'complete' ? probe.activity.status : probe?.status === 'checking' ? 'checking' : 'unknown'
+        const activityTone = activity === 'idle' ? 'success' : activity === 'busy' ? 'warn' : 'neutral'
+        const statusAction = t(probe?.status === 'checking' ? 'gpu.usage.probing' : probe ? 'gpu.usage.refresh' : 'gpu.usage.probe')
         const selected = connection?.hostId === host.id ? connection : null
         const guideOpen = selected?.mode === 'codex'
         const sshOpen = selected?.mode === 'ssh'
@@ -178,6 +245,8 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
                 <span>{gpuSpec}</span>
               </p>}
             </div>
+            {probe && <span className="gpu-host-pill gpu-host-activity" data-tone={activityTone} role="status"
+              title={t(`gpu.activity.${activity}Hint`)}>{t(`gpu.activity.${activity}`)}</span>}
             <div className="gpu-host-badges">
               <span className="gpu-host-pill" data-tone={networkTone} title={t(`gpu.network.${host.networkAccess}`)}>
                 {t(`gpu.networkBadge.${host.networkAccess}`)}
@@ -205,7 +274,13 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
                 </div>
               </>}
             </dl>
-            {canUseWorkspace && <GpuUsagePanel hostId={host.id} hostName={host.name} send={send} t={t} />}
+            {canUseWorkspace && <button type="button" className="gpu-host-probe gpu-host-copy"
+              aria-disabled={loading || Boolean(probing || actionHost) || undefined}
+              aria-label={t('gpu.usage.hostAction', { action: statusAction, host: host.name })}
+              onClick={() => { void probeHosts([host], 'single') }}>
+              {statusAction}
+            </button>}
+            {probe && <GpuUsagePanel probe={probe} t={t} />}
           </div>
 
           {!networkReady && <p className="gpu-host-notice" data-tone={networkTone}>{t(`gpu.network.${host.networkAccess}`)}</p>}
@@ -220,7 +295,7 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
           {host.workspaceStatus === 'unrequested' && <div className="gpu-host-footer">
             <div className="gpu-host-action-bar">
               <div className="plugin-update-actions">
-                <button type="button" aria-disabled={Boolean(actionHost) || undefined}
+                <button type="button" aria-disabled={loading || Boolean(actionHost || probing) || undefined}
                   onClick={() => { void requestWorkspace(host) }}>{t('gpu.workspace.request')}</button>
               </div>
               <p className="gpu-host-status">{t('gpu.workspace.unrequested')}</p>

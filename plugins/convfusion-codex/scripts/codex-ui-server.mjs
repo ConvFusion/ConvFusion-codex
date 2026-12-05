@@ -23,6 +23,7 @@ import { collectSyncFacts, buildSyncText, resolveZipReference } from '../lib/res
 import { createDownloadJobs } from '../lib/codex/downloads.js'
 import { pickDownloadFolder } from '../lib/codex/folder-picker.js'
 import { gpuWorkspaceAccess, summarizeGpuWorkspaces } from '../lib/codex/gpu-workspaces.js'
+import { GPU_PROBE_TTL_MS } from '../lib/client/gpu-host-types.js'
 import { fetchAccount, fetchAssignedGpuHosts, ServerError } from '../lib/server-client.js'
 import { resolveConvFusionApiKey, resolveServerUrl } from '../lib/config.js'
 
@@ -184,6 +185,18 @@ export function createCodexUiHost(options = {}) {
       return cache.accountPending
     }
     const summarize = (hosts) => summarizeGpuWorkspaces(hosts, base, env, cache.accountId)
+    const displayList = (hosts, refreshFailed = false) => {
+      const result = { ok: true, value: summarize(hosts), ...(refreshFailed ? { refreshFailed } : {}) }
+      if (payload?.includeActivity !== true) return result
+      const now = Date.now()
+      const currentIds = new Set(hosts.map(({ id }) => id))
+      const recentActivity = {}
+      for (const [id, sample] of cache.activity ?? []) {
+        if (now - sample.checkedAt >= GPU_PROBE_TTL_MS || !currentIds.has(id)) cache.activity.delete(id)
+        else recentActivity[id] = sample
+      }
+      return { ...result, recentActivity }
+    }
     try {
       if (action === 'list') {
         const hosts = cache.hosts && payload?.refresh !== true ? cache.hosts : await loadHosts()
@@ -195,8 +208,10 @@ export function createCodexUiHost(options = {}) {
           }
           requireCurrent()
         }
-        return { ok: true, value: summarize(cache.hosts) }
+        return displayList(cache.hosts)
       }
+      const rememberActivity = action === 'activity' && payload?.remember === true
+      if (rememberActivity) cache.activity?.delete(payload.hostId)
       const result = await gpuWorkspaceAccess(base, apiKey, env, {
         ...net, probeUsage: options.probeGpuUsage, resolveAccountId,
         loadHosts: async () => {
@@ -206,14 +221,21 @@ export function createCodexUiHost(options = {}) {
         },
       }, action, payload?.hostId)
       if (action === 'request' && result.ok) {
-        if (isCurrent()) gpuListCache = { scope, accountId: cache.accountId, hosts: result.inventory }
+        if (isCurrent()) gpuListCache = { scope, accountId: cache.accountId, hosts: result.inventory, activity: cache.activity }
         return { ok: true, value: result.value }
+      }
+      if (rememberActivity && result.ok) {
+        requireCurrent()
+        const sample = { checkedAt: Date.now(), activity: result.value }
+        cache.activity ??= new Map()
+        cache.activity.set(payload.hostId, sample)
+        return { ...result, checkedAt: sample.checkedAt }
       }
       return result
     } catch (error) {
       if (error instanceof ServerError) {
         if ((error.code === 'unreachable' || error.httpStatus >= 500) && action === 'list' && cache.hosts && isCurrent()) {
-          return { ok: true, value: summarize(cache.hosts), refreshFailed: true }
+          return displayList(cache.hosts, true)
         }
         if (gpuListCache?.scope === scope && (error.httpStatus === 401 || error.httpStatus === 403 || error.httpStatus === 404)) {
           gpuListCache = undefined

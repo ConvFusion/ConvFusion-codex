@@ -17934,6 +17934,9 @@ function sshPath(path) {
   return `"${path.replaceAll("\\", "/").replaceAll('"', '\\"').replaceAll("%", "%%")}"`;
 }
 
+// lib/client/gpu-host-types.js
+var GPU_PROBE_TTL_MS = 6e4;
+
 // scripts/codex-ui-server.mjs
 var pluginRoot = resolve11(dirname17(fileURLToPath4(new URL("../scripts/codex-ui-server.mjs", import.meta.url).href)), "..");
 var pkg = JSON.parse(readFileSync29(join32(pluginRoot, "package.json"), "utf8"));
@@ -18114,6 +18117,18 @@ function createCodexUiHost(options = {}) {
       return cache2.accountPending;
     };
     const summarize2 = (hosts) => summarizeGpuWorkspaces(hosts, base, env, cache2.accountId);
+    const displayList = (hosts, refreshFailed = false) => {
+      const result = { ok: true, value: summarize2(hosts), ...refreshFailed ? { refreshFailed } : {} };
+      if (payload?.includeActivity !== true) return result;
+      const now = Date.now();
+      const currentIds = new Set(hosts.map(({ id }) => id));
+      const recentActivity = {};
+      for (const [id, sample] of cache2.activity ?? []) {
+        if (now - sample.checkedAt >= GPU_PROBE_TTL_MS || !currentIds.has(id)) cache2.activity.delete(id);
+        else recentActivity[id] = sample;
+      }
+      return { ...result, recentActivity };
+    };
     try {
       if (action === "list") {
         const hosts = cache2.hosts && payload?.refresh !== true ? cache2.hosts : await loadHosts();
@@ -18127,8 +18142,10 @@ function createCodexUiHost(options = {}) {
           }
           requireCurrent();
         }
-        return { ok: true, value: summarize2(cache2.hosts) };
+        return displayList(cache2.hosts);
       }
+      const rememberActivity = action === "activity" && payload?.remember === true;
+      if (rememberActivity) cache2.activity?.delete(payload.hostId);
       const result = await gpuWorkspaceAccess(base, apiKey, env, {
         ...net,
         probeUsage: options.probeGpuUsage,
@@ -18140,14 +18157,21 @@ function createCodexUiHost(options = {}) {
         }
       }, action, payload?.hostId);
       if (action === "request" && result.ok) {
-        if (isCurrent()) gpuListCache = { scope, accountId: cache2.accountId, hosts: result.inventory };
+        if (isCurrent()) gpuListCache = { scope, accountId: cache2.accountId, hosts: result.inventory, activity: cache2.activity };
         return { ok: true, value: result.value };
+      }
+      if (rememberActivity && result.ok) {
+        requireCurrent();
+        const sample = { checkedAt: Date.now(), activity: result.value };
+        cache2.activity ??= /* @__PURE__ */ new Map();
+        cache2.activity.set(payload.hostId, sample);
+        return { ...result, checkedAt: sample.checkedAt };
       }
       return result;
     } catch (error2) {
       if (error2 instanceof ServerError) {
         if ((error2.code === "unreachable" || error2.httpStatus >= 500) && action === "list" && cache2.hosts && isCurrent()) {
-          return { ok: true, value: summarize2(cache2.hosts), refreshFailed: true };
+          return displayList(cache2.hosts, true);
         }
         if (gpuListCache?.scope === scope && (error2.httpStatus === 401 || error2.httpStatus === 403 || error2.httpStatus === 404)) {
           gpuListCache = void 0;

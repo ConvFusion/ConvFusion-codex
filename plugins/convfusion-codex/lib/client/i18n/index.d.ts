@@ -8,6 +8,16 @@ export declare const dictionaries: {
         'workbench.settings.title': string;
         'gpu.title': string;
         'gpu.refresh': string;
+        'gpu.probeAll': string;
+        'gpu.probeAllRunning': string;
+        'gpu.activity.checking': string;
+        'gpu.activity.checkingHint': string;
+        'gpu.activity.idle': string;
+        'gpu.activity.idleHint': string;
+        'gpu.activity.busy': string;
+        'gpu.activity.busyHint': string;
+        'gpu.activity.unknown': string;
+        'gpu.activity.unknownHint': string;
         'gpu.refreshFailed': string;
         'gpu.loading': string;
         'gpu.assigned': string;
@@ -56,6 +66,7 @@ export declare const dictionaries: {
         'gpu.workspace.commandCopied': string;
         'gpu.workspace.commandCopyFailed': string;
         'gpu.usage.probe': string;
+        'gpu.usage.details': string;
         'gpu.usage.probing': string;
         'gpu.usage.refresh': string;
         'gpu.usage.hostAction': string;
@@ -837,7 +848,17 @@ export declare const dictionaries: {
     en: {
         readonly 'workbench.settings.title': "Settings";
         readonly 'gpu.title': "GPU hosts";
-        readonly 'gpu.refresh': "Refresh";
+        readonly 'gpu.refresh': "Refresh list";
+        readonly 'gpu.probeAll': "Check all host statuses";
+        readonly 'gpu.probeAllRunning': "Checking…";
+        readonly 'gpu.activity.checking': "Checking…";
+        readonly 'gpu.activity.checkingHint': "Checking the shared GPU workload.";
+        readonly 'gpu.activity.idle': "Idle";
+        readonly 'gpu.activity.idleHint': "The check found no GPU workload outside your workspace.";
+        readonly 'gpu.activity.busy': "Busy";
+        readonly 'gpu.activity.busyHint': "The check found a GPU workload outside your workspace.";
+        readonly 'gpu.activity.unknown': "Unknown";
+        readonly 'gpu.activity.unknownHint': "The check could not verify the shared GPU workload.";
         readonly 'gpu.refreshFailed': "Refresh failed. Showing the last loaded host list.";
         readonly 'gpu.loading': "Loading assigned hosts…";
         readonly 'gpu.assigned': "Assigned hosts: {count}";
@@ -885,7 +906,8 @@ export declare const dictionaries: {
         readonly 'gpu.workspace.copyCommand': "Copy command";
         readonly 'gpu.workspace.commandCopied': "SSH command copied";
         readonly 'gpu.workspace.commandCopyFailed': "Copy failed. Select and copy the command manually.";
-        readonly 'gpu.usage.probe': "Check usage";
+        readonly 'gpu.usage.probe': "Check status";
+        readonly 'gpu.usage.details': "Resource details";
         readonly 'gpu.usage.probing': "Checking…";
         readonly 'gpu.usage.refresh': "Check again";
         readonly 'gpu.usage.hostAction': "{action} ({host})";
