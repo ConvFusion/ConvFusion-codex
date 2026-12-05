@@ -14,10 +14,13 @@ const first = join(temp, 'task-one')
 const second = join(temp, 'task-two')
 await mkdir(first); await mkdir(second)
 const key = 'cf_live_codex_offline_fixture_secret'
+const otherKey = 'cf_live_codex_offline_other_account'
 const calls = []
 let emailPreferences = { email_research_updates: true, email_new_work: false }
 let notificationsSupported = true
 let gpuHostsSupported = true
+let gpuHostsOffline = false
+let accountOffline = false
 let gpuRows = []
 let gpuActivity = 'busy'
 const gpuWorkspaceId = '7b9a8c51-4a1a-4ba1-8422-f8d445e372aa'
@@ -39,10 +42,17 @@ let losePurchaseResponse = true
 const purchases = new Map()
 async function fixtureFetch(url, options) {
   calls.push({ url, method: options.method })
+  if (url.endsWith('/gpu/hosts') && (options.headers.authorization === `Bearer ${otherKey}` || url.startsWith('https://other-fixture.example.com/'))) {
+    return Response.json([])
+  }
   assert.equal(options.headers.authorization, `Bearer ${key}`)
-  if (url.endsWith('/auth/me')) return new Response(JSON.stringify({ id: 'offline-account', email: 'fixture@example.com', display_name: 'Offline fixture', status: 'ACTIVE', roles: ['RESEARCHER'] }), { status: 200 })
+  if (url.endsWith('/auth/me')) {
+    if (accountOffline) throw new Error('Offline account fixture')
+    return Response.json({ id: 'offline-account', email: 'fixture@example.com', display_name: 'Offline fixture', status: 'ACTIVE', roles: ['RESEARCHER'] })
+  }
   if (url.endsWith('/gpu/hosts')) {
     assert.equal(options.method, 'GET')
+    if (gpuHostsOffline) throw new Error('Offline GPU list fixture')
     return gpuHostsSupported ? Response.json(gpuRows) : Response.json({}, { status: 404 })
   }
   if (url.endsWith('/activity') && url.includes('/gpu/hosts/')) {
@@ -189,10 +199,64 @@ try {
   assert.equal((await globalCall('account/gpu-hosts')).error.code, 'gpu-hosts-unavailable')
   gpuHostsSupported = true
   const assignedHostId = '79c2bc27-8111-4a42-9f2c-e53f27b6fbfa'
-  gpuRows = [{ ...gpuRows[0], id: assignedHostId, workspace: null }]
   const workspaceCall = (action, payload = {}) => globalCall(`gpu/${action}`, payload)
+  const hostsFixture = [{ ...gpuRows[0], id: assignedHostId, workspace: null }]
+  const hostReads = () => calls.filter(({ url }) => url.endsWith('/gpu/hosts')).length
+  gpuRows = []
+  const beforeColdLoad = hostReads()
+  const accountReads = () => calls.filter(({ url }) => url.endsWith('/auth/me')).length
+  const accountReadsAfterLogin = accountReads()
+  assert.deepEqual(await Promise.all([workspaceCall('workspaces'), workspaceCall('workspaces')]), [
+    { ok: true, value: [] }, { ok: true, value: [] },
+  ])
+  assert.equal(hostReads(), beforeColdLoad + 1, 'concurrent cold loads share one request')
+  gpuRows = hostsFixture
+  assert.deepEqual((await host.dispatchSession(anotherGlobal.uiSession, undefined, 'gpu/workspaces')).value, [])
+  assert.equal(hostReads(), beforeColdLoad + 1, 'reopening the GPU tab reuses even an empty list')
+  assert.equal((await workspaceCall('workspaces', { refresh: true })).value[0].id, assignedHostId)
+  assert.equal(hostReads(), beforeColdLoad + 2, 'manual refresh fetches the latest list')
   assert.equal((await workspaceCall('workspaces')).value[0].workspaceStatus, 'unrequested')
+  assert.equal(accountReads(), accountReadsAfterLogin, 'empty and unrequested workspaces require no identity lookup')
+  gpuHostsOffline = true
+  const offlineList = await workspaceCall('workspaces', { refresh: true })
+  assert.equal(offlineList.refreshFailed, true)
+  assert.equal(offlineList.value[0].id, assignedHostId, 'a failed refresh keeps the previous list')
+  gpuHostsOffline = false
+  const beforeProvision = hostReads()
   assert.equal((await workspaceCall('workspace-request', { hostId: assignedHostId })).ok, true)
+  assert.equal((await workspaceCall('workspaces')).value[0].localIdentity, true)
+  assert.equal(hostReads(), beforeProvision + 1, 'the provision receipt updates the list without a second inventory read')
+  assert.equal(accountReads(), accountReadsAfterLogin, 'the account ID verified at login is reused for provisioning')
+
+  gpuRows[0].workspace.status = 'ready'
+  const coldHost = createCodexUiHost({ home, fetchImpl: fixtureFetch, env: { CONVFUSION_ENV: 'production', CONVFUSION_GPU_SSH_HOME: gpuSshHome } })
+  const coldList = (payload = {}) => coldHost.dispatch(undefined, 'gpu/workspaces', payload)
+  const beforeDefer = hostReads()
+  assert.equal((await coldList({ deferIdentity: true })).value[0].localIdentity, null)
+  assert.equal(accountReads(), accountReadsAfterLogin, 'cards can arrive before the account request')
+  accountOffline = true
+  assert.equal((await coldList()).value[0].localIdentity, null, 'account-service failure leaves the authenticated list visible')
+  accountOffline = false
+  const beforeConfirm = accountReads()
+  const [firstIdentity, secondIdentity] = await Promise.all([coldList(), coldList()])
+  assert.equal(firstIdentity.value[0].localIdentity, true)
+  assert.equal(secondIdentity.value[0].localIdentity, true)
+  assert.equal(accountReads(), beforeConfirm + 1, 'simultaneous account checks share one authenticated lookup')
+  assert.equal(hostReads(), beforeDefer + 1, 'identity checks reuse the already fetched host data')
+  const beforeRejectedAction = hostReads()
+  assert.equal((await coldHost.dispatch(undefined, 'gpu/workspace-connection', { hostId: 'not-an-id' })).error.code, 'gpu-host-missing')
+  assert.equal(hostReads(), beforeRejectedAction, 'an invalid host ID never starts a network request')
+  await coldHost.close()
+  gpuRows[0].workspace.status = 'requested'
+
+  const configPath = join(home, 'config.json')
+  const savedGpuConfig = await readFile(configPath, 'utf8')
+  for (const patch of [{ convfusionProdApiKey: otherKey }, { serverUrl: 'https://other-fixture.example.com' }]) {
+    await writeFile(configPath, JSON.stringify({ ...JSON.parse(savedGpuConfig), ...patch }))
+    assert.deepEqual((await workspaceCall('workspaces')).value, [], 'lists are scoped to both account and server')
+    await writeFile(configPath, savedGpuConfig)
+    assert.equal((await workspaceCall('workspaces')).value[0].id, assignedHostId)
+  }
   assert.equal((await workspaceCall('workspace-request', { hostId: assignedHostId })).ok, true)
   assert.equal((await workspaceCall('workspaces')).value[0].localIdentity, true)
   assert.equal((await workspaceCall('workspace-connection', { hostId: assignedHostId })).error.code, 'gpu-network-pending')

@@ -860,6 +860,8 @@ export interface SettingsRpcDeps {
    * **明确失败**（`storage-unavailable`），而不是"看着登录成功、重启后没了"。
    */
   setConfig?: (patch: Partial<Config>) => Promise<void>
+  /** Reuse a verified account ID in the host's authenticated requests. */
+  onAccountVerified?: (base: string, apiKey: string, accountId: string) => void
   /**
    * 连接 ConvFusion.com 用的网络实现（测试注入假 fetch）。
    *
@@ -1243,6 +1245,7 @@ export function createSettingsRpcHandler(
     try {
       const me = await fetchAccount(base, apiKey, netOptions())
       accountIdCache.set(cacheKey, me.id)
+      deps.onAccountVerified?.(base, apiKey, me.id)
       return me.id
     } catch {
       return null
@@ -2187,7 +2190,9 @@ export function createSettingsRpcHandler(
             // 余额与身份一起拿到（失败不影响登录成功）
             const tokens = await tryBalance(base, apiKey)
             // 只有验证通过才落盘 —— 失败绝不留下一份坏凭据
-            return await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens)
+            const result = await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens)
+            if (result.ok) deps.onAccountVerified?.(base, apiKey, account.id)
+            return result
           } catch (e) {
             return serverFail(e)
           }
@@ -2215,7 +2220,9 @@ export function createSettingsRpcHandler(
             )
             // 新账号余额为 0，但仍然要问一次服务器（不要自己假定）
             const tokens = await tryBalance(base, apiKey)
-            return await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens)
+            const result = await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens)
+            if (result.ok) deps.onAccountVerified?.(base, apiKey, account.id)
+            return result
           } catch (e) {
             return serverFail(e)
           }
@@ -2228,6 +2235,7 @@ export function createSettingsRpcHandler(
           const base = resolveServerUrl(config, env()).url
           try {
             const account = await fetchAccount(base, apiKey, netOptions())
+            deps.onAccountVerified?.(base, apiKey, account.id)
             const tokens = await tryBalance(base, apiKey)
             return { ok: true, value: buildAccountState(config, env(), account, { tokens }) }
           } catch (e) {

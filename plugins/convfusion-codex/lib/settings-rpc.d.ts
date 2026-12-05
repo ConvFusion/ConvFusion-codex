@@ -515,6 +515,8 @@ export interface SettingsRpcDeps {
      * **明确失败**（`storage-unavailable`），而不是"看着登录成功、重启后没了"。
      */
     setConfig?: (patch: Partial<Config>) => Promise<void>;
+    /** Reuse a verified account ID in the host's authenticated requests. */
+    onAccountVerified?: (base: string, apiKey: string, accountId: string) => void;
     /**
      * 连接 ConvFusion.com 用的网络实现（测试注入假 fetch）。
      *

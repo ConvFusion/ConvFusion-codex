@@ -3,6 +3,7 @@ export declare const zh: {
     'workbench.settings.title': string;
     'gpu.title': string;
     'gpu.refresh': string;
+    'gpu.refreshFailed': string;
     'gpu.loading': string;
     'gpu.assigned': string;
     'gpu.empty': string;
@@ -28,6 +29,8 @@ export declare const zh: {
     'gpu.workspace.requested': string;
     'gpu.workspace.ready': string;
     'gpu.workspace.keyMissing': string;
+    'gpu.workspace.checkingKey': string;
+    'gpu.workspace.keyUnconfirmed': string;
     'gpu.workspaceBadge.unsupported': string;
     'gpu.workspaceBadge.unrequested': string;
     'gpu.workspaceBadge.requested': string;

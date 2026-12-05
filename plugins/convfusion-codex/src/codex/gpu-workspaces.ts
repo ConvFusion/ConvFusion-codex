@@ -4,47 +4,57 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { resolveConvFusionApiKey, resolveServerUrl, type Config } from '../config.js'
-import { fetchAccount, fetchAssignedGpuHosts, fetchGpuActivity, requestGpuWorkspace, type ServerRequestOptions } from '../server-client.js'
+import { fetchGpuActivity, requestGpuWorkspace, type ServerRequestOptions } from '../server-client.js'
+import type { AssignedGpuHost, GpuWorkspaceSummary } from '../client/gpu-host-types.js'
 import { probeGpuUsage } from './gpu-usage.js'
 import { stateKey, withPrivateLock } from './storage.js'
 
-type Action = 'list' | 'request' | 'connection' | 'activity' | 'usage'
+type Action = 'request' | 'connection' | 'activity' | 'usage'
+type AccessOptions = ServerRequestOptions & {
+  probeUsage?: typeof probeGpuUsage
+  loadHosts: () => Promise<AssignedGpuHost[]>
+  resolveAccountId: () => Promise<string>
+}
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const ed25519 = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/
 
+export function summarizeGpuWorkspaces(hosts: AssignedGpuHost[], base: string, env: NodeJS.ProcessEnv, accountId?: string): GpuWorkspaceSummary[] {
+  const identity = accountId && hosts.some((host) => host.workspace)
+    ? readIdentity(identityDirectory(env, base, accountId)) : null
+  return hosts.map(({ workspace, ...host }) => ({
+    ...host,
+    workspaceStatus: workspace === undefined ? 'unsupported' : workspace?.status ?? 'unrequested',
+    localIdentity: workspace && !accountId ? null : Boolean(workspace && identity?.fingerprint === workspace.keyFingerprint),
+  }))
+}
+
 export async function gpuWorkspaceAccess(
-  config: Config, env: NodeJS.ProcessEnv, options: ServerRequestOptions & { probeUsage?: typeof probeGpuUsage }, action: Action, hostId?: string,
+  base: string, apiKey: string, env: NodeJS.ProcessEnv, options: AccessOptions, action: Action, hostId?: string,
 ) {
   const failure = (code: string, message: string) => ({ ok: false as const, error: { code, message } })
-  const apiKey = resolveConvFusionApiKey(config, env)
-  if (!apiKey) return failure('not-configured', '尚未登录 ConvFusion.com。')
-  const base = resolveServerUrl(config, env).url
-  const hosts = await fetchAssignedGpuHosts(base, apiKey, options)
-  const account = hosts.some((host) => host.workspace !== undefined)
-    ? await fetchAccount(base, apiKey, options)
-    : null
-  const directory = account ? identityDirectory(env, base, account.id) : null
-  const identity = directory ? readIdentity(directory) : null
-  if (action === 'list') return { ok: true as const, value: hosts.map(({ workspace, ...host }) => ({
-    ...host, workspaceStatus: workspace === undefined ? 'unsupported' : workspace?.status ?? 'unrequested',
-    localIdentity: Boolean(workspace && identity?.fingerprint === workspace.keyFingerprint),
-  })) }
-
-  const host = typeof hostId === 'string' && uuid.test(hostId) ? hosts.find((item) => item.id === hostId) : undefined
+  if (typeof hostId !== 'string' || !uuid.test(hostId)) return failure('gpu-host-missing', '当前账号没有这台 GPU 主机。')
+  const hosts = await options.loadHosts()
+  const host = hosts.find((item) => item.id === hostId)
   if (!host) return failure('gpu-host-missing', '当前账号没有这台 GPU 主机。')
-  if (!directory || host.workspace === undefined) return failure('gpu-workspace-unsupported', '当前服务端暂不支持 Docker 实验环境。')
+  if (host.workspace === undefined) return failure('gpu-workspace-unsupported', '当前服务端暂不支持 Docker 实验环境。')
   const workspace = host.workspace
+  const loadIdentity = async () => {
+    const accountId = await options.resolveAccountId()
+    const directory = identityDirectory(env, base, accountId)
+    return { directory, identity: readIdentity(directory) }
+  }
   if (action === 'request') {
+    const { directory, identity } = await loadIdentity()
     if (workspace) {
       if (identity?.fingerprint !== workspace.keyFingerprint) {
         return failure('gpu-key-mismatch', '当前设备没有这套实验环境已登记的密钥。')
       }
-      return { ok: true as const, value: { requested: true } }
+      return { ok: true as const, value: { requested: true }, inventory: hosts }
     }
     const key = ensureIdentity(directory)
-    await requestGpuWorkspace(base, apiKey, host.id, key.publicKey, options)
-    return { ok: true as const, value: { requested: true } }
+    const requested = await requestGpuWorkspace(base, apiKey, host.id, key.publicKey, options)
+    const inventory = requested ? hosts.map((item) => item.id === host.id ? { ...item, workspace: requested } : item) : undefined
+    return { ok: true as const, value: { requested: true }, inventory }
   }
   if (host.networkAccess !== 'existing' && host.networkAccess !== 'accepted') {
     return failure('gpu-network-pending', '请先完成 Tailscale 设备共享。')
@@ -52,6 +62,7 @@ export async function gpuWorkspaceAccess(
   if (workspace?.status !== 'ready' || !workspace.sshPort || !workspace.hostPublicKey) {
     return failure('gpu-workspace-pending', 'Docker 实验环境尚未开通。')
   }
+  const { directory, identity } = await loadIdentity()
   if (identity?.fingerprint !== workspace.keyFingerprint) {
     return failure('gpu-key-mismatch', '当前设备没有这套实验环境已登记的密钥。')
   }

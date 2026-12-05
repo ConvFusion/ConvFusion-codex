@@ -3,6 +3,7 @@ export declare const en: {
     readonly 'workbench.settings.title': "Settings";
     readonly 'gpu.title': "GPU hosts";
     readonly 'gpu.refresh': "Refresh";
+    readonly 'gpu.refreshFailed': "Refresh failed. Showing the last loaded host list.";
     readonly 'gpu.loading': "Loading assigned hosts…";
     readonly 'gpu.assigned': "Assigned hosts: {count}";
     readonly 'gpu.empty': "No GPU hosts are assigned to this account.";
@@ -28,6 +29,8 @@ export declare const en: {
     readonly 'gpu.workspace.requested': "Public key registered. Waiting for an administrator to provision the Docker workspace.";
     readonly 'gpu.workspace.ready': "Docker workspace provisioned.";
     readonly 'gpu.workspace.keyMissing': "This device does not have the registered key. Contact your administrator.";
+    readonly 'gpu.workspace.checkingKey': "Checking the local key…";
+    readonly 'gpu.workspace.keyUnconfirmed': "Could not verify the local key. Refresh to try again.";
     readonly 'gpu.workspaceBadge.unsupported': "Docker unavailable";
     readonly 'gpu.workspaceBadge.unrequested': "Docker not requested";
     readonly 'gpu.workspaceBadge.requested': "Docker pending";

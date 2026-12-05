@@ -6,7 +6,7 @@ import { copyText, type SettingsSend } from './settings.js'
 
 type HostsState =
   | { status: 'loading' | 'signed-out' | 'unsupported' | 'error' }
-  | { status: 'ready'; hosts: GpuWorkspaceSummary[] }
+  | { status: 'ready'; hosts: GpuWorkspaceSummary[]; refreshFailed: boolean }
 
 type ConnectionPanel =
   | { hostId: string; mode: 'codex' }
@@ -14,7 +14,9 @@ type ConnectionPanel =
 
 export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate }): JSX.Element {
   const [state, setState] = React.useState<HostsState>({ status: 'loading' })
-  const [revision, setRevision] = React.useState(0)
+  const [query, setQuery] = React.useState({ refresh: false })
+  const [refreshing, setRefreshing] = React.useState(false)
+  const [checkingIdentity, setCheckingIdentity] = React.useState(false)
   const [actionHost, setActionHost] = React.useState<string | null>(null)
   const [actionError, setActionError] = React.useState('')
   const [connection, setConnection] = React.useState<ConnectionPanel | null>(null)
@@ -39,29 +41,49 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
 
   React.useEffect(() => {
     const controller = new AbortController()
-    void send('gpu/workspaces', {}, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
-      if (result.ok) {
-        setState({ status: 'ready', hosts: result.value as GpuWorkspaceSummary[] })
-      } else {
+    setCheckingIdentity(false)
+    const applyList = (result: Awaited<ReturnType<SettingsSend>>) => {
+      if (!result.ok) {
         const code = result.error?.code
         setState({ status: code === 'not-configured' || code === 'invalid-key' ? 'signed-out'
           : code === 'gpu-hosts-unavailable' ? 'unsupported' : 'error' })
+        return null
+      }
+      const hosts = result.value as GpuWorkspaceSummary[]
+      const refreshFailed = 'refreshFailed' in result && result.refreshFailed === true
+      setState({ status: 'ready', hosts, refreshFailed })
+      return refreshFailed ? null : hosts
+    }
+    void send('gpu/workspaces', { refresh: query.refresh, deferIdentity: true }, controller.signal).then(async (result) => {
+      if (controller.signal.aborted) return
+      const hosts = applyList(result)
+      setRefreshing(false)
+      if (!hosts?.some((host) => host.workspaceStatus === 'ready' && host.localIdentity === null)) return
+      setCheckingIdentity(true)
+      try {
+        const confirmed = await send('gpu/workspaces', {}, controller.signal)
+        if (!controller.signal.aborted) applyList(confirmed)
+      } catch {
+        // The visible cards still describe the last authenticated inventory.
+      } finally {
+        if (!controller.signal.aborted) setCheckingIdentity(false)
       }
     }).catch(() => {
       if (!controller.signal.aborted) setState({ status: 'error' })
+    }).finally(() => {
+      if (!controller.signal.aborted) setRefreshing(false)
     })
     return () => controller.abort()
-  }, [send, revision])
+  }, [send, query])
 
-  const loading = state.status === 'loading'
+  const loading = state.status === 'loading' || refreshing
   const refresh = () => {
     if (loading || actionHost) return
     setConnection(null)
     setCopyFeedback(null)
     setActionError('')
-    setState({ status: 'loading' })
-    setRevision((last) => last + 1)
+    setRefreshing(true)
+    setQuery({ refresh: true })
   }
   const requestWorkspace = async (host: GpuWorkspaceSummary) => {
     if (loading || actionHost) return
@@ -73,8 +95,8 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
       if (!result.ok) {
         setActionError(result.error?.message || t('gpu.workspace.actionError'))
       } else {
-        setState({ status: 'loading' })
-        setRevision((last) => last + 1)
+        setRefreshing(true)
+        setQuery({ refresh: false })
       }
     } catch {
       setActionError(t('gpu.workspace.actionError'))
@@ -105,7 +127,7 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
     const ok = await copyText(text)
     setCopyFeedback({ hostId, target, ok })
   }
-  const status = state.status === 'ready'
+  const status = loading ? t('gpu.loading') : state.status === 'ready'
     ? state.hosts.length ? t('gpu.assigned', { count: state.hosts.length }) : t('gpu.empty')
     : t(`gpu.${state.status}`)
 
@@ -115,6 +137,7 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
       <button type="button" aria-disabled={loading || Boolean(actionHost) || undefined} onClick={refresh}>{t('gpu.refresh')}</button>
     </div>
     <p role="status">{status}</p>
+    {!loading && state.status === 'ready' && state.refreshFailed && <p role="alert">{t('gpu.refreshFailed')}</p>}
     {actionError && <p role="alert">{actionError}</p>}
     <div role="status" className="gpu-host-toast-announcement">{toast}</div>
     <div ref={toastRef} {...{ popover: 'manual' }} className="gpu-host-copy-toast" aria-hidden="true"
@@ -123,7 +146,8 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
       {state.hosts.map((host) => {
         const networkReady = host.networkAccess === 'existing' || host.networkAccess === 'accepted'
         const networkTone = networkReady ? 'success' : host.networkAccess === 'account-mismatch' ? 'error' : 'warn'
-        const missingKey = host.workspaceStatus === 'ready' && !host.localIdentity
+        const missingKey = host.workspaceStatus === 'ready' && host.localIdentity === false
+        const identityUnknown = host.workspaceStatus === 'ready' && host.localIdentity === null
         const workspaceTone = missingKey ? 'warn'
           : host.workspaceStatus === 'ready' ? 'success'
             : host.workspaceStatus === 'requested' ? 'warn' : 'neutral'
@@ -186,6 +210,9 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
 
           {!networkReady && <p className="gpu-host-notice" data-tone={networkTone}>{t(`gpu.network.${host.networkAccess}`)}</p>}
           {missingKey && <p className="gpu-host-warning">{t('gpu.workspace.keyMissing')}</p>}
+        {identityUnknown && <p className="gpu-host-status" role="status">
+          {t(checkingIdentity ? 'gpu.workspace.checkingKey' : 'gpu.workspace.keyUnconfirmed')}
+        </p>}
           {(host.workspaceStatus === 'requested' || host.workspaceStatus === 'unsupported') && (
             <p className="gpu-host-status">{t(`gpu.workspace.${host.workspaceStatus}`)}</p>
           )}

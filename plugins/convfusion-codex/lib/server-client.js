@@ -562,9 +562,17 @@ function parseGpuWorkspace(value) {
     };
 }
 export async function requestGpuWorkspace(base, apiKey, hostId, publicKey, options = {}) {
-    await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/workspace`, {
+    const body = await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/workspace`, {
         method: 'PUT', apiKey: requireKey(apiKey), body: { public_key: publicKey },
     }, options, '申请 GPU 实验环境');
+    try {
+        return parseGpuWorkspace(body);
+    }
+    catch (error) {
+        if (error instanceof ServerError && error.code === 'bad-response')
+            return null;
+        throw error;
+    }
 }
 export async function fetchGpuActivity(base, apiKey, hostId, options = {}) {
     const label = '查询 GPU 使用情况';

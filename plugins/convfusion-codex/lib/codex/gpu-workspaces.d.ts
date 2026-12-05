@@ -1,30 +1,19 @@
-import { type Config } from '../config.js';
 import { type ServerRequestOptions } from '../server-client.js';
+import type { AssignedGpuHost, GpuWorkspaceSummary } from '../client/gpu-host-types.js';
 import { probeGpuUsage } from './gpu-usage.js';
-type Action = 'list' | 'request' | 'connection' | 'activity' | 'usage';
-export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEnv, options: ServerRequestOptions & {
+type Action = 'request' | 'connection' | 'activity' | 'usage';
+type AccessOptions = ServerRequestOptions & {
     probeUsage?: typeof probeGpuUsage;
-}, action: Action, hostId?: string): Promise<{
+    loadHosts: () => Promise<AssignedGpuHost[]>;
+    resolveAccountId: () => Promise<string>;
+};
+export declare function summarizeGpuWorkspaces(hosts: AssignedGpuHost[], base: string, env: NodeJS.ProcessEnv, accountId?: string): GpuWorkspaceSummary[];
+export declare function gpuWorkspaceAccess(base: string, apiKey: string, env: NodeJS.ProcessEnv, options: AccessOptions, action: Action, hostId?: string): Promise<{
     ok: false;
     error: {
         code: string;
         message: string;
     };
-} | {
-    ok: true;
-    value: {
-        workspaceStatus: string;
-        localIdentity: boolean;
-        id: string;
-        name: string;
-        tailscaleIp: string;
-        tailscaleDnsName: string | null;
-        sshPort: number;
-        sshUsername: string;
-        gpuModel: string | null;
-        gpuCount: number | null;
-        networkAccess: "existing" | "pending" | "accepted" | "account-mismatch" | "unavailable" | "preparing";
-    }[];
 } | {
     ok: true;
     value: {
@@ -39,6 +28,7 @@ export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEn
         sshArgv?: undefined;
         command?: undefined;
     };
+    inventory: AssignedGpuHost[] | undefined;
 } | {
     ok: true;
     value: {
@@ -53,9 +43,11 @@ export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEn
         sshArgv?: undefined;
         command?: undefined;
     };
+    inventory?: undefined;
 } | {
     ok: true;
     value: import("../client/gpu-host-types.js").GpuUsageSnapshot;
+    inventory?: undefined;
 } | {
     ok: true;
     value: {
@@ -70,6 +62,7 @@ export declare function gpuWorkspaceAccess(config: Config, env: NodeJS.ProcessEn
         status?: undefined;
         usage?: undefined;
     };
+    inventory?: undefined;
 }>;
 export {};
 //# sourceMappingURL=gpu-workspaces.d.ts.map

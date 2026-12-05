@@ -27,7 +27,7 @@ export interface GpuWorkspaceSummary {
     sshPort: number;
     networkAccess: AssignedGpuHost['networkAccess'];
     workspaceStatus: 'unsupported' | 'unrequested' | 'requested' | 'ready';
-    localIdentity: boolean;
+    localIdentity: boolean | null;
 }
 export interface GpuUsageMemory {
     usedMiB: number;

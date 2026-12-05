@@ -1021,10 +1021,14 @@ function parseGpuWorkspace(value: unknown): NonNullable<import('./client/gpu-hos
 
 export async function requestGpuWorkspace(
   base: string, apiKey: string, hostId: string, publicKey: string, options: ServerRequestOptions = {},
-): Promise<void> {
-  await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/workspace`, {
+): Promise<NonNullable<import('./client/gpu-host-types.js').AssignedGpuHost['workspace']> | null> {
+  const body = await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/workspace`, {
     method: 'PUT', apiKey: requireKey(apiKey), body: { public_key: publicKey },
   }, options, '申请 GPU 实验环境')
+  try { return parseGpuWorkspace(body) } catch (error) {
+    if (error instanceof ServerError && error.code === 'bad-response') return null
+    throw error
+  }
 }
 
 export async function fetchGpuActivity(

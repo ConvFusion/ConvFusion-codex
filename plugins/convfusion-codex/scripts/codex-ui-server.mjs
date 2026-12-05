@@ -22,8 +22,8 @@ import { writeMethodsExport } from '../lib/research/methods-export.js'
 import { collectSyncFacts, buildSyncText, resolveZipReference } from '../lib/research/sync-request.js'
 import { createDownloadJobs } from '../lib/codex/downloads.js'
 import { pickDownloadFolder } from '../lib/codex/folder-picker.js'
-import { gpuWorkspaceAccess } from '../lib/codex/gpu-workspaces.js'
-import { ServerError } from '../lib/server-client.js'
+import { gpuWorkspaceAccess, summarizeGpuWorkspaces } from '../lib/codex/gpu-workspaces.js'
+import { fetchAccount, fetchAssignedGpuHosts, ServerError } from '../lib/server-client.js'
 import { resolveConvFusionApiKey, resolveServerUrl } from '../lib/config.js'
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -31,6 +31,8 @@ const pkg = JSON.parse(readFileSync(join(pluginRoot, 'package.json'), 'utf8'))
 export const UI_URI = 'ui://convfusion/workbench-v1.html'
 export const UI_MIME = 'text/html;profile=mcp-app'
 const failure = (code, message) => ({ ok: false, error: { code, message, details: {} } })
+const gpuActions = { 'gpu/workspaces': 'list', 'gpu/workspace-request': 'request',
+  'gpu/workspace-connection': 'connection', 'gpu/workspace-activity': 'activity', 'gpu/workspace-usage': 'usage' }
 const fileSide = (source) => source === 'mentor' || source === 'counterpart' ? source : 'owner'
 const inside = (parent, child) => {
   const subpath = relative(parent, child)
@@ -129,9 +131,99 @@ export function createCodexUiHost(options = {}) {
   })
   const autoCheckUpdates = () => getConfig().autoCheckUpdates !== false
   const setConfig = (patch) => {
-    const update = persistQueue.then(() => writePrivateJson(path('config.json'), { ...getConfig(), ...patch, customizationDir: home }))
+    const update = persistQueue.then(() => {
+      const config = { ...getConfig(), ...patch, customizationDir: home }
+      writePrivateJson(path('config.json'), config)
+      if (gpuListCache && gpuListCache.scope !== gpuListScope(config)) gpuListCache = undefined
+    })
     persistQueue = update.catch(() => {})
     return update
+  }
+  let gpuListCache
+  const gpuScopeKey = (base, key) => JSON.stringify([base, stateKey(key)])
+  const gpuListScope = (config) => {
+    const key = resolveConvFusionApiKey(config, env)
+    return key ? gpuScopeKey(resolveServerUrl(config, env).url, key) : null
+  }
+  const rememberGpuAccount = (base, key, id) => {
+    const scope = gpuScopeKey(base, key)
+    if (gpuListScope(getConfig()) !== scope) return
+    if (gpuListCache?.scope !== scope) gpuListCache = { scope }
+    gpuListCache.accountId = id
+  }
+  const dispatchGpu = async (action, payload) => {
+    const config = getConfig()
+    const apiKey = resolveConvFusionApiKey(config, env)
+    if (!apiKey) {
+      gpuListCache = undefined
+      return failure('not-configured', '尚未登录 ConvFusion.com。')
+    }
+    const base = resolveServerUrl(config, env).url
+    const scope = gpuScopeKey(base, apiKey)
+    if (gpuListCache?.scope !== scope) gpuListCache = { scope }
+    const cache = gpuListCache
+    const net = { fetchImpl: options.fetchImpl }
+    const isCurrent = () => gpuListCache === cache && gpuListScope(getConfig()) === scope
+    const requireCurrent = () => {
+      if (!isCurrent()) throw new ServerError('gpu-list-invalidated', '主机列表的查询条件已变化，请刷新。')
+    }
+    const loadHosts = () => {
+      cache.hostsPending ??= fetchAssignedGpuHosts(base, apiKey, net)
+        .finally(() => { cache.hostsPending = undefined })
+      return cache.hostsPending
+    }
+    const resolveAccountId = async () => {
+      requireCurrent()
+      if (cache.accountId) return cache.accountId
+      cache.accountPending ??= fetchAccount(base, apiKey, net)
+        .then(({ id }) => {
+          requireCurrent()
+          cache.accountId = id
+          return id
+        }).finally(() => { cache.accountPending = undefined })
+      return cache.accountPending
+    }
+    const summarize = (hosts) => summarizeGpuWorkspaces(hosts, base, env, cache.accountId)
+    try {
+      if (action === 'list') {
+        const hosts = cache.hosts && payload?.refresh !== true ? cache.hosts : await loadHosts()
+        requireCurrent()
+        cache.hosts = hosts
+        if (payload?.deferIdentity !== true && !cache.accountId && hosts.some((host) => host.workspace)) {
+          try { await resolveAccountId() } catch (error) {
+            if (error.httpStatus === 401 || error.httpStatus === 403) throw error
+          }
+          requireCurrent()
+        }
+        return { ok: true, value: summarize(cache.hosts) }
+      }
+      const result = await gpuWorkspaceAccess(base, apiKey, env, {
+        ...net, probeUsage: options.probeGpuUsage, resolveAccountId,
+        loadHosts: async () => {
+          const hosts = await loadHosts()
+          requireCurrent()
+          return hosts
+        },
+      }, action, payload?.hostId)
+      if (action === 'request' && result.ok) {
+        if (isCurrent()) gpuListCache = { scope, accountId: cache.accountId, hosts: result.inventory }
+        return { ok: true, value: result.value }
+      }
+      return result
+    } catch (error) {
+      if (error instanceof ServerError) {
+        if ((error.code === 'unreachable' || error.httpStatus >= 500) && action === 'list' && cache.hosts && isCurrent()) {
+          return { ok: true, value: summarize(cache.hosts), refreshFailed: true }
+        }
+        if (gpuListCache?.scope === scope && (error.httpStatus === 401 || error.httpStatus === 403 || error.httpStatus === 404)) {
+          gpuListCache = undefined
+        }
+        if (error.httpStatus === 404) return failure('gpu-hosts-unavailable', '当前服务器暂不支持此 GPU 功能。')
+        if (error.code === 'invalid-key') return failure('invalid-key', '请重新登录 ConvFusion.com。')
+        return failure(error.code, '无法完成 GPU 实验环境请求。')
+      }
+      return failure('gpu-local-error', error instanceof Error ? error.message : 'GPU 实验环境本机配置失败。')
+    }
   }
   const registerWorkspace = (root, persist = false) => {
     if (typeof root !== 'string' || !isAbsolute(root)) throw new Error('请输入项目文件夹的绝对路径')
@@ -146,6 +238,7 @@ export function createCodexUiHost(options = {}) {
   }
   const handler = createSettingsRpcHandler({
     getConfig, setConfig, store, version: pkg.version, env, workspaceUploads: true,
+    onAccountVerified: rememberGpuAccount,
     fetchImpl: options.fetchImpl ?? globalThis.fetch,
     resolvePath: () => path('skill-customizations.json'),
     resolveSessionWorkspace: (id) => workspaces.get(id)?.path,
@@ -187,22 +280,7 @@ export function createCodexUiHost(options = {}) {
     if (root) registerWorkspace(root)
     if (endpoint === 'codex/bootstrap') return { ok: true, value: bootstrap(root) }
     if (endpoint === 'version/check') return checkForUpdates(payload?.manual === true)
-    const gpuAction = { 'gpu/workspaces': 'list', 'gpu/workspace-request': 'request',
-      'gpu/workspace-connection': 'connection', 'gpu/workspace-activity': 'activity', 'gpu/workspace-usage': 'usage' }
-    if (Object.hasOwn(gpuAction, endpoint)) {
-      try {
-        return await gpuWorkspaceAccess(getConfig(), env, {
-          fetchImpl: options.fetchImpl, probeUsage: options.probeGpuUsage,
-        }, gpuAction[endpoint], payload?.hostId)
-      } catch (error) {
-        if (error instanceof ServerError) {
-          if (error.httpStatus === 404) return failure('gpu-hosts-unavailable', '当前服务器暂不支持此 GPU 功能。')
-          if (error.code === 'invalid-key') return failure('invalid-key', '请重新登录 ConvFusion.com。')
-          return failure(error.code, '无法完成 GPU 实验环境请求。')
-        }
-        return failure('gpu-local-error', error instanceof Error ? error.message : 'GPU 实验环境本机配置失败。')
-      }
-    }
+    if (Object.hasOwn(gpuActions, endpoint)) return dispatchGpu(gpuActions[endpoint], payload)
     if (endpoint === 'codex/settings') {
       if (payload?.field === 'autoContinue' && typeof payload.value === 'boolean') await setConfig({ autoContinue: payload.value })
       else if (payload?.field === 'autoContinueMaxRounds' && Number.isInteger(payload.value) && payload.value >= 0 && payload.value <= 100) await setConfig({ autoContinueMaxRounds: payload.value })

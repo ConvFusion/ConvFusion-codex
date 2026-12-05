@@ -2310,11 +2310,18 @@ function parseGpuWorkspace(value) {
   };
 }
 async function requestGpuWorkspace(base, apiKey, hostId, publicKey, options = {}) {
-  await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/workspace`, {
+  const body = await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/workspace`, {
     method: "PUT",
     apiKey: requireKey(apiKey),
     body: { public_key: publicKey }
   }, options, "\u7533\u8BF7 GPU \u5B9E\u9A8C\u73AF\u5883");
+  try {
+    return parseGpuWorkspace(body);
+  } catch (error2) {
+    if (error2 instanceof ServerError && error2.code === "bad-response")
+      return null;
+    throw error2;
+  }
 }
 async function fetchGpuActivity(base, apiKey, hostId, options = {}) {
   const label = "\u67E5\u8BE2 GPU \u4F7F\u7528\u60C5\u51B5";
@@ -13909,6 +13916,7 @@ function createSettingsRpcHandler(deps) {
     try {
       const me = await fetchAccount(base, apiKey, netOptions());
       accountIdCache.set(cacheKey, me.id);
+      deps.onAccountVerified?.(base, apiKey, me.id);
       return me.id;
     } catch {
       return null;
@@ -14561,7 +14569,10 @@ function createSettingsRpcHandler(deps) {
           try {
             const account = await fetchAccount(base, apiKey, netOptions());
             const tokens = await tryBalance(base, apiKey);
-            return await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens);
+            const result = await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens);
+            if (result.ok)
+              deps.onAccountVerified?.(base, apiKey, account.id);
+            return result;
           } catch (e) {
             return serverFail(e);
           }
@@ -14585,7 +14596,10 @@ function createSettingsRpcHandler(deps) {
           try {
             const { account, apiKey } = await acceptInvitation(base, { invitationCode, email, displayName }, netOptions());
             const tokens = await tryBalance(base, apiKey);
-            return await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens);
+            const result = await persist(credentialPatch(deps.getConfig(), base, apiKey), account, tokens);
+            if (result.ok)
+              deps.onAccountVerified?.(base, apiKey, account.id);
+            return result;
           } catch (e) {
             return serverFail(e);
           }
@@ -14598,6 +14612,7 @@ function createSettingsRpcHandler(deps) {
           const base = resolveServerUrl(config, env()).url;
           try {
             const account = await fetchAccount(base, apiKey, netOptions());
+            deps.onAccountVerified?.(base, apiKey, account.id);
             const tokens = await tryBalance(base, apiKey);
             return { ok: true, value: buildAccountState(config, env(), account, { tokens }) };
           } catch (e) {
@@ -17761,38 +17776,42 @@ function memoryUsage(value) {
 // lib/codex/gpu-workspaces.js
 var uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 var ed25519 = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
-async function gpuWorkspaceAccess(config, env, options, action, hostId) {
+function summarizeGpuWorkspaces(hosts, base, env, accountId) {
+  const identity = accountId && hosts.some((host) => host.workspace) ? readIdentity(identityDirectory(env, base, accountId)) : null;
+  return hosts.map(({ workspace, ...host }) => ({
+    ...host,
+    workspaceStatus: workspace === void 0 ? "unsupported" : workspace?.status ?? "unrequested",
+    localIdentity: workspace && !accountId ? null : Boolean(workspace && identity?.fingerprint === workspace.keyFingerprint)
+  }));
+}
+async function gpuWorkspaceAccess(base, apiKey, env, options, action, hostId) {
   const failure2 = (code, message) => ({ ok: false, error: { code, message } });
-  const apiKey = resolveConvFusionApiKey(config, env);
-  if (!apiKey)
-    return failure2("not-configured", "\u5C1A\u672A\u767B\u5F55 ConvFusion.com\u3002");
-  const base = resolveServerUrl(config, env).url;
-  const hosts = await fetchAssignedGpuHosts(base, apiKey, options);
-  const account = hosts.some((host2) => host2.workspace !== void 0) ? await fetchAccount(base, apiKey, options) : null;
-  const directory = account ? identityDirectory(env, base, account.id) : null;
-  const identity = directory ? readIdentity(directory) : null;
-  if (action === "list")
-    return { ok: true, value: hosts.map(({ workspace: workspace2, ...host2 }) => ({
-      ...host2,
-      workspaceStatus: workspace2 === void 0 ? "unsupported" : workspace2?.status ?? "unrequested",
-      localIdentity: Boolean(workspace2 && identity?.fingerprint === workspace2.keyFingerprint)
-    })) };
-  const host = typeof hostId === "string" && uuid.test(hostId) ? hosts.find((item) => item.id === hostId) : void 0;
+  if (typeof hostId !== "string" || !uuid.test(hostId))
+    return failure2("gpu-host-missing", "\u5F53\u524D\u8D26\u53F7\u6CA1\u6709\u8FD9\u53F0 GPU \u4E3B\u673A\u3002");
+  const hosts = await options.loadHosts();
+  const host = hosts.find((item) => item.id === hostId);
   if (!host)
     return failure2("gpu-host-missing", "\u5F53\u524D\u8D26\u53F7\u6CA1\u6709\u8FD9\u53F0 GPU \u4E3B\u673A\u3002");
-  if (!directory || host.workspace === void 0)
+  if (host.workspace === void 0)
     return failure2("gpu-workspace-unsupported", "\u5F53\u524D\u670D\u52A1\u7AEF\u6682\u4E0D\u652F\u6301 Docker \u5B9E\u9A8C\u73AF\u5883\u3002");
   const workspace = host.workspace;
+  const loadIdentity = async () => {
+    const accountId = await options.resolveAccountId();
+    const directory2 = identityDirectory(env, base, accountId);
+    return { directory: directory2, identity: readIdentity(directory2) };
+  };
   if (action === "request") {
+    const { directory: directory2, identity: identity2 } = await loadIdentity();
     if (workspace) {
-      if (identity?.fingerprint !== workspace.keyFingerprint) {
+      if (identity2?.fingerprint !== workspace.keyFingerprint) {
         return failure2("gpu-key-mismatch", "\u5F53\u524D\u8BBE\u5907\u6CA1\u6709\u8FD9\u5957\u5B9E\u9A8C\u73AF\u5883\u5DF2\u767B\u8BB0\u7684\u5BC6\u94A5\u3002");
       }
-      return { ok: true, value: { requested: true } };
+      return { ok: true, value: { requested: true }, inventory: hosts };
     }
-    const key = ensureIdentity(directory);
-    await requestGpuWorkspace(base, apiKey, host.id, key.publicKey, options);
-    return { ok: true, value: { requested: true } };
+    const key = ensureIdentity(directory2);
+    const requested = await requestGpuWorkspace(base, apiKey, host.id, key.publicKey, options);
+    const inventory = requested ? hosts.map((item) => item.id === host.id ? { ...item, workspace: requested } : item) : void 0;
+    return { ok: true, value: { requested: true }, inventory };
   }
   if (host.networkAccess !== "existing" && host.networkAccess !== "accepted") {
     return failure2("gpu-network-pending", "\u8BF7\u5148\u5B8C\u6210 Tailscale \u8BBE\u5907\u5171\u4EAB\u3002");
@@ -17800,6 +17819,7 @@ async function gpuWorkspaceAccess(config, env, options, action, hostId) {
   if (workspace?.status !== "ready" || !workspace.sshPort || !workspace.hostPublicKey) {
     return failure2("gpu-workspace-pending", "Docker \u5B9E\u9A8C\u73AF\u5883\u5C1A\u672A\u5F00\u901A\u3002");
   }
+  const { directory, identity } = await loadIdentity();
   if (identity?.fingerprint !== workspace.keyFingerprint) {
     return failure2("gpu-key-mismatch", "\u5F53\u524D\u8BBE\u5907\u6CA1\u6709\u8FD9\u5957\u5B9E\u9A8C\u73AF\u5883\u5DF2\u767B\u8BB0\u7684\u5BC6\u94A5\u3002");
   }
@@ -17920,6 +17940,13 @@ var pkg = JSON.parse(readFileSync29(join32(pluginRoot, "package.json"), "utf8"))
 var UI_URI = "ui://convfusion/workbench-v1.html";
 var UI_MIME = "text/html;profile=mcp-app";
 var failure = (code, message) => ({ ok: false, error: { code, message, details: {} } });
+var gpuActions = {
+  "gpu/workspaces": "list",
+  "gpu/workspace-request": "request",
+  "gpu/workspace-connection": "connection",
+  "gpu/workspace-activity": "activity",
+  "gpu/workspace-usage": "usage"
+};
 var fileSide = (source) => source === "mentor" || source === "counterpart" ? source : "owner";
 var inside = (parent, child) => {
   const subpath = relative7(parent, child);
@@ -18031,10 +18058,106 @@ function createCodexUiHost(options = {}) {
   });
   const autoCheckUpdates = () => getConfig().autoCheckUpdates !== false;
   const setConfig = (patch) => {
-    const update = persistQueue.then(() => writePrivateJson(path("config.json"), { ...getConfig(), ...patch, customizationDir: home }));
+    const update = persistQueue.then(() => {
+      const config = { ...getConfig(), ...patch, customizationDir: home };
+      writePrivateJson(path("config.json"), config);
+      if (gpuListCache && gpuListCache.scope !== gpuListScope(config)) gpuListCache = void 0;
+    });
     persistQueue = update.catch(() => {
     });
     return update;
+  };
+  let gpuListCache;
+  const gpuScopeKey = (base, key) => JSON.stringify([base, stateKey(key)]);
+  const gpuListScope = (config) => {
+    const key = resolveConvFusionApiKey(config, env);
+    return key ? gpuScopeKey(resolveServerUrl(config, env).url, key) : null;
+  };
+  const rememberGpuAccount = (base, key, id) => {
+    const scope = gpuScopeKey(base, key);
+    if (gpuListScope(getConfig()) !== scope) return;
+    if (gpuListCache?.scope !== scope) gpuListCache = { scope };
+    gpuListCache.accountId = id;
+  };
+  const dispatchGpu = async (action, payload) => {
+    const config = getConfig();
+    const apiKey = resolveConvFusionApiKey(config, env);
+    if (!apiKey) {
+      gpuListCache = void 0;
+      return failure("not-configured", "\u5C1A\u672A\u767B\u5F55 ConvFusion.com\u3002");
+    }
+    const base = resolveServerUrl(config, env).url;
+    const scope = gpuScopeKey(base, apiKey);
+    if (gpuListCache?.scope !== scope) gpuListCache = { scope };
+    const cache2 = gpuListCache;
+    const net = { fetchImpl: options.fetchImpl };
+    const isCurrent = () => gpuListCache === cache2 && gpuListScope(getConfig()) === scope;
+    const requireCurrent = () => {
+      if (!isCurrent()) throw new ServerError("gpu-list-invalidated", "\u4E3B\u673A\u5217\u8868\u7684\u67E5\u8BE2\u6761\u4EF6\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5237\u65B0\u3002");
+    };
+    const loadHosts = () => {
+      cache2.hostsPending ??= fetchAssignedGpuHosts(base, apiKey, net).finally(() => {
+        cache2.hostsPending = void 0;
+      });
+      return cache2.hostsPending;
+    };
+    const resolveAccountId = async () => {
+      requireCurrent();
+      if (cache2.accountId) return cache2.accountId;
+      cache2.accountPending ??= fetchAccount(base, apiKey, net).then(({ id }) => {
+        requireCurrent();
+        cache2.accountId = id;
+        return id;
+      }).finally(() => {
+        cache2.accountPending = void 0;
+      });
+      return cache2.accountPending;
+    };
+    const summarize2 = (hosts) => summarizeGpuWorkspaces(hosts, base, env, cache2.accountId);
+    try {
+      if (action === "list") {
+        const hosts = cache2.hosts && payload?.refresh !== true ? cache2.hosts : await loadHosts();
+        requireCurrent();
+        cache2.hosts = hosts;
+        if (payload?.deferIdentity !== true && !cache2.accountId && hosts.some((host) => host.workspace)) {
+          try {
+            await resolveAccountId();
+          } catch (error2) {
+            if (error2.httpStatus === 401 || error2.httpStatus === 403) throw error2;
+          }
+          requireCurrent();
+        }
+        return { ok: true, value: summarize2(cache2.hosts) };
+      }
+      const result = await gpuWorkspaceAccess(base, apiKey, env, {
+        ...net,
+        probeUsage: options.probeGpuUsage,
+        resolveAccountId,
+        loadHosts: async () => {
+          const hosts = await loadHosts();
+          requireCurrent();
+          return hosts;
+        }
+      }, action, payload?.hostId);
+      if (action === "request" && result.ok) {
+        if (isCurrent()) gpuListCache = { scope, accountId: cache2.accountId, hosts: result.inventory };
+        return { ok: true, value: result.value };
+      }
+      return result;
+    } catch (error2) {
+      if (error2 instanceof ServerError) {
+        if ((error2.code === "unreachable" || error2.httpStatus >= 500) && action === "list" && cache2.hosts && isCurrent()) {
+          return { ok: true, value: summarize2(cache2.hosts), refreshFailed: true };
+        }
+        if (gpuListCache?.scope === scope && (error2.httpStatus === 401 || error2.httpStatus === 403 || error2.httpStatus === 404)) {
+          gpuListCache = void 0;
+        }
+        if (error2.httpStatus === 404) return failure("gpu-hosts-unavailable", "\u5F53\u524D\u670D\u52A1\u5668\u6682\u4E0D\u652F\u6301\u6B64 GPU \u529F\u80FD\u3002");
+        if (error2.code === "invalid-key") return failure("invalid-key", "\u8BF7\u91CD\u65B0\u767B\u5F55 ConvFusion.com\u3002");
+        return failure(error2.code, "\u65E0\u6CD5\u5B8C\u6210 GPU \u5B9E\u9A8C\u73AF\u5883\u8BF7\u6C42\u3002");
+      }
+      return failure("gpu-local-error", error2 instanceof Error ? error2.message : "GPU \u5B9E\u9A8C\u73AF\u5883\u672C\u673A\u914D\u7F6E\u5931\u8D25\u3002");
+    }
   };
   const registerWorkspace = (root, persist = false) => {
     if (typeof root !== "string" || !isAbsolute9(root)) throw new Error("\u8BF7\u8F93\u5165\u9879\u76EE\u6587\u4EF6\u5939\u7684\u7EDD\u5BF9\u8DEF\u5F84");
@@ -18054,6 +18177,7 @@ function createCodexUiHost(options = {}) {
     version: pkg.version,
     env,
     workspaceUploads: true,
+    onAccountVerified: rememberGpuAccount,
     fetchImpl: options.fetchImpl ?? globalThis.fetch,
     resolvePath: () => path("skill-customizations.json"),
     resolveSessionWorkspace: (id) => workspaces.get(id)?.path,
@@ -18111,28 +18235,7 @@ function createCodexUiHost(options = {}) {
     if (root) registerWorkspace(root);
     if (endpoint === "codex/bootstrap") return { ok: true, value: bootstrap(root) };
     if (endpoint === "version/check") return checkForUpdates(payload?.manual === true);
-    const gpuAction = {
-      "gpu/workspaces": "list",
-      "gpu/workspace-request": "request",
-      "gpu/workspace-connection": "connection",
-      "gpu/workspace-activity": "activity",
-      "gpu/workspace-usage": "usage"
-    };
-    if (Object.hasOwn(gpuAction, endpoint)) {
-      try {
-        return await gpuWorkspaceAccess(getConfig(), env, {
-          fetchImpl: options.fetchImpl,
-          probeUsage: options.probeGpuUsage
-        }, gpuAction[endpoint], payload?.hostId);
-      } catch (error2) {
-        if (error2 instanceof ServerError) {
-          if (error2.httpStatus === 404) return failure("gpu-hosts-unavailable", "\u5F53\u524D\u670D\u52A1\u5668\u6682\u4E0D\u652F\u6301\u6B64 GPU \u529F\u80FD\u3002");
-          if (error2.code === "invalid-key") return failure("invalid-key", "\u8BF7\u91CD\u65B0\u767B\u5F55 ConvFusion.com\u3002");
-          return failure(error2.code, "\u65E0\u6CD5\u5B8C\u6210 GPU \u5B9E\u9A8C\u73AF\u5883\u8BF7\u6C42\u3002");
-        }
-        return failure("gpu-local-error", error2 instanceof Error ? error2.message : "GPU \u5B9E\u9A8C\u73AF\u5883\u672C\u673A\u914D\u7F6E\u5931\u8D25\u3002");
-      }
-    }
+    if (Object.hasOwn(gpuActions, endpoint)) return dispatchGpu(gpuActions[endpoint], payload);
     if (endpoint === "codex/settings") {
       if (payload?.field === "autoContinue" && typeof payload.value === "boolean") await setConfig({ autoContinue: payload.value });
       else if (payload?.field === "autoContinueMaxRounds" && Number.isInteger(payload.value) && payload.value >= 0 && payload.value <= 100) await setConfig({ autoContinueMaxRounds: payload.value });
