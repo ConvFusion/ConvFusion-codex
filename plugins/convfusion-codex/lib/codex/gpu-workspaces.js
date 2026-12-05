@@ -56,10 +56,10 @@ export async function gpuWorkspaceAccess(config, env, options, action, hostId) {
         const status = await fetchGpuActivity(base, apiKey, host.id, { ...options, timeoutMs: 10_000 });
         return { ok: true, value: { status } };
     }
-    const address = host.tailscaleDnsName ?? host.tailscaleIp;
+    const address = host.tailscaleIp;
     const port = workspace.sshPort;
     if (!uuid.test(workspace.id) || !ed25519.test(workspace.hostPublicKey) || !Number.isInteger(port) || port < 1024 || port > 65535
-        || (!isIP(address) && !/^[a-z0-9.-]+\.ts\.net$/i.test(address))) {
+        || !isIP(address)) {
         return failure('gpu-workspace-invalid', 'Docker 实验环境的 SSH 信息无效。');
     }
     const alias = `convfusion-gpu-${workspace.id}`;

@@ -17605,9 +17605,9 @@ async function gpuWorkspaceAccess(config, env, options, action, hostId) {
     const status = await fetchGpuActivity(base, apiKey, host.id, { ...options, timeoutMs: 1e4 });
     return { ok: true, value: { status } };
   }
-  const address = host.tailscaleDnsName ?? host.tailscaleIp;
+  const address = host.tailscaleIp;
   const port = workspace.sshPort;
-  if (!uuid.test(workspace.id) || !ed25519.test(workspace.hostPublicKey) || !Number.isInteger(port) || port < 1024 || port > 65535 || !isIP(address) && !/^[a-z0-9.-]+\.ts\.net$/i.test(address)) {
+  if (!uuid.test(workspace.id) || !ed25519.test(workspace.hostPublicKey) || !Number.isInteger(port) || port < 1024 || port > 65535 || !isIP(address)) {
     return failure2("gpu-workspace-invalid", "Docker \u5B9E\u9A8C\u73AF\u5883\u7684 SSH \u4FE1\u606F\u65E0\u6548\u3002");
   }
   const alias = `convfusion-gpu-${workspace.id}`;

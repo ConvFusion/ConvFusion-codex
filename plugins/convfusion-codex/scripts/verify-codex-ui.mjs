@@ -188,7 +188,21 @@ try {
   assert.match(configuration, /StrictHostKeyChecking yes\n/)
   assert.equal(connection.value.remoteWorkspace, '/workspace')
   const [ssh, ...sshArgs] = connection.value.sshArgv
-  assert.match(execFileSync(ssh, ['-T', '-G', ...sshArgs], { encoding: 'utf8' }), /hostname fixture.example.ts.net/)
+  const effectiveConfig = () => execFileSync(ssh, ['-T', '-G', ...sshArgs], { encoding: 'utf8' })
+  const ipv4Config = effectiveConfig()
+  assert.match(ipv4Config, /^hostname 100\.80\.12\.34$/m)
+  assert.match(ipv4Config, /^port 2333$/m)
+  assert.ok(ipv4Config.split('\n').includes(`hostkeyalias ${connection.value.alias}`))
+
+  gpuRows[0].tailscale_ip = 'fd7a:115c:a1e0::35'
+  const refreshedConnection = await workspaceCall('workspace-connection', { hostId: assignedHostId })
+  assert.equal(refreshedConnection.ok, true)
+  assert.deepEqual(refreshedConnection.value.sshArgv, connection.value.sshArgv)
+  assert.match(effectiveConfig(), /^hostname fd7a:115c:a1e0::35$/m)
+
+  gpuRows[0].tailscale_ip = 'invalid-ip'
+  assert.equal((await workspaceCall('workspace-connection', { hostId: assignedHostId })).error.code, 'gpu-workspace-invalid')
+  assert.match(effectiveConfig(), /^hostname fd7a:115c:a1e0::35$/m)
   const [keyDirectory] = await readdir(gpuSshHome)
   assert.equal((await stat(join(gpuSshHome, keyDirectory, 'id_ed25519'))).mode & 0o777, 0o600)
   assert.ok(!JSON.stringify(connection).includes(gpuPublicKey))
