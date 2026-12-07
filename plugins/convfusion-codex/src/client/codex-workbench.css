@@ -1082,7 +1082,7 @@ dialog::backdrop {
   box-shadow: none;
 }
 
-.method-actions p {
+.method-actions p:not(:empty) {
   inline-size: 100%;
   margin: 2px 0 0;
   padding: 8px 12px;

@@ -20,7 +20,11 @@ const ready = new Promise<Session>((resolve) => { boot = resolve })
 const transport: SettingsSend = async (endpoint, payload, signal) => {
   if (app) {
     if (!session) await ready
-    const result = await app.callServerTool({ name: 'research_ui_action', arguments: { ...(session!.workspaceRoot ? { workspace_root: session!.workspaceRoot } : {}), ui_session: session!.uiSession, endpoint, payload: payload ?? {} } }, { signal })
+    const result = await app.callServerTool({ name: 'research_ui_action', arguments: { ...(session!.workspaceRoot ? { workspace_root: session!.workspaceRoot } : {}), ui_session: session!.uiSession, endpoint, payload: payload ?? {} } }, {
+      signal,
+      // Allow time for the system save dialog to close before the RPC times out.
+      ...(endpoint === 'codex/export-methods' ? { timeout: 130_000 } : {}),
+    })
     const value = result.structuredContent
     if (value && typeof value.ok === 'boolean') return value as unknown as Awaited<ReturnType<SettingsSend>>
     throw new Error('界面未收到服务返回的数据')
@@ -142,7 +146,7 @@ function Workbench({ initial }: { initial: Session }): JSX.Element {
     <main key={current.workspaceRoot ?? 'global'}>
       {tab === 'community' && <CommunityTab send={transport} initial={null} t={t} session={bridge} view="network" />}
       {tab === 'progress' && progressWorkspaceId && <ResearchProgressPanel sessionId={progressWorkspaceId} t={t} send={transport} />}
-      {tab === 'methods' && <><MethodsExport zh={zh} enabled={Boolean(current.workspaceRoot)} /><ConvFusionProjectSettings send={transport} t={t} session={bridge} view="methods" /></>}
+      {tab === 'methods' && <><MethodsExport zh={zh} /><ConvFusionProjectSettings send={transport} t={t} session={bridge} view="methods" /></>}
       {tab === 'gpu' && <GpuHostsPanel send={transport} t={t} />}
       {tab === 'settings' && <WorkbenchSettings send={transport} t={t} language={language} onLanguageChange={setLanguage}
         updates={{ version: current.version, automatic: autoCheckUpdates, result: updateCheck, onChange: changeAutoCheckUpdates, onCheck: () => { void checkForUpdates(true) } }} />}
@@ -159,22 +163,24 @@ function Workbench({ initial }: { initial: Session }): JSX.Element {
   </>
 }
 
-function MethodsExport({ zh, enabled }: { zh: boolean; enabled: boolean }): JSX.Element {
+function MethodsExport({ zh }: { zh: boolean }): JSX.Element {
   const [message, setMessage] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const run = async (full: boolean) => {
+    setMessage('')
     setBusy(true)
     try {
       const result = await transport('codex/export-methods', { full })
-      if (!result.ok) throw new Error(result.error?.message ?? 'Export failed')
-      setMessage(String((result.value as { path: string }).path))
+      if (!result.ok) throw new Error(result.error?.message ?? (zh ? '导出失败' : 'Export failed'))
+      const { path } = result.value as { path: string | null }
+      if (path) setMessage(zh ? '已保存到 ' + path : 'Saved to ' + path)
     } catch (error) { setMessage(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
   return <section className="method-actions">
-    <button disabled={!enabled || busy} onClick={() => { void run(false) }}>{zh ? '导出研究方法' : 'Export methods'}</button>
-    <button disabled={!enabled || busy} onClick={() => { void run(true) }}>{zh ? '导出完整正文' : 'Export full text'}</button>
-    {message && <p role="status">{message}</p>}
+    <button disabled={busy} onClick={() => { void run(false) }}>{zh ? '导出研究方法' : 'Export methods'}</button>
+    <button disabled={busy} onClick={() => { void run(true) }}>{zh ? '导出完整正文' : 'Export full text'}</button>
+    <p role="status">{message}</p>
   </section>
 }
 

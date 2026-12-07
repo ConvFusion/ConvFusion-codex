@@ -124,9 +124,15 @@ async function fixtureFetch(url, options) {
   }
   throw new Error(`Unexpected request: ${url}`)
 }
+let savePath = null
+const saveSuggestions = []
 const host = createCodexUiHost({
   home, env: { CONVFUSION_ENV: 'production', CONVFUSION_GPU_SSH_HOME: gpuSshHome },
   fetchImpl: fixtureFetch,
+  pickMarkdownSaveFile: async (filename) => {
+    saveSuggestions.push(filename)
+    return savePath
+  },
   probeGpuUsage: async (configPath, alias) => {
     probeCalls += 1
     const config = execFileSync('ssh', ['-T', '-G', '-F', configPath, alias], { encoding: 'utf8' })
@@ -178,6 +184,44 @@ try {
   await resetHost.close()
   await custom('resetSkill', { skillId: experiment })
   await assert.rejects(() => stat(join(home, 'skill-customizations.json')), { code: 'ENOENT' })
+  await custom('save', { skillId: experiment, section: 'Purpose', text: 'fixture-export-customization' })
+  const exportDir = join(temp, 'exports')
+  await mkdir(exportDir)
+  const exportFromPage = (payload) => {
+    const url = new URL(global.url)
+    return fetch(new URL('/rpc', url), {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + url.hash.slice(1), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspaceRoot: null, endpoint: 'codex/export-methods', payload }),
+    }).then((response) => response.json())
+  }
+  const unchosenPath = join(exportDir, 'ignored.md')
+  assert.equal((await exportFromPage({ path: unchosenPath })).value.path, null)
+  assert.deepEqual(await readdir(exportDir), [], 'cancel never writes a client-provided path')
+  savePath = join(exportDir, '我的研究方法.md')
+  const standard = await exportFromPage({ path: unchosenPath })
+  assert.equal(standard.value.path, savePath)
+  assert.equal(standard.value.skillCount, 57)
+  assert.equal(standard.value.full, false)
+  const standardText = await readFile(savePath, 'utf8')
+  assert.match(standardText, /fixture-export-customization/)
+  assert.doesNotMatch(standardText, /^#{1,6} Source Prompts\b/m)
+  savePath = join(exportDir, '完整正文.md')
+  await writeFile(savePath, 'fixture to replace after the save dialog returns')
+  const full = await exportFromPage({ full: true })
+  assert.equal(full.value.path, savePath)
+  assert.equal(full.value.full, true)
+  const fullText = await readFile(savePath, 'utf8')
+  assert.match(fullText, /fixture-export-customization/)
+  assert.match(fullText, /^#{1,6} Source Prompts\b/m)
+  assert.deepEqual(saveSuggestions, ['methods-export.md', 'methods-export.md', 'methods-full-export.md'])
+  assert.deepEqual((await readdir(exportDir)).sort(), ['完整正文.md', '我的研究方法.md'].sort())
+  assert.equal((await host.dispatchSession('invalid-session', undefined, 'codex/export-methods')).error.code, 'auth')
+  savePath = join(home, 'private.md')
+  assert.equal((await exportFromPage({})).error.code, 'save-location')
+  savePath = join(exportDir, 'wrong.txt')
+  assert.equal((await exportFromPage({})).error.code, 'save-location')
+  await custom('resetSkill', { skillId: experiment })
   assert.equal((await globalCall('progress/workspace', { sessionId: bootstrap.sessionId })).value.workspace, null, 'unselected global page must not borrow another page workspace')
   for (const root of ['relative/path', join(temp, 'does-not-exist')]) await assert.rejects(() => host.open(root))
   await writeFile(join(temp, 'a-file'), '')
@@ -375,8 +419,12 @@ try {
   assert.equal((await host.dispatch(first, 'codex/settings', { field: 'autoContinueMaxRounds', value: 5 })).ok, true)
   assert.equal((await host.dispatch(first, 'codex/settings', { field: 'autoContinueMaxRounds', value: -1 })).ok, false)
   assert.equal((await host.dispatch(first, 'codex/settings', { field: 'autoContinueMaxRounds', value: 1.5 })).ok, false)
-  assert.equal((await host.dispatch(first, 'codex/export-methods')).value.skillCount, 57)
-  assert.equal((await host.dispatchSession(anotherGlobal.uiSession, undefined, 'codex/export-methods')).ok, false)
+  const projectPage = await host.open(first)
+  savePath = join(exportDir, '项目窗口导出.md')
+  assert.equal((await host.dispatchSession(projectPage.uiSession, first, 'codex/export-methods')).value.path, savePath)
+  const projectExport = host.exportMethods(first)
+  assert.equal(projectExport.skillCount, 57)
+  assert.equal(projectExport.path, join(first, 'workspace', 'research', 'methods-export.md'))
   const recreated = createCodexUiHost({ home })
   assert.equal(recreated.getConfig().convfusionProdApiKey, key, 'account survives restart')
   assert.equal(recreated.getConfig().autoContinue, false)

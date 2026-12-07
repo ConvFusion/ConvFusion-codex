@@ -1,15 +1,15 @@
 import { createRequire as __codexCreateRequire } from 'node:module'; const require = __codexCreateRequire(import.meta.url);
 
 // scripts/convfusion-mcp.mjs
-import { lstatSync as lstatSync3, readFileSync as readFileSync33 } from "node:fs";
+import { lstatSync as lstatSync4, readFileSync as readFileSync33 } from "node:fs";
 import { isAbsolute as isAbsolute12, join as join41, resolve as resolve12 } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // scripts/codex-ui-server.mjs
 import { createServer } from "node:http";
 import { createHash as createHash6, randomBytes as randomBytes4 } from "node:crypto";
-import { accessSync, constants, existsSync as existsSync33, readFileSync as readFileSync29, realpathSync as realpathSync5, statSync as statSync13 } from "node:fs";
-import { basename as basename5, dirname as dirname17, isAbsolute as isAbsolute9, join as join32, resolve as resolve11, relative as relative7, sep as sep5 } from "node:path";
+import { accessSync, constants, existsSync as existsSync33, lstatSync as lstatSync3, readFileSync as readFileSync29, realpathSync as realpathSync5, renameSync as renameSync8, rmSync as rmSync10, statSync as statSync13, writeFileSync as writeFileSync22 } from "node:fs";
+import { basename as basename5, dirname as dirname17, extname, isAbsolute as isAbsolute9, join as join32, resolve as resolve11, relative as relative7, sep as sep5 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // lib/codex/uploads.js
@@ -17584,13 +17584,19 @@ import { promisify } from "node:util";
 var run = promisify(execFile);
 var macPicker = `
 ObjC.import('AppKit')
-function run() {
+function run(args) {
   const app = $.NSApplication.sharedApplication
   app.setActivationPolicy(Number($.NSApplicationActivationPolicyAccessory))
-  const panel = $.NSOpenPanel.openPanel
+  const filename = args[0]
+  const panel = filename ? $.NSSavePanel.savePanel : $.NSOpenPanel.openPanel
   panel.title = 'ConvFusion'
-  panel.canChooseFiles = false
-  panel.canChooseDirectories = true
+  if (filename) {
+    panel.nameFieldStringValue = filename
+    panel.allowedFileTypes = $.NSArray.arrayWithObject($('md'))
+  } else {
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+  }
   panel.canCreateDirectories = true
   app.activateIgnoringOtherApps(true)
   return Number(panel.runModal) === Number($.NSModalResponseOK) ? ObjC.unwrap(panel.URL.path) : ''
@@ -17600,20 +17606,37 @@ var windowsPicker = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$filename = $env:CONVFUSION_PICKER_SAVE_FILENAME
+$dialog = if ($filename) {
+  New-Object System.Windows.Forms.SaveFileDialog
+} else {
+  New-Object System.Windows.Forms.FolderBrowserDialog
+}
 try {
-  $dialog.Description = 'ConvFusion'
+  if ($filename) {
+    $dialog.Title = 'ConvFusion'
+    $dialog.FileName = $filename
+    $dialog.Filter = 'Markdown (*.md)|*.md'
+    $dialog.DefaultExt = 'md'
+    $dialog.OverwritePrompt = $true
+  } else {
+    $dialog.Description = 'ConvFusion'
+  }
   if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-    [Console]::WriteLine($dialog.SelectedPath)
+    if ($filename) {
+      [Console]::WriteLine($dialog.FileName)
+    } else {
+      [Console]::WriteLine($dialog.SelectedPath)
+    }
   }
 } finally {
   $dialog.Dispose()
 }
 `;
-async function pickDownloadFolder() {
-  const choose = async (exe, args, cancelCode) => {
+async function pickLocalPath(filename) {
+  const choose = async (exe, args, cancelCode, env = process.env) => {
     try {
-      const { stdout } = await run(exe, args, { timeout: 12e4, maxBuffer: 32768, windowsHide: true });
+      const { stdout } = await run(exe, args, { env, timeout: 12e4, maxBuffer: 32768, windowsHide: true });
       return stdout.replace(/\r?\n$/, "") || null;
     } catch (error2) {
       if (cancelCode !== void 0 && error2.code === cancelCode)
@@ -17622,21 +17645,32 @@ async function pickDownloadFolder() {
     }
   };
   if (process.platform === "darwin")
-    return choose("/usr/bin/osascript", ["-l", "JavaScript", "-e", macPicker]);
+    return choose("/usr/bin/osascript", ["-l", "JavaScript", "-e", macPicker, ...filename ? [filename] : []]);
   if (process.platform === "win32") {
     const exe = joinPickerPath(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    return choose(exe, ["-NoProfile", "-NonInteractive", "-STA", "-Command", windowsPicker]);
+    return choose(exe, ["-NoProfile", "-NonInteractive", "-STA", "-Command", windowsPicker], void 0, {
+      ...process.env,
+      CONVFUSION_PICKER_SAVE_FILENAME: filename ?? ""
+    });
   }
   if (process.platform === "linux" && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) {
     try {
-      return await choose("zenity", ["--file-selection", "--directory", "--title=ConvFusion"], 1);
+      const selection = filename ? ["--save", "--confirm-overwrite", "--filename=" + filename, "--file-filter=Markdown | *.md"] : ["--directory"];
+      return await choose("zenity", ["--file-selection", "--title=ConvFusion", ...selection], 1);
     } catch (error2) {
       if (error2.code !== "ENOENT")
         throw error2;
-      return choose("kdialog", ["--title", "ConvFusion", "--getexistingdirectory"], 1);
+      const selection = filename ? ["--getsavefilename", filename, "Markdown (*.md)"] : ["--getexistingdirectory"];
+      return choose("kdialog", ["--title", "ConvFusion", ...selection], 1);
     }
   }
-  throw new Error("No local desktop folder picker is available");
+  throw new Error("No local desktop file picker is available");
+}
+function pickDownloadFolder() {
+  return pickLocalPath();
+}
+function pickMarkdownSaveFile(filename) {
+  return pickLocalPath(filename);
 }
 
 // lib/codex/gpu-workspaces.js
@@ -17959,6 +17993,7 @@ function createCodexUiHost(options = {}) {
   const workspaces = /* @__PURE__ */ new Map();
   const downloads = createDownloadJobs(home);
   const pickFolder = options.pickDownloadFolder ?? pickDownloadFolder;
+  const pickSaveFile = options.pickMarkdownSaveFile ?? pickMarkdownSaveFile;
   let pickerOpen = false;
   const saved = readPrivateJson(path("workspaces.json"), []);
   if (Array.isArray(saved)) for (const row of saved) {
@@ -18009,7 +18044,7 @@ function createCodexUiHost(options = {}) {
     const key = resolveConvFusionApiKey(config, env);
     if (!key || typeof payload?.projectId !== "string" || !payload.projectId.trim()) return failure("bad-request", "\u8BF7\u9009\u62E9\u7814\u7A76\u9879\u76EE\u3002");
     const saved2 = pickedPath(token, downloadScope(config, key, payload));
-    if (pickerOpen) return failure("folder-picker", "\u6587\u4EF6\u5939\u9009\u62E9\u5668\u5DF2\u6253\u5F00\u3002");
+    if (pickerOpen) return failure("folder-picker", "\u7CFB\u7EDF\u6587\u4EF6\u9009\u62E9\u7A97\u53E3\u5DF2\u6253\u5F00\u3002");
     pickerOpen = true;
     try {
       let picked;
@@ -18232,6 +18267,44 @@ function createCodexUiHost(options = {}) {
     const { markdown, ...result } = writeMethodsExport(researchRoot2, { store, full });
     return { ...result, path: isAbsolute9(result.path) ? result.path : join32(researchRoot2, result.path) };
   };
+  const saveMethodsExport = async (full) => {
+    if (pickerOpen) return failure("save-picker", "\u7CFB\u7EDF\u6587\u4EF6\u9009\u62E9\u7A97\u53E3\u5DF2\u6253\u5F00\u3002");
+    pickerOpen = true;
+    try {
+      let picked;
+      const filename = full ? "methods-full-export.md" : "methods-export.md";
+      try {
+        picked = await pickSaveFile(filename);
+      } catch {
+        return failure("save-picker", "\u65E0\u6CD5\u6253\u5F00\u7CFB\u7EDF\u4FDD\u5B58\u7A97\u53E3\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+      }
+      if (picked === null) return { ok: true, value: { path: null } };
+      if (!isAbsolute9(picked) || extname(picked).toLowerCase() !== ".md") {
+        return failure("save-location", "\u8BF7\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E\uFF0C\u5E76\u4F7F\u7528 .md \u6587\u4EF6\u540D\u3002");
+      }
+      try {
+        const directory = realpathSync5(dirname17(picked));
+        const destination = join32(directory, basename5(picked));
+        const existing = lstatSync3(destination, { throwIfNoEntry: false });
+        if (inside(realpathSync5(pluginRoot), directory) || inside(existsSync33(home) ? realpathSync5(home) : home, directory) || existing && !existing.isFile()) {
+          return failure("save-location", "\u8BF7\u9009\u62E9\u5176\u4ED6\u4FDD\u5B58\u4F4D\u7F6E\u3002");
+        }
+        const { markdown, ...result } = buildMethodsExport({ store, full });
+        const temp = join32(directory, ".convfusion-export-" + randomBytes4(16).toString("hex") + ".tmp");
+        try {
+          writeFileSync22(temp, markdown, { flag: "wx", mode: 384 });
+          renameSync8(temp, destination);
+        } finally {
+          rmSync10(temp, { force: true });
+        }
+        return { ok: true, value: { ...result, path: destination } };
+      } catch {
+        return failure("save-write", "\u65E0\u6CD5\u4FDD\u5B58\u5BFC\u51FA\u6587\u4EF6\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u4F4D\u7F6E\u540E\u91CD\u8BD5\u3002");
+      }
+    } finally {
+      pickerOpen = false;
+    }
+  };
   const bootstrap = (root) => {
     const row = root ? registerWorkspace(root) : null;
     let research = false;
@@ -18265,7 +18338,6 @@ function createCodexUiHost(options = {}) {
       return { ok: true, value: { configured: Boolean(getConfig().openalexApiKey) } };
     }
     if (endpoint === "codex/continuation") return { ok: true, value: { enabled: getConfig().autoContinue, maxRounds: getConfig().autoContinueMaxRounds } };
-    if (endpoint === "codex/export-methods") return root ? { ok: true, value: exportMethods(root, payload?.full === true) } : failure("workspace", "\u8BF7\u5728\u9879\u76EE\u804A\u5929\u4E2D\u6253\u5F00 ConvFusion \u5DE5\u4F5C\u53F0");
     if (["mentor/downloadStart", "mentor/downloadStatus", "mentor/downloadCancel"].includes(endpoint)) {
       const config = getConfig();
       const apiKey = resolveConvFusionApiKey(config, env);
@@ -18344,6 +18416,7 @@ function createCodexUiHost(options = {}) {
     if (endpoint === "codex/bootstrap") return { ok: true, value: sessionInfo(token, state) };
     if (state.progressOnly && endpoint !== "progress/workspace") return failure("scope", "This panel only reads workspace research progress");
     if (endpoint === "codex/pickDownloadFolder") return chooseDestination(token, payload);
+    if (endpoint === "codex/export-methods") return saveMethodsExport(payload?.full === true);
     if (endpoint === "progress/workspace") payload = { ...payload, sessionId: bootstrap(state.root).sessionId ?? "" };
     return dispatch(state.root, endpoint, payload, token);
   };
@@ -22628,11 +22701,11 @@ function escapeSectionTitle(title) {
 }
 
 // lib/research/research-tools.js
-import { existsSync as existsSync39, mkdirSync as mkdirSync25, readFileSync as readFileSync32, readdirSync as readdirSync20, renameSync as renameSync8, statSync as statSync18, writeFileSync as writeFileSync25 } from "node:fs";
+import { existsSync as existsSync39, mkdirSync as mkdirSync25, readFileSync as readFileSync32, readdirSync as readdirSync20, renameSync as renameSync9, statSync as statSync18, writeFileSync as writeFileSync26 } from "node:fs";
 import { isAbsolute as isAbsolute11, join as join39 } from "node:path";
 
 // lib/research/state-sync.js
-import { readdirSync as readdirSync17, statSync as statSync14, writeFileSync as writeFileSync22 } from "node:fs";
+import { readdirSync as readdirSync17, statSync as statSync14, writeFileSync as writeFileSync23 } from "node:fs";
 import { join as join33 } from "node:path";
 var STATE_AUTO_HEADING = "### Auto-synced artifacts";
 var AUTO_NOTE = "*Auto-maintained by ConvFusion: everything from this heading to the end of this section is rewritten on every sync. Keep hand-written content above this line.*";
@@ -22777,7 +22850,7 @@ function syncStateFromArtifacts(workspace, options = {}) {
   const archived = archiveStateVersion(workspace, current, options.reason ?? `auto-sync ${synced.join(", ")}`);
   const from2 = current.version;
   const to = bumpStateVersion(from2);
-  writeFileSync22(current.path, serializeResearchState({
+  writeFileSync23(current.path, serializeResearchState({
     version: to,
     dimensions,
     // ⚠️ 成熟度**不动**：它是研究方法的判断，不是产物清单能推出来的
@@ -25546,7 +25619,7 @@ function renderEdgeLabel(text, pos, anchor) {
 }
 
 // lib/research/diagram/store.js
-import { existsSync as existsSync34, mkdirSync as mkdirSync23, readFileSync as readFileSync30, readdirSync as readdirSync18, statSync as statSync15, writeFileSync as writeFileSync23 } from "node:fs";
+import { existsSync as existsSync34, mkdirSync as mkdirSync23, readFileSync as readFileSync30, readdirSync as readdirSync18, statSync as statSync15, writeFileSync as writeFileSync24 } from "node:fs";
 import { join as join34 } from "node:path";
 var FIGURES_SUBDIR = "figures";
 var LAST_GOOD_SUBDIR = ".last-good";
@@ -25596,21 +25669,21 @@ function readDiagramIr(paths) {
 function writeDiagramIr(paths, raw) {
   if (!existsSync34(paths.dir))
     mkdirSync23(paths.dir, { recursive: true });
-  writeFileSync23(paths.irPath, `${JSON.stringify(raw, null, 2)}
+  writeFileSync24(paths.irPath, `${JSON.stringify(raw, null, 2)}
 `, "utf8");
 }
 function writeDiagramSvg(paths, svg) {
   if (!existsSync34(paths.dir))
     mkdirSync23(paths.dir, { recursive: true });
-  writeFileSync23(paths.svgPath, svg, "utf8");
+  writeFileSync24(paths.svgPath, svg, "utf8");
 }
 function saveLastGood(paths, raw, svg) {
   const dir = join34(paths.dir, LAST_GOOD_SUBDIR);
   if (!existsSync34(dir))
     mkdirSync23(dir, { recursive: true });
-  writeFileSync23(paths.lastGoodIrPath, `${JSON.stringify(raw, null, 2)}
+  writeFileSync24(paths.lastGoodIrPath, `${JSON.stringify(raw, null, 2)}
 `, "utf8");
-  writeFileSync23(paths.lastGoodSvgPath, svg, "utf8");
+  writeFileSync24(paths.lastGoodSvgPath, svg, "utf8");
 }
 function listDiagramArtifacts(ws, paperId) {
   const dir = figuresDir(join34(ws, "papers", paperId));
@@ -26518,7 +26591,7 @@ function summarizeDelta(delta) {
 }
 
 // lib/research/ir/store.js
-import { existsSync as existsSync37, mkdirSync as mkdirSync24, readFileSync as readFileSync31, readdirSync as readdirSync19, writeFileSync as writeFileSync24 } from "node:fs";
+import { existsSync as existsSync37, mkdirSync as mkdirSync24, readFileSync as readFileSync31, readdirSync as readdirSync19, writeFileSync as writeFileSync25 } from "node:fs";
 import { join as join37 } from "node:path";
 var IR_DIR = `${RESEARCH_DIR}/ir`;
 var IR_HISTORY_DIR = `${IR_DIR}/.history`;
@@ -26608,11 +26681,11 @@ function saveIR(workspace, ir) {
   if (!parseIrId(id))
     return { error: `\u975E\u6CD5 IR id\uFF1A${ir.id}\uFF08\u5E94\u4E3A IR001 \u5F62\u5F0F\uFF09` };
   if (existing) {
-    writeFileSync24(historyFile(workspace, id, existing.revision), `${JSON.stringify(existing, null, 2)}
+    writeFileSync25(historyFile(workspace, id, existing.revision), `${JSON.stringify(existing, null, 2)}
 `, "utf8");
   }
   const saved = { ...ir, id };
-  writeFileSync24(irFile(workspace, id), `${JSON.stringify(saved, null, 2)}
+  writeFileSync25(irFile(workspace, id), `${JSON.stringify(saved, null, 2)}
 `, "utf8");
   return saved;
 }
@@ -26632,7 +26705,7 @@ function writeState(workspace, state) {
   const file = stateFile(workspace, norm2);
   if (existsSync37(file))
     return { error: `State \`${norm2}\` \u5DF2\u5B58\u5728\uFF08\u72B6\u6001\u4E0D\u53EF\u8986\u76D6\uFF09\u3002` };
-  writeFileSync24(file, `${JSON.stringify({ ...state, stateId: norm2 }, null, 2)}
+  writeFileSync25(file, `${JSON.stringify({ ...state, stateId: norm2 }, null, 2)}
 `, "utf8");
   return { ...state, stateId: norm2 };
 }
@@ -26654,7 +26727,7 @@ function nextStateId(workspace) {
 function appendTrace(workspace, entry) {
   const dir = join37(workspace, IR_DIR);
   mkdirSync24(dir, { recursive: true });
-  writeFileSync24(join37(workspace, IR_TRACE_FILE), `${JSON.stringify(entry)}
+  writeFileSync25(join37(workspace, IR_TRACE_FILE), `${JSON.stringify(entry)}
 `, { encoding: "utf8", flag: "a" });
 }
 function readTrace(workspace) {
@@ -28294,11 +28367,11 @@ ${e.path ?? ""}${e.downloadedFrom ? `
           if (existsSync39(texPath)) {
             const ts = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:T]/g, "").slice(0, 15);
             const bak = join39(latexDir, `main_bak_${ts}.tex`);
-            renameSync8(texPath, bak);
+            renameSync9(texPath, bak);
             backup = `${LATEX_SUBDIR}/main_bak_${ts}.tex`;
           }
-          writeFileSync25(texPath, result.latex, "utf8");
-          writeFileSync25(join39(latexDir, INTERMEDIATE_TEX), result.latexIntermediate, "utf8");
+          writeFileSync26(texPath, result.latex, "utf8");
+          writeFileSync26(join39(latexDir, INTERMEDIATE_TEX), result.latexIntermediate, "utf8");
           return losslessJson({
             ok: true,
             action: "compose",
@@ -28353,7 +28426,7 @@ ${e.path ?? ""}${e.downloadedFrom ? `
           const tex = readFileSync32(texPath, "utf8");
           const repaired = repairLatex(tex, errors);
           if (repaired.fixedCount > 0)
-            writeFileSync25(texPath, repaired.latex, "utf8");
+            writeFileSync26(texPath, repaired.latex, "utf8");
           return losslessJson({
             ok: true,
             action: "repair",
@@ -29702,7 +29775,7 @@ var workspaceTool = {
     if (action === "init") {
       const topic = typeof args.topic === "string" ? args.topic.trim() : "";
       if (!topic) return { ok: false, error: "topic is required for init" };
-      if (!existing && [PROJECT_FILE, RESEARCH_STATE_FILE].some((file) => lstatSync3(join41(root, file), { throwIfNoEntry: false }))) {
+      if (!existing && [PROJECT_FILE, RESEARCH_STATE_FILE].some((file) => lstatSync4(join41(root, file), { throwIfNoEntry: false }))) {
         return { ok: false, error: "The workspace/ folder already contains a conflicting project.md or research-state.md." };
       }
       const createdDirectories = ensureWorkspaceLayout(root);

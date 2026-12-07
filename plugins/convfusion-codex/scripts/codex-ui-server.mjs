@@ -1,8 +1,8 @@
 /** Codex adapter for the shared settings/community service. No DSH runtime is started. */
 import { createServer } from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
-import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve, relative, sep } from 'node:path'
+import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, isAbsolute, join, resolve, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildDownloadTarget, createSettingsRpcHandler, SETTINGS_MAX_BODY_BYTES, toWireTarget } from '../lib/settings-rpc.js'
 import { createFileCustomizationStore } from '../lib/research/skill-customization.js'
@@ -18,10 +18,10 @@ import { codexResearchContext } from '../lib/codex/context.js'
 import { codexHome, stateKey, readPrivateJson as readJson, writePrivateJson, readCodexWorkspaces, registerCodexWorkspace, resolveCodexThreadWorkspace } from '../lib/codex/storage.js'
 import { latestCodexTurn } from '../lib/codex/lifecycle.js'
 import { DEFAULT_AUTO_CONTINUE } from '../lib/research/advance.js'
-import { writeMethodsExport } from '../lib/research/methods-export.js'
+import { buildMethodsExport, writeMethodsExport } from '../lib/research/methods-export.js'
 import { collectSyncFacts, buildSyncText, resolveZipReference } from '../lib/research/sync-request.js'
 import { createDownloadJobs } from '../lib/codex/downloads.js'
-import { pickDownloadFolder } from '../lib/codex/folder-picker.js'
+import { pickDownloadFolder, pickMarkdownSaveFile } from '../lib/codex/folder-picker.js'
 import { gpuWorkspaceAccess, summarizeGpuWorkspaces } from '../lib/codex/gpu-workspaces.js'
 import { GPU_PROBE_TTL_MS } from '../lib/client/gpu-host-types.js'
 import { fetchAccount, fetchAssignedGpuHosts, ServerError } from '../lib/server-client.js'
@@ -47,6 +47,7 @@ export function createCodexUiHost(options = {}) {
   const workspaces = new Map()
   const downloads = createDownloadJobs(home)
   const pickFolder = options.pickDownloadFolder ?? pickDownloadFolder
+  const pickSaveFile = options.pickMarkdownSaveFile ?? pickMarkdownSaveFile
   let pickerOpen = false
   const saved = readJson(path('workspaces.json'), [])
   if (Array.isArray(saved)) for (const row of saved) {
@@ -97,7 +98,7 @@ export function createCodexUiHost(options = {}) {
     const key = resolveConvFusionApiKey(config, env)
     if (!key || typeof payload?.projectId !== 'string' || !payload.projectId.trim()) return failure('bad-request', '请选择研究项目。')
     const saved = pickedPath(token, downloadScope(config, key, payload))
-    if (pickerOpen) return failure('folder-picker', '文件夹选择器已打开。')
+    if (pickerOpen) return failure('folder-picker', '系统文件选择窗口已打开。')
     pickerOpen = true
     try {
       let picked
@@ -287,6 +288,40 @@ export function createCodexUiHost(options = {}) {
     const { markdown, ...result } = writeMethodsExport(researchRoot, { store, full })
     return { ...result, path: isAbsolute(result.path) ? result.path : join(researchRoot, result.path) }
   }
+  const saveMethodsExport = async (full) => {
+    if (pickerOpen) return failure('save-picker', '系统文件选择窗口已打开。')
+    pickerOpen = true
+    try {
+      let picked
+      const filename = full ? 'methods-full-export.md' : 'methods-export.md'
+      try { picked = await pickSaveFile(filename) } catch { return failure('save-picker', '无法打开系统保存窗口，请重试。') }
+      if (picked === null) return { ok: true, value: { path: null } }
+      if (!isAbsolute(picked) || extname(picked).toLowerCase() !== '.md') {
+        return failure('save-location', '请选择保存位置，并使用 .md 文件名。')
+      }
+      try {
+        const directory = realpathSync(dirname(picked))
+        const destination = join(directory, basename(picked))
+        const existing = lstatSync(destination, { throwIfNoEntry: false })
+        if (inside(realpathSync(pluginRoot), directory) ||
+            inside(existsSync(home) ? realpathSync(home) : home, directory) ||
+            (existing && !existing.isFile())) {
+          return failure('save-location', '请选择其他保存位置。')
+        }
+        const { markdown, ...result } = buildMethodsExport({ store, full })
+        const temp = join(directory, '.convfusion-export-' + randomBytes(16).toString('hex') + '.tmp')
+        try {
+          writeFileSync(temp, markdown, { flag: 'wx', mode: 0o600 })
+          renameSync(temp, destination)
+        } finally {
+          rmSync(temp, { force: true })
+        }
+        return { ok: true, value: { ...result, path: destination } }
+      } catch { return failure('save-write', '无法保存导出文件，请选择其他位置后重试。') }
+    } finally {
+      pickerOpen = false
+    }
+  }
   const bootstrap = (root) => {
     const row = root ? registerWorkspace(root) : null
     let research = false
@@ -311,7 +346,6 @@ export function createCodexUiHost(options = {}) {
       return { ok: true, value: { configured: Boolean(getConfig().openalexApiKey) } }
     }
     if (endpoint === 'codex/continuation') return { ok: true, value: { enabled: getConfig().autoContinue, maxRounds: getConfig().autoContinueMaxRounds } }
-    if (endpoint === 'codex/export-methods') return root ? { ok: true, value: exportMethods(root, payload?.full === true) } : failure('workspace', '请在项目聊天中打开 ConvFusion 工作台')
     if (['mentor/downloadStart', 'mentor/downloadStatus', 'mentor/downloadCancel'].includes(endpoint)) {
       const config = getConfig()
       const apiKey = resolveConvFusionApiKey(config, env)
@@ -382,6 +416,7 @@ export function createCodexUiHost(options = {}) {
     if (endpoint === 'codex/bootstrap') return { ok: true, value: sessionInfo(token, state) }
     if (state.progressOnly && endpoint !== 'progress/workspace') return failure('scope', 'This panel only reads workspace research progress')
     if (endpoint === 'codex/pickDownloadFolder') return chooseDestination(token, payload)
+    if (endpoint === 'codex/export-methods') return saveMethodsExport(payload?.full === true)
     // Progress always follows this page's task, never an arbitrary session ID from the UI.
     if (endpoint === 'progress/workspace') payload = { ...payload, sessionId: bootstrap(state.root).sessionId ?? '' }
     return dispatch(state.root, endpoint, payload, token)
