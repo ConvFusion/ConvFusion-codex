@@ -51,10 +51,11 @@ export declare const zh: {
     'gpu.workspace.copyExample': string;
     'gpu.workspace.copied': string;
     'gpu.workspace.connect': string;
-    'gpu.workspace.hideConnection': string;
+    'gpu.workspace.closeDialog': string;
+    'gpu.workspace.sshGuideNotice': string;
+    'gpu.workspace.switchToCodex': string;
     'gpu.workspace.preparingConnection': string;
     'gpu.workspace.copyCommand': string;
-    'gpu.workspace.commandCopied': string;
     'gpu.workspace.commandCopyFailed': string;
     'gpu.usage.probe': string;
     'gpu.usage.details': string;

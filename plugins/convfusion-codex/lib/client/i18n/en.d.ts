@@ -51,10 +51,11 @@ export declare const en: {
     readonly 'gpu.workspace.copyExample': "Copy";
     readonly 'gpu.workspace.copied': "Copied";
     readonly 'gpu.workspace.connect': "Manual SSH connection";
-    readonly 'gpu.workspace.hideConnection': "Hide manual SSH connection";
+    readonly 'gpu.workspace.closeDialog': "Close";
+    readonly 'gpu.workspace.sshGuideNotice': "For regular experiments, let Codex connect to your Docker workspace automatically. Use SSH only for manual troubleshooting.";
+    readonly 'gpu.workspace.switchToCodex': "Use with Codex instead";
     readonly 'gpu.workspace.preparingConnection': "Preparing the SSH command…";
     readonly 'gpu.workspace.copyCommand': "Copy command";
-    readonly 'gpu.workspace.commandCopied': "SSH command copied";
     readonly 'gpu.workspace.commandCopyFailed': "Copy failed. Select and copy the command manually.";
     readonly 'gpu.usage.probe': "Check status";
     readonly 'gpu.usage.details': "Resource details";
