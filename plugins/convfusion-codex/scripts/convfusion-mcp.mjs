@@ -319,7 +319,7 @@ const codexTools = [
 ]
 const gpuTool = {
   name: 'research_gpu_hosts',
-  description: 'List assigned GPU Docker workspaces, check current resource usage, or prepare a pinned SSH connection. Activity returns a shared GPU workload status and, through the assigned workspace SSH connection, a snapshot of CPU, RAM, and each visible GPU’s utilization and VRAM. Missing metrics are unavailable. Before launching a GPU experiment, use activity. If busy, tell the user another workload is using this host and wait for their choice before launching. If status is unknown, shared workload activity could not be checked. Connection returns ssh_argv without connecting or sending files.',
+  description: 'List assigned GPU Docker workspaces, check current resource usage, or prepare a pinned SSH connection. Activity returns a host GPU load status and, through the assigned workspace SSH connection, a snapshot of CPU, RAM, and each visible GPU’s utilization and VRAM. Missing metrics are unavailable. Before launching a GPU experiment, use activity. If busy, tell the user the host GPU resources are busy and wait for their choice before launching. If status is unknown, GPU load could not be verified. Connection returns ssh_argv without connecting or sending files.',
   parameters: {
     action: { type: 'string', enum: ['list', 'activity', 'connection'] },
     host_id: { type: 'string', description: 'Assigned host ID returned by list. Required for activity and connection.' },

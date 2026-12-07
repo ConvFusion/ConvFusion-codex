@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createCodexUiHost } from './codex-ui-server.mjs'
 import { compareVersions } from '../lib/settings-rpc.js'
-import { GPU_PROBE_TTL_MS } from '../lib/client/gpu-host-types.js'
+import { classifyGpuHostLoad, GPU_PROBE_TTL_MS } from '../lib/client/gpu-host-types.js'
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'convfusion-codex-ui-')))
 const home = join(temp, 'home')
 const gpuSshHome = join(temp, 'shared-gpu-ssh')
@@ -23,7 +23,6 @@ let gpuHostsSupported = true
 let gpuHostsOffline = false
 let accountOffline = false
 let gpuRows = []
-let gpuActivity = 'busy'
 const gpuWorkspaceId = '7b9a8c51-4a1a-4ba1-8422-f8d445e372aa'
 const gpuUsage = {
   cpuPercent: 22.5, memory: { usedMiB: 8192, totalMiB: 32768 },
@@ -32,6 +31,24 @@ const gpuUsage = {
     { index: 1, utilizationPercent: 84, memory: { usedMiB: 11584, totalMiB: 24576 } },
   ],
 }
+const sleepingGpuUsage = {
+  cpuPercent: 4.1, memory: gpuUsage.memory,
+  gpus: [1121, 3039].map((usedMiB, index) => ({
+    index, utilizationPercent: 0, memory: { usedMiB, totalMiB: 49140 },
+  })),
+}
+assert.equal(classifyGpuHostLoad(sleepingGpuUsage), 'idle')
+assert.equal(classifyGpuHostLoad({ ...sleepingGpuUsage, cpuPercent: 70 }), 'cpuBusy')
+assert.equal(classifyGpuHostLoad(gpuUsage), 'gpuBusy')
+assert.equal(classifyGpuHostLoad({ ...gpuUsage, cpuPercent: 70 }), 'busy')
+assert.equal(classifyGpuHostLoad({ ...sleepingGpuUsage, gpus: [
+  ...sleepingGpuUsage.gpus, { index: 2, utilizationPercent: 0, memory: { usedMiB: 80, totalMiB: 100 } },
+] }), 'gpuBusy')
+assert.equal(classifyGpuHostLoad({ ...sleepingGpuUsage, gpus: [] }), null)
+assert.equal(classifyGpuHostLoad({ ...gpuUsage, cpuPercent: null }), null)
+assert.equal(classifyGpuHostLoad({ ...sleepingGpuUsage, gpus: [
+  ...sleepingGpuUsage.gpus, { index: 2, utilizationPercent: 0, memory: null },
+] }), null)
 let probeResult = gpuUsage
 let probeCalls = 0
 let gpuPublicKey
@@ -55,9 +72,6 @@ async function fixtureFetch(url, options) {
     assert.equal(options.method, 'GET')
     if (gpuHostsOffline) throw new Error('Offline GPU list fixture')
     return gpuHostsSupported ? Response.json(gpuRows) : Response.json({}, { status: 404 })
-  }
-  if (url.endsWith('/activity') && url.includes('/gpu/hosts/')) {
-    return gpuActivity ? Response.json({ status: gpuActivity }) : Response.json({}, { status: 404 })
   }
   if (url.endsWith('/workspace') && url.includes('/gpu/hosts/')) {
     assert.equal(options.method, 'PUT')
@@ -281,13 +295,14 @@ try {
   } finally {
     Date.now = clock
   }
-  gpuActivity = 'idle'
   probeResult = null
-  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'idle', usage: null })
+  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'unknown', usage: null })
   assert.equal((await workspaceCall('workspace-usage', { hostId: assignedHostId })).error.code, 'gpu-usage-unavailable')
-  gpuActivity = null
+  probeResult = { ...sleepingGpuUsage, cpuPercent: 70 }
+  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'idle', usage: probeResult })
+  assert.ok(!calls.some(({ url }) => url.includes('/gpu/hosts/') && url.endsWith('/activity')),
+    'GPU workload status uses the client-side resource sample without a server activity query')
   probeResult = gpuUsage
-  assert.deepEqual((await workspaceCall('workspace-activity', { hostId: assignedHostId })).value, { status: 'unknown', usage: gpuUsage })
   const connection = await workspaceCall('workspace-connection', { hostId: assignedHostId })
   assert.equal(connection.ok, true)
   const configuration = await readFile(connection.value.configPath, 'utf8')

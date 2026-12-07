@@ -51,3 +51,6 @@ export interface TimedGpuActivity {
     checkedAt: number;
     activity: GpuActivitySnapshot;
 }
+export type GpuHostLoad = 'idle' | 'gpuBusy' | 'cpuBusy' | 'busy';
+export declare function classifyGpuLoad(usage: GpuUsageSnapshot | null): GpuActivitySnapshot['status'];
+export declare function classifyGpuHostLoad(usage: GpuUsageSnapshot | null): GpuHostLoad | null;

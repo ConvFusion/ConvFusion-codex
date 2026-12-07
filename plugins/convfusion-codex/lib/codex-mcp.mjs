@@ -2323,18 +2323,6 @@ async function requestGpuWorkspace(base, apiKey, hostId, publicKey, options = {}
     throw error2;
   }
 }
-async function fetchGpuActivity(base, apiKey, hostId, options = {}) {
-  const label = "\u67E5\u8BE2 GPU \u4F7F\u7528\u60C5\u51B5";
-  try {
-    const data = asObject(await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/activity`, {
-      method: "GET",
-      apiKey: requireKey(apiKey)
-    }, options, label), label);
-    return data.status === "busy" || data.status === "idle" ? data.status : "unknown";
-  } catch {
-    return "unknown";
-  }
-}
 function parseRechargeRequest(raw) {
   const b = asObject(raw, "\u7EED\u8D39\u7533\u8BF7");
   const id = asString2(b.id);
@@ -17659,6 +17647,18 @@ import { isIP } from "node:net";
 import { homedir as homedir4 } from "node:os";
 import { dirname as dirname16, join as join31, resolve as resolve10 } from "node:path";
 
+// lib/client/gpu-host-types.js
+var GPU_PROBE_TTL_MS = 6e4;
+var GPU_UTILIZATION_BUSY_PERCENT = 10;
+var GPU_MEMORY_BUSY_PERCENT = 80;
+function classifyGpuLoad(usage) {
+  if (!usage?.gpus.length)
+    return "unknown";
+  if (usage.gpus.some(({ utilizationPercent, memory }) => utilizationPercent !== null && utilizationPercent >= GPU_UTILIZATION_BUSY_PERCENT || memory !== null && memory.usedMiB * 100 >= memory.totalMiB * GPU_MEMORY_BUSY_PERCENT))
+    return "busy";
+  return usage.gpus.some(({ utilizationPercent, memory }) => utilizationPercent === null || memory === null) ? "unknown" : "idle";
+}
+
 // lib/codex/gpu-usage.js
 import { execFile as execFile2 } from "node:child_process";
 var usageScript = String.raw`
@@ -17823,12 +17823,12 @@ async function gpuWorkspaceAccess(base, apiKey, env, options, action, hostId) {
   if (identity?.fingerprint !== workspace.keyFingerprint) {
     return failure2("gpu-key-mismatch", "\u5F53\u524D\u8BBE\u5907\u6CA1\u6709\u8FD9\u5957\u5B9E\u9A8C\u73AF\u5883\u5DF2\u767B\u8BB0\u7684\u5BC6\u94A5\u3002");
   }
-  const activity = action === "activity" ? fetchGpuActivity(base, apiKey, host.id, { ...options, timeoutMs: 1e4 }) : null;
+  const unknownActivity = { ok: true, value: { status: "unknown", usage: null } };
   const address = host.tailscaleIp;
   const port = workspace.sshPort;
   if (!uuid.test(workspace.id) || !ed25519.test(workspace.hostPublicKey) || !Number.isInteger(port) || port < 1024 || port > 65535 || !isIP(address)) {
-    if (activity)
-      return { ok: true, value: { status: await activity, usage: null } };
+    if (action === "activity")
+      return unknownActivity;
     return failure2("gpu-workspace-invalid", "Docker \u5B9E\u9A8C\u73AF\u5883\u7684 SSH \u4FE1\u606F\u65E0\u6548\u3002");
   }
   const alias = `convfusion-gpu-${workspace.id}`;
@@ -17862,14 +17862,14 @@ async function gpuWorkspaceAccess(base, apiKey, env, options, action, hostId) {
       ].join("\n"), { mode: 384 });
     });
   } catch (error2) {
-    if (activity)
-      return { ok: true, value: { status: await activity, usage: null } };
+    if (action === "activity")
+      return unknownActivity;
     throw error2;
   }
   const probeUsage = options.probeUsage ?? probeGpuUsage;
-  if (activity) {
-    const [status, usage] = await Promise.all([activity, probeUsage(configPath, alias)]);
-    return { ok: true, value: { status, usage } };
+  if (action === "activity") {
+    const usage = await probeUsage(configPath, alias).catch(() => null);
+    return { ok: true, value: { status: classifyGpuLoad(usage), usage } };
   }
   if (action === "usage") {
     const usage = await probeUsage(configPath, alias);
@@ -17933,9 +17933,6 @@ function sshPath(path) {
     throw new Error("SSH file path contains a line break.");
   return `"${path.replaceAll("\\", "/").replaceAll('"', '\\"').replaceAll("%", "%%")}"`;
 }
-
-// lib/client/gpu-host-types.js
-var GPU_PROBE_TTL_MS = 6e4;
 
 // scripts/codex-ui-server.mjs
 var pluginRoot = resolve11(dirname17(fileURLToPath4(new URL("../scripts/codex-ui-server.mjs", import.meta.url).href)), "..");
@@ -29916,7 +29913,7 @@ var codexTools = [
 ];
 var gpuTool = {
   name: "research_gpu_hosts",
-  description: "List assigned GPU Docker workspaces, check current resource usage, or prepare a pinned SSH connection. Activity returns a shared GPU workload status and, through the assigned workspace SSH connection, a snapshot of CPU, RAM, and each visible GPU\u2019s utilization and VRAM. Missing metrics are unavailable. Before launching a GPU experiment, use activity. If busy, tell the user another workload is using this host and wait for their choice before launching. If status is unknown, shared workload activity could not be checked. Connection returns ssh_argv without connecting or sending files.",
+  description: "List assigned GPU Docker workspaces, check current resource usage, or prepare a pinned SSH connection. Activity returns a host GPU load status and, through the assigned workspace SSH connection, a snapshot of CPU, RAM, and each visible GPU\u2019s utilization and VRAM. Missing metrics are unavailable. Before launching a GPU experiment, use activity. If busy, tell the user the host GPU resources are busy and wait for their choice before launching. If status is unknown, GPU load could not be verified. Connection returns ssh_argv without connecting or sending files.",
   parameters: {
     action: { type: "string", enum: ["list", "activity", "connection"] },
     host_id: { type: "string", description: "Assigned host ID returned by list. Required for activity and connection." }

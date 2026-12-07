@@ -5,14 +5,10 @@ export declare const zh: {
     'gpu.refresh': string;
     'gpu.probeAll': string;
     'gpu.probeAllRunning': string;
-    'gpu.activity.checking': string;
-    'gpu.activity.checkingHint': string;
     'gpu.activity.idle': string;
-    'gpu.activity.idleHint': string;
+    'gpu.activity.gpuBusy': string;
+    'gpu.activity.cpuBusy': string;
     'gpu.activity.busy': string;
-    'gpu.activity.busyHint': string;
-    'gpu.activity.unknown': string;
-    'gpu.activity.unknownHint': string;
     'gpu.refreshFailed': string;
     'gpu.loading': string;
     'gpu.assigned': string;

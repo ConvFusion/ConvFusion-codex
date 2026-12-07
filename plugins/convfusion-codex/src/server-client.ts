@@ -1031,20 +1031,6 @@ export async function requestGpuWorkspace(
   }
 }
 
-export async function fetchGpuActivity(
-  base: string, apiKey: string, hostId: string, options: ServerRequestOptions = {},
-): Promise<'busy' | 'idle' | 'unknown'> {
-  const label = '查询 GPU 使用情况'
-  try {
-    const data = asObject(await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/activity`, {
-      method: 'GET', apiKey: requireKey(apiKey),
-    }, options, label), label)
-    return data.status === 'busy' || data.status === 'idle' ? data.status : 'unknown'
-  } catch {
-    return 'unknown'
-  }
-}
-
 /**
  * 续费申请的状态（与服务器 `RechargeRequestStatus` 对齐）。
  *

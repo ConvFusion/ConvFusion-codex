@@ -5,14 +5,10 @@ export declare const en: {
     readonly 'gpu.refresh': "Refresh list";
     readonly 'gpu.probeAll': "Check all host statuses";
     readonly 'gpu.probeAllRunning': "Checking…";
-    readonly 'gpu.activity.checking': "Checking…";
-    readonly 'gpu.activity.checkingHint': "Checking the shared GPU workload.";
     readonly 'gpu.activity.idle': "Idle";
-    readonly 'gpu.activity.idleHint': "The check found no GPU workload outside your workspace.";
+    readonly 'gpu.activity.gpuBusy': "GPU busy";
+    readonly 'gpu.activity.cpuBusy': "CPU busy";
     readonly 'gpu.activity.busy': "Busy";
-    readonly 'gpu.activity.busyHint': "The check found a GPU workload outside your workspace.";
-    readonly 'gpu.activity.unknown': "Unknown";
-    readonly 'gpu.activity.unknownHint': "The check could not verify the shared GPU workload.";
     readonly 'gpu.refreshFailed': "Refresh failed. Showing the last loaded host list.";
     readonly 'gpu.loading': "Loading assigned hosts…";
     readonly 'gpu.assigned': "Assigned hosts: {count}";

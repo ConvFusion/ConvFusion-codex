@@ -4,8 +4,8 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fetchGpuActivity, requestGpuWorkspace, type ServerRequestOptions } from '../server-client.js'
-import type { AssignedGpuHost, GpuWorkspaceSummary } from '../client/gpu-host-types.js'
+import { requestGpuWorkspace, type ServerRequestOptions } from '../server-client.js'
+import { classifyGpuLoad, type AssignedGpuHost, type GpuWorkspaceSummary } from '../client/gpu-host-types.js'
 import { probeGpuUsage } from './gpu-usage.js'
 import { stateKey, withPrivateLock } from './storage.js'
 
@@ -66,12 +66,12 @@ export async function gpuWorkspaceAccess(
   if (identity?.fingerprint !== workspace.keyFingerprint) {
     return failure('gpu-key-mismatch', '当前设备没有这套实验环境已登记的密钥。')
   }
-  const activity = action === 'activity' ? fetchGpuActivity(base, apiKey, host.id, { ...options, timeoutMs: 10_000 }) : null
+  const unknownActivity = { ok: true as const, value: { status: 'unknown' as const, usage: null } }
   const address = host.tailscaleIp
   const port = workspace.sshPort
   if (!uuid.test(workspace.id) || !ed25519.test(workspace.hostPublicKey) || !Number.isInteger(port) || port < 1024 || port > 65535
       || !isIP(address)) {
-    if (activity) return { ok: true as const, value: { status: await activity, usage: null } }
+    if (action === 'activity') return unknownActivity
     return failure('gpu-workspace-invalid', 'Docker 实验环境的 SSH 信息无效。')
   }
   const alias = `convfusion-gpu-${workspace.id}`
@@ -91,13 +91,13 @@ export async function gpuWorkspaceAccess(
       ].join('\n'), { mode: 0o600 })
     })
   } catch (error) {
-    if (activity) return { ok: true as const, value: { status: await activity, usage: null } }
+    if (action === 'activity') return unknownActivity
     throw error
   }
   const probeUsage = options.probeUsage ?? probeGpuUsage
-  if (activity) {
-    const [status, usage] = await Promise.all([activity, probeUsage(configPath, alias)])
-    return { ok: true as const, value: { status, usage } }
+  if (action === 'activity') {
+    const usage = await probeUsage(configPath, alias).catch(() => null)
+    return { ok: true as const, value: { status: classifyGpuLoad(usage), usage } }
   }
   if (action === 'usage') {
     const usage = await probeUsage(configPath, alias)

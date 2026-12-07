@@ -574,18 +574,6 @@ export async function requestGpuWorkspace(base, apiKey, hostId, publicKey, optio
         throw error;
     }
 }
-export async function fetchGpuActivity(base, apiKey, hostId, options = {}) {
-    const label = '查询 GPU 使用情况';
-    try {
-        const data = asObject(await requestJson(base, `/gpu/hosts/${encodeURIComponent(hostId)}/activity`, {
-            method: 'GET', apiKey: requireKey(apiKey),
-        }, options, label), label);
-        return data.status === 'busy' || data.status === 'idle' ? data.status : 'unknown';
-    }
-    catch {
-        return 'unknown';
-    }
-}
 /** 解析一条续费申请（snake_case → camelCase）。 */
 function parseRechargeRequest(raw) {
     const b = asObject(raw, '续费申请');

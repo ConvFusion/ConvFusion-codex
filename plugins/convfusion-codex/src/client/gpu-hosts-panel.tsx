@@ -1,5 +1,5 @@
 import React from 'react'
-import { GPU_PROBE_TTL_MS, type GpuActivitySnapshot, type GpuWorkspaceSummary, type TimedGpuActivity } from './gpu-host-types.js'
+import { classifyGpuHostLoad, GPU_PROBE_TTL_MS, type GpuActivitySnapshot, type GpuWorkspaceSummary, type TimedGpuActivity } from './gpu-host-types.js'
 import { GpuUsagePanel, type GpuProbe } from './gpu-usage-panel.js'
 import type { Translate } from './i18n/index.js'
 import { copyText, type SettingsSend } from './settings.js'
@@ -217,8 +217,8 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
         const workspaceBadgeKey = missingKey ? 'gpu.workspaceBadge.keyMissing' : `gpu.workspaceBadge.${host.workspaceStatus}`
         const canUseWorkspace = canProbe(host)
         const probe = canUseWorkspace ? probes[host.id] : undefined
-        const activity = probe?.status === 'complete' ? probe.activity.status : probe?.status === 'checking' ? 'checking' : 'unknown'
-        const activityTone = activity === 'idle' ? 'success' : activity === 'busy' ? 'warn' : 'neutral'
+        const activity = probe?.status === 'complete' ? classifyGpuHostLoad(probe.activity.usage) : null
+        const activityTone = activity === 'idle' ? 'success' : 'warn'
         const statusAction = t(probe?.status === 'checking' ? 'gpu.usage.probing' : probe ? 'gpu.usage.refresh' : 'gpu.usage.probe')
         const selected = connection?.hostId === host.id ? connection : null
         const guideOpen = selected?.mode === 'codex'
@@ -245,8 +245,11 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
                 <span>{gpuSpec}</span>
               </p>}
             </div>
-            {probe && <span className="gpu-host-pill gpu-host-activity" data-tone={activityTone} role="status"
-              title={t(`gpu.activity.${activity}Hint`)}>{t(`gpu.activity.${activity}`)}</span>}
+            <div role="status">
+              {activity && <span className="gpu-host-pill gpu-host-activity" data-tone={activityTone}>
+                {t(`gpu.activity.${activity}`)}
+              </span>}
+            </div>
             <div className="gpu-host-badges">
               <span className="gpu-host-pill" data-tone={networkTone} title={t(`gpu.network.${host.networkAccess}`)}>
                 {t(`gpu.networkBadge.${host.networkAccess}`)}

@@ -1,5 +1,5 @@
 import { type ServerRequestOptions } from '../server-client.js';
-import type { AssignedGpuHost, GpuWorkspaceSummary } from '../client/gpu-host-types.js';
+import { type AssignedGpuHost, type GpuWorkspaceSummary } from '../client/gpu-host-types.js';
 import { probeGpuUsage } from './gpu-usage.js';
 type Action = 'request' | 'connection' | 'activity' | 'usage';
 type AccessOptions = ServerRequestOptions & {
