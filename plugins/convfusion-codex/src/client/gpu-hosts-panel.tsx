@@ -201,16 +201,34 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
     ? `${host.gpuModel ?? ''}${host.gpuCount !== null ? (host.gpuModel ? ` × ${host.gpuCount}` : String(host.gpuCount)) : ''}`
     : null
 
-  return <section className="gpu-panel" aria-labelledby="gpu-hosts-title">
-    <div className="gpu-panel-header">
-      <h2 id="gpu-hosts-title">{t('gpu.title')}</h2>
-      <div className="gpu-panel-actions">
-        <button type="button" aria-disabled={loading || Boolean(actionHost || probing) || undefined} onClick={refresh}>{t('gpu.refresh')}</button>
-        <button type="button" aria-disabled={loading || Boolean(actionHost || probing) || !eligibleHosts.length || undefined}
-          onClick={() => { void probeHosts(eligibleHosts, 'batch') }}>{t(probing === 'batch' ? 'gpu.probeAllRunning' : 'gpu.probeAll')}</button>
+  return <section className="gpu-panel" aria-label={t('gpu.title')}>
+    <header className="gpu-panel-header">
+      <div className="gpu-panel-intro">
+        <span className="gpu-panel-intro-icon" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none">
+            <rect x="3.25" y="3.25" width="9.5" height="9.5" rx="1.75" stroke="currentColor" strokeWidth="1.35" />
+            <rect x="5.75" y="5.75" width="4.5" height="4.5" rx="0.75" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="1.15" />
+            <path d="M6 1.5v1.75M10 1.5v1.75M6 12.75v1.75M10 12.75v1.75M1.5 6h1.75M1.5 10h1.75M12.75 6h1.75M12.75 10h1.75" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+          </svg>
+        </span>
+        <p className="gpu-panel-status" role="status">{status}</p>
       </div>
-    </div>
-    <p role="status">{status}</p>
+      <div className="gpu-panel-actions">
+        <button type="button" className="gpu-panel-btn" aria-disabled={loading || Boolean(actionHost || probing) || undefined} onClick={refresh}>
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M12.75 8a4.75 4.75 0 1 1-1.18-3.13M12.75 2.75v2.6h-2.6" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>{t('gpu.refresh')}</span>
+        </button>
+        <button type="button" className="gpu-panel-btn cf-btn-accent" aria-disabled={loading || Boolean(actionHost || probing) || !eligibleHosts.length || undefined}
+          onClick={() => { void probeHosts(eligibleHosts, 'batch') }}>
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M1.75 8.5h2.5l1.6-4.25 2.5 7.5 1.85-4.75 1.15 1.5h2.9" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>{t(probing === 'batch' ? 'gpu.probeAllRunning' : 'gpu.probeAll')}</span>
+        </button>
+      </div>
+    </header>
     {!loading && state.status === 'ready' && state.refreshFailed && <p role="alert">{t('gpu.refreshFailed')}</p>}
     {actionError && <p role="alert">{actionError}</p>}
     {state.status === 'ready' && state.hosts.length > 0 && <ul className="gpu-host-list" role="list">
