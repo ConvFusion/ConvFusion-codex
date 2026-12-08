@@ -373,7 +373,9 @@ main { min-inline-size: 0; }
 .cf-btn-primary,
 .cf-btn-accent,
 .cf-btn-ghost,
+.cf-btn-danger,
 .cf-btn-icon,
+.cf-btn-signout,
 .cf-btn-link,
 .cf-token-badge,
 .method-actions button,
@@ -392,6 +394,7 @@ main { min-inline-size: 0; }
 .cf-btn-primary,
 .cf-btn-accent,
 .cf-btn-ghost,
+.cf-btn-danger,
 .method-actions button,
 .sync-request button,
 .preferences-form button,
@@ -485,6 +488,38 @@ main { min-inline-size: 0; }
   border-color: var(--dsw-alias-state-success-primary) !important;
   background: var(--dsw-alias-state-success-tertiary) !important;
   color: var(--dsw-alias-state-success-primary) !important;
+}
+
+/* Destructive confirm button */
+.cf-btn-danger {
+  border: 1px solid transparent;
+  border-color: transparent !important;
+  background: var(--dsw-alias-state-error-primary) !important;
+  color: var(--cf-on-primary) !important;
+  box-shadow: var(--cf-shadow-subtle);
+}
+
+.cf-btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
+  filter: brightness(0.92);
+}
+
+:root[data-theme="dark"] .cf-btn-danger {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cf-btn-danger {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+  }
+}
+
+/* Sign-out subtle action button (turns soft red on hover to separate from Refresh) */
+.cf-btn-signout:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 28%, transparent) !important;
+  background: var(--cf-state-error-bg) !important;
+  color: var(--dsw-alias-state-error-primary) !important;
 }
 
 /* Tertiary link buttons */

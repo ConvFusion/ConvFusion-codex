@@ -451,6 +451,9 @@ window.__ModuleLoader__.load({
 		  "community.action.signIn": "Sign in",
 		  "community.action.signingIn": "Signing in…",
 		  "community.action.signOut": "Sign out",
+		  "community.signOutConfirm.title": "Sign out of ConvFusion.com",
+		  "community.signOutConfirm.body": "Signing out clears the saved API key for this server on this device. You will need to sign in with an API key again.",
+		  "community.signOutConfirm.confirm": "Sign out",
 		  "community.action.register": "Register and sign in",
 		  "community.action.registering": "Registering…",
 		  "community.action.inviteShow": "Register with an invitation",
@@ -1352,7 +1355,10 @@ window.__ModuleLoader__.load({
 		  "community.action.retryVerify": "重试验证",
 		  "community.action.signIn": "登录",
 		  "community.action.signingIn": "登录中…",
-		  "community.action.signOut": "登出",
+		  "community.action.signOut": "退出登录",
+		  "community.signOutConfirm.title": "确认退出登录",
+		  "community.signOutConfirm.body": "退出后会清除当前服务器在本机保存的 API Key，下次使用时需要重新输入 API Key 登录。",
+		  "community.signOutConfirm.confirm": "退出登录",
 		  "community.action.register": "注册并登录",
 		  "community.action.registering": "注册中…",
 		  "community.action.inviteShow": "使用邀请码注册",
@@ -4367,6 +4373,67 @@ window.__ModuleLoader__.load({
 		    }
 		  );
 		}
+		function SignOutConfirmDialog({
+		  t,
+		  accountLabel,
+		  busy,
+		  onCancel,
+		  onConfirm
+		}) {
+		  import_react.default.useEffect(() => {
+		    const onKeyDown = (event) => {
+		      if (event.key === "Escape" && !busy) onCancel();
+		    };
+		    window.addEventListener("keydown", onKeyDown);
+		    return () => window.removeEventListener("keydown", onKeyDown);
+		  }, [busy, onCancel]);
+		  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		    "div",
+		    {
+		      className: "cf-overlay",
+		      style: S.overlay,
+		      role: "dialog",
+		      "aria-modal": "true",
+		      "aria-label": t("community.signOutConfirm.title"),
+		      onClick: (event) => {
+		        if (event.target === event.currentTarget && !busy) onCancel();
+		      },
+		      children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		        "div",
+		        {
+		          className: "cf-card cf-dialog-card",
+		          style: { ...S.card, width: "min(400px, 94vw)", background: "var(--dsw-alias-bg-layer-1)" },
+		          children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "workbench-card-heading", style: S.cardHead, children: t("community.signOutConfirm.title") }),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { ...S.cardBody, gap: 10 }, children: [
+		              accountLabel ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.listTitle, children: accountLabel }) : null,
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.signOutConfirm.body") }),
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-footer", style: S.footer, children: [
+		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { flex: "1 1 auto" } }),
+		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "cf-btn-ghost", style: S.ghostBtn, disabled: busy, onClick: onCancel, children: t("community.action.cancel") }),
+		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                  "button",
+		                  {
+		                    type: "button",
+		                    className: "cf-btn-danger",
+		                    style: {
+		                      ...S.primaryBtn,
+		                      background: "var(--dsw-alias-state-error-primary)",
+		                      color: "#fff"
+		                    },
+		                    disabled: busy,
+		                    onClick: onConfirm,
+		                    children: t("community.signOutConfirm.confirm")
+		                  }
+		                )
+		              ] })
+		            ] })
+		          ]
+		        }
+		      )
+		    }
+		  );
+		}
 		function BriefConfirmDialog({
 		  t,
 		  title,
@@ -5673,6 +5740,7 @@ window.__ModuleLoader__.load({
 		  const [detailBusy, setDetailBusy] = import_react.default.useState(null);
 		  const [chargeNotice, setChargeNotice] = import_react.default.useState(null);
 		  const [briefConfirm, setBriefConfirm] = import_react.default.useState(null);
+		  const [signOutConfirm, setSignOutConfirm] = import_react.default.useState(false);
 		  const [intents, setIntents] = import_react.default.useState({});
 		  const [proposals, setProposals] = import_react.default.useState(null);
 		  const [proposalsLoading, setProposalsLoading] = import_react.default.useState(false);
@@ -7112,16 +7180,70 @@ window.__ModuleLoader__.load({
 		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "cf-action-group", children: [
 		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RefreshIconButton, { t, busy, onClick: () => void verify() }),
 		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                  "span",
+		                  {
+		                    className: "cf-action-divider",
+		                    "aria-hidden": "true",
+		                    style: {
+		                      width: 1,
+		                      height: 16,
+		                      background: "var(--dsw-alias-border-l1)",
+		                      margin: "0 4px",
+		                      flex: "0 0 auto"
+		                    }
+		                  }
+		                ),
+		                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
 		                  "button",
 		                  {
 		                    type: "button",
-		                    className: "cf-btn-icon",
-		                    style: { ...S.iconBtn, flex: "0 0 auto", opacity: busy || fromEnv ? 0.55 : 1 },
+		                    className: "cf-btn-signout",
+		                    style: {
+		                      display: "inline-flex",
+		                      alignItems: "center",
+		                      gap: 5,
+		                      height: 30,
+		                      padding: "0 9px",
+		                      borderRadius: 8,
+		                      border: "1px solid transparent",
+		                      background: "transparent",
+		                      color: "var(--dsw-alias-label-secondary)",
+		                      fontSize: "var(--cf-type-label, 12.5px)",
+		                      fontWeight: 560,
+		                      lineHeight: 1,
+		                      cursor: busy || fromEnv ? "default" : "pointer",
+		                      whiteSpace: "nowrap",
+		                      flex: "0 0 auto",
+		                      opacity: busy || fromEnv ? 0.48 : 1
+		                    },
 		                    disabled: busy || fromEnv,
 		                    title: fromEnv ? t("community.tip.envKey") : t("community.action.signOut"),
 		                    "aria-label": t("community.action.signOut"),
-		                    onClick: () => void logout(),
-		                    children: "⏏"
+		                    onClick: () => setSignOutConfirm(true),
+		                    children: [
+		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                        "svg",
+		                        {
+		                          viewBox: "0 0 16 16",
+		                          width: "14",
+		                          height: "14",
+		                          fill: "none",
+		                          "aria-hidden": "true",
+		                          style: { flex: "0 0 auto" },
+		                          children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                            "path",
+		                            {
+		                              d: "M6.25 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h2.25M10.5 11.25 13.75 8 10.5 4.75M13.5 8H6",
+		                              stroke: "currentColor",
+		                              strokeWidth: "1.45",
+		                              strokeLinecap: "round",
+		                              strokeLinejoin: "round"
+		                            }
+		                          )
+		                        }
+		                      ),
+		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("community.action.signOut") })
+		                    ]
 		                  }
 		                )
 		              ] })
@@ -7362,6 +7484,19 @@ window.__ModuleLoader__.load({
 		            dialog.data.publicationTarget,
 		            dialog.publishAsNew
 		          );
+		        }
+		      }
+		    ) : null,
+		    signOutConfirm && account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		      SignOutConfirmDialog,
+		      {
+		        t,
+		        accountLabel: account.displayName && account.email && account.displayName !== account.email ? `${account.displayName} · ${account.email}` : account.displayName || account.email || "",
+		        busy,
+		        onCancel: () => setSignOutConfirm(false),
+		        onConfirm: () => {
+		          setSignOutConfirm(false);
+		          void logout();
 		        }
 		      }
 		    ) : null,

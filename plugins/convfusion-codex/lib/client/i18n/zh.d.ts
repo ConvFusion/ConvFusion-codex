@@ -342,6 +342,9 @@ export declare const zh: {
     'community.action.signIn': string;
     'community.action.signingIn': string;
     'community.action.signOut': string;
+    'community.signOutConfirm.title': string;
+    'community.signOutConfirm.body': string;
+    'community.signOutConfirm.confirm': string;
     'community.action.register': string;
     'community.action.registering': string;
     'community.action.inviteShow': string;

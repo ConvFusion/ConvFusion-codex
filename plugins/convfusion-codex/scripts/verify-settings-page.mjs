@@ -395,13 +395,14 @@ console.log('\n[1e] 三个 Tab：本地研究方法 / ConvFusion.com / 系统设
   )
   assert(
     /title=\{fromEnv \? t\('community\.tip\.envKey'\) : t\('community\.action\.signOut'\)\}/.test(src),
-    '登出图标同样带说明（来自环境变量时说明为什么点不了）',
+    '退出按钮同样带说明（来自环境变量时说明为什么点不了）',
   )
   assert(
-    !/\{t\('community\.action\.signOut'\)\}<\/button>/.test(src),
-    '登出不再渲染成文字按钮',
+    /className="cf-btn-signout"/.test(src) && src.includes('function SignOutConfirmDialog('),
+    '退出登录使用清晰图标加文字按钮，并经轻量弹窗二次确认防误触',
   )
-  dictHas('community.action.signOut', '登出', 'Sign out', '登出')
+  dictHas('community.action.signOut', '退出登录', 'Sign out', '退出登录')
+  dictHas('community.signOutConfirm.title', '确认退出登录', 'Sign out of ConvFusion.com', '退出确认标题')
   assert(/account\/login/.test(community) && /account\/register/.test(community), '两个入口各自走对应端点')
   assert(!/cf_live_[0-9a-f]{16}/.test(community), '不得把任何 API Key 写死进源码')
   // 服务器端**没有**口令登录：界面不得出现口令输入（那是凭空造的概念）
@@ -677,8 +678,8 @@ console.log('\n[1e] 三个 Tab：本地研究方法 / ConvFusion.com / 系统设
   // （服务器快捷按钮见下面的 [1i]：它们还要**恒为方形**，否则行宽会跟着文案跳）
   assertEq(
     (src.match(/\.\.\.S\.iconBtn, flex: '0 0 auto'/g) ?? []).length,
-    4,
-    '图标按钮都不许被压（刷新 + 登出 + 两个服务器快捷 + 邀请码）',
+    3,
+    '图标按钮都不许被压（刷新 + 两个服务器快捷 + 邀请码）',
   )
   assert(zhDict.includes("'community.balance.frozenNote': '（冻 {count}）'"), '冻结标记压到最短（详情在 tooltip）')
 

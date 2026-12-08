@@ -342,6 +342,9 @@ export declare const en: {
     readonly 'community.action.signIn': "Sign in";
     readonly 'community.action.signingIn': "Signing in…";
     readonly 'community.action.signOut': "Sign out";
+    readonly 'community.signOutConfirm.title': "Sign out of ConvFusion.com";
+    readonly 'community.signOutConfirm.body': "Signing out clears the saved API key for this server on this device. You will need to sign in with an API key again.";
+    readonly 'community.signOutConfirm.confirm': "Sign out";
     readonly 'community.action.register': "Register and sign in";
     readonly 'community.action.registering': "Registering…";
     readonly 'community.action.inviteShow': "Register with an invitation";

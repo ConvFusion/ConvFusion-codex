@@ -3511,6 +3511,73 @@ export function PublishDialog({
  * 费用与余额都摆在按钮上方 —— 用户按下去之前就应该知道自己按的是什么，
  * 而不是事后从回执里推断。
  */
+function SignOutConfirmDialog({
+  t,
+  accountLabel,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  t: Translate
+  accountLabel: string
+  busy: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}): JSX.Element {
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onCancel()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [busy, onCancel])
+
+  return (
+    <div
+      className="cf-overlay"
+      style={S.overlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('community.signOutConfirm.title')}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel()
+      }}
+    >
+      <div
+        className="cf-card cf-dialog-card"
+        style={{ ...S.card, width: 'min(400px, 94vw)', background: 'var(--dsw-alias-bg-layer-1)' }}
+      >
+        <div className="workbench-card-heading" style={S.cardHead}>
+          {t('community.signOutConfirm.title')}
+        </div>
+        <div style={{ ...S.cardBody, gap: 10 }}>
+          {accountLabel ? <div style={S.listTitle}>{accountLabel}</div> : null}
+          <div style={S.hint}>{t('community.signOutConfirm.body')}</div>
+          <div className="cf-footer" style={S.footer}>
+            <span style={{ flex: '1 1 auto' }} />
+            <button type="button" className="cf-btn-ghost" style={S.ghostBtn} disabled={busy} onClick={onCancel}>
+              {t('community.action.cancel')}
+            </button>
+            <button
+              type="button"
+              className="cf-btn-danger"
+              style={{
+                ...S.primaryBtn,
+                background: 'var(--dsw-alias-state-error-primary)',
+                color: '#fff',
+              }}
+              disabled={busy}
+              onClick={onConfirm}
+            >
+              {t('community.signOutConfirm.confirm')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function BriefConfirmDialog({
   t,
   title,
@@ -5790,6 +5857,7 @@ export function CommunityTab({
    * 扣费操作不能点击即生效）。
    */
   const [briefConfirm, setBriefConfirm] = React.useState<HostWork | null>(null)
+  const [signOutConfirm, setSignOutConfirm] = React.useState(false)
   /**
    * 简报的**幂等键**（每项研究工作一个"查看意图"）。
    *
@@ -7959,19 +8027,63 @@ export function CommunityTab({
                   ) : null}
                   <span style={{ flex: '1 1 auto' }} />
                   <span className="cf-action-group">
-                    {/* 刷新：与研究工作三个 Tab 同一个组件（图标 + 悬浮说明） */}
+                    {/* 刷新：与研究工作三个 Tab 同一个组件（纯图标 + 悬浮说明） */}
                     <RefreshIconButton t={t} busy={busy} onClick={() => void verify()} />
+                    <span
+                      className="cf-action-divider"
+                      aria-hidden="true"
+                      style={{
+                        width: 1,
+                        height: 16,
+                        background: 'var(--dsw-alias-border-l1)',
+                        margin: '0 4px',
+                        flex: '0 0 auto',
+                      }}
+                    />
                     <button
                       type="button"
-                      className="cf-btn-icon"
-                      style={{ ...S.iconBtn, flex: '0 0 auto', opacity: busy || fromEnv ? 0.55 : 1 }}
+                      className="cf-btn-signout"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 30,
+                        padding: '0 9px',
+                        borderRadius: 8,
+                        border: '1px solid transparent',
+                        background: 'transparent',
+                        color: 'var(--dsw-alias-label-secondary)',
+                        fontSize: 'var(--cf-type-label, 12.5px)',
+                        fontWeight: 560,
+                        lineHeight: 1,
+                        cursor: busy || fromEnv ? 'default' : 'pointer',
+                        whiteSpace: 'nowrap',
+                        flex: '0 0 auto',
+                        opacity: busy || fromEnv ? 0.48 : 1,
+                      }}
                       disabled={busy || fromEnv}
                       // 凭据来自环境变量时无法在界面里清除 —— 悬浮说明说出原因
                       title={fromEnv ? t('community.tip.envKey') : t('community.action.signOut')}
                       aria-label={t('community.action.signOut')}
-                      onClick={() => void logout()}
+                      onClick={() => setSignOutConfirm(true)}
                     >
-                      ⏏
+                      <svg
+                        viewBox="0 0 16 16"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        aria-hidden="true"
+                        style={{ flex: '0 0 auto' }}
+                      >
+                        <path
+                          d="M6.25 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h2.25M10.5 11.25 13.75 8 10.5 4.75M13.5 8H6"
+                          stroke="currentColor"
+                          strokeWidth="1.45"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                      <span>{t('community.action.signOut')}</span>
                     </button>
                   </span>
                 </div>
@@ -8233,6 +8345,23 @@ export function CommunityTab({
               dialog.data.publicationTarget,
               dialog.publishAsNew,
             )
+          }}
+        />
+      ) : null}
+
+      {signOutConfirm && account ? (
+        <SignOutConfirmDialog
+          t={t}
+          accountLabel={
+            account.displayName && account.email && account.displayName !== account.email
+              ? `${account.displayName} · ${account.email}`
+              : account.displayName || account.email || ''
+          }
+          busy={busy}
+          onCancel={() => setSignOutConfirm(false)}
+          onConfirm={() => {
+            setSignOutConfirm(false)
+            void logout()
           }}
         />
       ) : null}
