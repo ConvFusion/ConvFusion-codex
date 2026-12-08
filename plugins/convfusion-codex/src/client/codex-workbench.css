@@ -1531,11 +1531,82 @@ dialog::backdrop {
   color: var(--dsw-alias-label-secondary);
 }
 
+.gpu-host-status-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+button.gpu-host-probe-link,
+button.gpu-host-probe-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  transition:
+    background var(--ds-transition-duration) var(--ds-ease-in-out),
+    color var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+button.gpu-host-probe-link {
+  gap: 5px;
+  min-block-size: 26px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: var(--cf-type-meta);
+  font-weight: 540;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+button.gpu-host-probe-icon {
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 0;
+  border-radius: 7px;
+}
+
+button.gpu-host-probe-link svg,
+button.gpu-host-probe-icon svg {
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+}
+
+button.gpu-host-probe-link:hover:not([aria-disabled="true"]),
+button.gpu-host-probe-icon:hover:not([aria-disabled="true"]) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+button.gpu-host-probe-link[aria-disabled="true"],
+button.gpu-host-probe-icon[aria-disabled="true"] {
+  opacity: 0.58;
+  cursor: wait;
+}
+
+button.gpu-host-probe-link[data-probing="true"] svg,
+button.gpu-host-probe-icon[data-probing="true"] svg {
+  animation: gpu-probe-spin 900ms linear infinite;
+}
+
+@keyframes gpu-probe-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.gpu-host-probe-link[data-probing="true"] svg,
+  button.gpu-host-probe-icon[data-probing="true"] svg {
+    animation: none;
+  }
+}
+
 .gpu-host-meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px 16px;
+  gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 10px;
@@ -1740,14 +1811,6 @@ button.gpu-host-copy[data-copied="true"] {
   border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 34%, transparent);
   background: var(--dsw-alias-state-success-tertiary);
   color: var(--dsw-alias-state-success-primary);
-}
-
-button.gpu-host-probe {
-  min-block-size: 32px;
-}
-
-button.gpu-host-probe[aria-disabled="true"] {
-  cursor: wait;
 }
 
 .gpu-host-codex-example {

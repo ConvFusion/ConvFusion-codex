@@ -261,10 +261,33 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
                 <span>{gpuSpec}</span>
               </p>}
             </div>
-            <div role="status">
-              {activity && <span className="gpu-host-pill gpu-host-activity" data-tone={activityTone}>
-                {t(`gpu.activity.${activity}`)}
-              </span>}
+            <div className="gpu-host-status-slot">
+              <div role="status">
+                {activity && <span className="gpu-host-pill gpu-host-activity" data-tone={activityTone}>
+                  {t(`gpu.activity.${activity}`)}
+                </span>}
+              </div>
+              {canUseWorkspace && (activity ? <button type="button" className="gpu-host-probe-icon"
+                data-probing={probe?.status === 'checking' || undefined}
+                aria-disabled={loading || Boolean(probing || actionHost) || undefined}
+                aria-label={t('gpu.usage.hostAction', { action: statusAction, host: host.name })}
+                title={statusAction}
+                onClick={() => { void probeHosts([host], 'single') }}>
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M12.75 8a4.75 4.75 0 1 1-1.18-3.13M12.75 2.75v2.6h-2.6" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button> : <button type="button" className="gpu-host-probe-link"
+                data-probing={probe?.status === 'checking' || undefined}
+                aria-disabled={loading || Boolean(probing || actionHost) || undefined}
+                aria-label={t('gpu.usage.hostAction', { action: statusAction, host: host.name })}
+                onClick={() => { void probeHosts([host], 'single') }}>
+                {probe ? <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M12.75 8a4.75 4.75 0 1 1-1.18-3.13M12.75 2.75v2.6h-2.6" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+                </svg> : <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M1.75 8.5h2.5l1.6-4.25 2.5 7.5 1.85-4.75 1.15 1.5h2.9" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>}
+                <span>{statusAction}</span>
+              </button>)}
             </div>
             <div className="gpu-host-badges">
               <span className="gpu-host-pill" data-tone={networkTone} title={t(`gpu.network.${host.networkAccess}`)}>
@@ -293,12 +316,6 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
                 </div>
               </>}
             </dl>
-            {canUseWorkspace && <button type="button" className="gpu-host-probe gpu-host-copy"
-              aria-disabled={loading || Boolean(probing || actionHost) || undefined}
-              aria-label={t('gpu.usage.hostAction', { action: statusAction, host: host.name })}
-              onClick={() => { void probeHosts([host], 'single') }}>
-              {statusAction}
-            </button>}
             {probe && <GpuUsagePanel probe={probe} t={t} />}
           </div>
 
