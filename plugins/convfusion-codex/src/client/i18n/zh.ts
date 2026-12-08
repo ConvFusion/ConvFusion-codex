@@ -156,6 +156,7 @@ export const zh = {
   'settings.status.loading': '正在加载…',
   'settings.library.title': '能力库',
   'settings.library.summary': '共 {total} 项 · 已定制 {customized}',
+  'settings.library.totalCount': '共 {total} 项',
   'settings.library.category': '① 能力类别',
   'settings.library.skill': '② 能力',
   'settings.library.section': '③ 可定制章节',

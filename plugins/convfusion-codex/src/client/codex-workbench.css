@@ -531,20 +531,24 @@ main { min-inline-size: 0; }
   cursor: wait;
 }
 
-/* ── Unified Inputs, Selects & Textareas (single native indicator) ────── */
+/* ── Unified Inputs, Selects & Textareas (custom crisp chevron) ───────── */
 
 .cf-select,
 .preferences-row select {
-  appearance: auto !important;
-  -webkit-appearance: menulist !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
   min-block-size: 38px;
-  padding: 7px 10px 7px 12px !important;
+  padding: 7px 34px 7px 12px !important;
   border: 1px solid var(--cf-control-border) !important;
   border-radius: 9px !important;
   background-color: var(--dsw-alias-bg-layer-1) !important;
-  background-image: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4.25 6.25 8 10l3.75-3.75' stroke='%2364748b' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-position: right 11px center !important;
+  background-size: 15px 15px !important;
+  background-repeat: no-repeat !important;
+  box-shadow: var(--cf-shadow-subtle);
   color: var(--dsw-alias-label-primary) !important;
-  font-size: var(--cf-type-body) !important;
+  font-size: var(--cf-type-label) !important;
   font-weight: 560 !important;
   line-height: 1.35 !important;
   white-space: nowrap;
@@ -553,7 +557,20 @@ main { min-inline-size: 0; }
   cursor: pointer;
   transition:
     border-color var(--ds-transition-duration) var(--ds-ease-in-out),
-    background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+    background-color var(--ds-transition-duration) var(--ds-ease-in-out),
+    box-shadow var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+:root[data-theme="dark"] .cf-select,
+:root[data-theme="dark"] .preferences-row select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4.25 6.25 8 10l3.75-3.75' stroke='%2394a3b8' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cf-select,
+  :root:not([data-theme="light"]) .preferences-row select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4.25 6.25 8 10l3.75-3.75' stroke='%2394a3b8' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  }
 }
 
 .cf-input,
@@ -1062,7 +1079,58 @@ dialog::backdrop {
   font-size: var(--cf-type-label);
 }
 
-/* ── Research Methods Toolbar ─────────────────────────────────────────── */
+/* ── Research Methods Header, Export Toolbar & Selector Grid ──────────── */
+
+.methods-panel {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--cf-section-gap);
+}
+
+.methods-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 13px var(--cf-card-padding);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--cf-card-radius);
+  background: var(--cf-method-intro);
+  box-shadow: var(--cf-shadow-subtle);
+}
+
+.methods-intro {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.methods-intro-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  flex: none;
+  border: 1px solid var(--cf-subnav-border);
+  border-radius: 8px;
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.methods-intro-icon svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.methods-subtitle {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--cf-type-body);
+  font-weight: 560;
+  line-height: 1.45;
+}
 
 .method-actions,
 .plugin-update-actions,
@@ -1076,23 +1144,97 @@ dialog::backdrop {
 }
 
 .method-actions {
+  gap: 8px;
+  margin-inline-start: auto;
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.method-actions p:not(:empty) {
-  inline-size: 100%;
-  margin: 2px 0 0;
-  padding: 8px 12px;
-  border-radius: 8px;
+.method-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: var(--cf-shadow-subtle);
+}
+
+.method-export-btn svg {
+  inline-size: 15px;
+  block-size: 15px;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  transition: color var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+.method-export-btn:hover:not(:disabled) svg {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.method-export-status {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 9px;
   border: 1px solid var(--dsw-alias-border-l1);
+  border-inline-start: 3px solid var(--dsw-alias-state-business-primary);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-family-code);
   font-size: var(--cf-type-meta);
   overflow-wrap: anywhere;
+}
+
+.method-export-status:empty {
+  display: none;
+}
+
+.cf-library-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-library-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px !important;
+}
+
+.cf-library-step {
+  display: grid !important;
+  align-content: start;
+  gap: 8px !important;
+  padding: 12px 13px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 11px;
+  background: var(--dsw-alias-bg-layer-2);
+  transition:
+    border-color var(--ds-transition-duration) var(--ds-ease-in-out),
+    background var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+.cf-library-step:hover {
+  border-color: var(--dsw-alias-border-l2);
+}
+
+.cf-library-step:focus-within {
+  border-color: var(--cf-accent-border);
+}
+
+.cf-library-step-label {
+  font-size: var(--cf-type-meta) !important;
+  font-weight: 660 !important;
+  letter-spacing: 0.01em;
+  color: var(--dsw-alias-label-secondary) !important;
+}
+
+.cf-library-step-hint {
+  font-size: var(--cf-type-meta) !important;
+  color: var(--dsw-alias-label-tertiary) !important;
+  line-height: 1.45 !important;
 }
 
 /* ── Settings & Preferences View ──────────────────────────────────────── */
@@ -1813,16 +1955,23 @@ button.gpu-host-ssh-switch:hover {
 
 /* ── Responsive Breakpoints ───────────────────────────────────────────── */
 
+@media (max-width: 780px) {
+  .cf-library-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 640px) {
   .workbench-nav { gap: 2px; margin-block-end: 16px; }
   .workbench-nav button { padding-inline: 10px; }
   .preferences-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .preferences-nav { display: flex; flex-wrap: wrap; }
-  .gpu-host-list,
+  .gpu-host-list { grid-template-columns: minmax(0, 1fr); }
+  .method-actions { margin-inline-start: 0; }
 }
 
 @media (forced-colors: active) {
   :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: Highlight; }
+  .cf-select,
+  .preferences-row select { appearance: auto !important; background-image: none !important; }
   .workbench-nav button[aria-current]::after { background: Highlight; }
   .preferences-nav button[aria-current],
   .cf-minitab[data-active="true"],

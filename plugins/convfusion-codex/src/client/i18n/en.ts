@@ -154,6 +154,7 @@ export const en = {
   'settings.status.loading': 'Loading…',
   'settings.library.title': 'Capability Library',
   'settings.library.summary': '{total} items · {customized} customized',
+  'settings.library.totalCount': '{total} items',
   'settings.library.category': '① Capability category',
   'settings.library.skill': '② Capability',
   'settings.library.section': '③ Customizable section',

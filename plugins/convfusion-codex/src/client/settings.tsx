@@ -1221,7 +1221,7 @@ export function ConvFusionProjectSettings({
   return (
     <div style={S.page}>
       {/* ── Hero ─────────────────────────────────────────────────── */}
-      {view !== 'system' ? <div className="cf-hero" style={S.hero}>
+      {view !== 'system' && view !== 'methods' ? <div className="cf-hero" style={S.hero}>
         <div style={{ flex: '1 1 auto', minWidth: 0 }}>
           <div style={S.heroSub}>{t('settings.hero.subtitle')}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1340,20 +1340,33 @@ export function ConvFusionProjectSettings({
       {state && activeTab === 'local' ? (
         <>
           {/* ── 选择区（能力类别 → 能力 → 章节）──────────────────── */}
-          <div className="cf-card" style={S.card}>
+          <div className="cf-card cf-library-card" style={S.card}>
             <div className="workbench-card-heading" style={S.cardHead}>
               {t('settings.library.title')}
               {/* 与 ConvFusion.com 的边界：方法留在本机，不随研究进展上传 */}
               <Badge tone="neutral">{t('settings.library.localOnly')}</Badge>
               <span style={{ flex: '1 1 auto' }} />
-              <span style={{ ...S.hint, fontWeight: 400 }}>
-                {t('settings.library.summary', { total: totalPoints, customized: totalOverridden })}
-              </span>
+              {view === 'methods' ? (
+                <div className="cf-library-summary">
+                  <span style={{ ...S.hint, fontWeight: 500 }}>
+                    {t('settings.library.totalCount', { total: totalPoints })}
+                  </span>
+                  {totalOverridden > 0 ? (
+                    <Badge tone="brand">{t('settings.badge.customized', { count: totalOverridden })}</Badge>
+                  ) : (
+                    <Badge tone="neutral">{t('settings.badge.systemDefaults')}</Badge>
+                  )}
+                </div>
+              ) : (
+                <span style={{ ...S.hint, fontWeight: 400 }}>
+                  {t('settings.library.summary', { total: totalPoints, customized: totalOverridden })}
+                </span>
+              )}
             </div>
             <div style={S.cardBody}>
-              <div style={S.row}>
-                <div style={S.field}>
-                  <div style={S.label}>{t('settings.library.category')}</div>
+              <div className="cf-library-grid" style={S.row}>
+                <div className="cf-library-step" style={S.field}>
+                  <div className="cf-library-step-label" style={S.label}>{t('settings.library.category')}</div>
                   <select className="cf-select" style={S.select} value={categoryId} onChange={(e) => onCategory(e.target.value)}>
                     {state.categories.map((c) => (
                       <option key={c.categoryId} value={c.categoryId}>
@@ -1365,14 +1378,14 @@ export function ConvFusionProjectSettings({
                       </option>
                     ))}
                   </select>
-                  <div style={S.hint}>
+                  <div className="cf-library-step-hint" style={S.hint}>
                     {category
                       ? t('settings.library.categoryHint', { count: category.skills.length })
                       : t('settings.library.emptyCategory')}
                   </div>
                 </div>
-                <div style={S.field}>
-                  <div style={S.label}>{t('settings.library.skill')}</div>
+                <div className="cf-library-step" style={S.field}>
+                  <div className="cf-library-step-label" style={S.label}>{t('settings.library.skill')}</div>
                   <select className="cf-select" style={S.select} value={skillId} onChange={(e) => onSkill(e.target.value)}>
                     {category?.skills.map((s) => (
                       <option key={s.skillId} value={s.skillId}>
@@ -1384,12 +1397,12 @@ export function ConvFusionProjectSettings({
                       </option>
                     ))}
                   </select>
-                  <div style={S.hint}>
+                  <div className="cf-library-step-hint" style={S.hint}>
                     {skill ? t('settings.library.sectionCount', { count: skill.sections.length }) : ''}
                   </div>
                 </div>
-                <div style={S.field}>
-                  <div style={S.label}>{t('settings.library.section')}</div>
+                <div className="cf-library-step" style={S.field}>
+                  <div className="cf-library-step-label" style={S.label}>{t('settings.library.section')}</div>
                   <select className="cf-select" style={S.select} value={section} onChange={(e) => onSection(e.target.value)}>
                     {skill?.sections.map((s) => (
                       <option key={s.section} value={s.section}>
@@ -1398,7 +1411,7 @@ export function ConvFusionProjectSettings({
                       </option>
                     ))}
                   </select>
-                  <div style={S.hint}>
+                  <div className="cf-library-step-hint" style={S.hint}>
                     {skill
                       ? `${t('settings.library.sectionHint', { count: skill.sections.length })} · ${t('settings.library.emptyUsesDefault')}`
                       : t('settings.library.emptyUsesDefault')}

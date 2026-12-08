@@ -146,7 +146,10 @@ function Workbench({ initial }: { initial: Session }): JSX.Element {
     <main key={current.workspaceRoot ?? 'global'}>
       {tab === 'community' && <CommunityTab send={transport} initial={null} t={t} session={bridge} view="network" />}
       {tab === 'progress' && progressWorkspaceId && <ResearchProgressPanel sessionId={progressWorkspaceId} t={t} send={transport} />}
-      {tab === 'methods' && <><MethodsExport zh={zh} /><ConvFusionProjectSettings send={transport} t={t} session={bridge} view="methods" /></>}
+      {tab === 'methods' && <section className="methods-panel" aria-label={zh ? '研究方法' : 'Research methods'}>
+        <MethodsExport zh={zh} subtitle={t('settings.hero.subtitle')} />
+        <ConvFusionProjectSettings send={transport} t={t} session={bridge} view="methods" />
+      </section>}
       {tab === 'gpu' && <GpuHostsPanel send={transport} t={t} />}
       {tab === 'settings' && <WorkbenchSettings send={transport} t={t} language={language} onLanguageChange={setLanguage}
         updates={{ version: current.version, automatic: autoCheckUpdates, result: updateCheck, onChange: changeAutoCheckUpdates, onCheck: () => { void checkForUpdates(true) } }} />}
@@ -163,7 +166,7 @@ function Workbench({ initial }: { initial: Session }): JSX.Element {
   </>
 }
 
-function MethodsExport({ zh }: { zh: boolean }): JSX.Element {
+function MethodsExport({ zh, subtitle }: { zh: boolean; subtitle: string }): JSX.Element {
   const [message, setMessage] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const run = async (full: boolean) => {
@@ -177,11 +180,35 @@ function MethodsExport({ zh }: { zh: boolean }): JSX.Element {
     } catch (error) { setMessage(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
-  return <section className="method-actions">
-    <button disabled={busy} onClick={() => { void run(false) }}>{zh ? '导出研究方法' : 'Export methods'}</button>
-    <button disabled={busy} onClick={() => { void run(true) }}>{zh ? '导出完整正文' : 'Export full text'}</button>
-    <p role="status">{message}</p>
-  </section>
+  return <header className="methods-header">
+    <div className="methods-intro">
+      <span className="methods-intro-icon" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M2.5 4.25h5m3 0h3M2.5 8h2m3 0h6M2.5 11.75h7m3 0h1" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="9" cy="4.25" r="1.5" stroke="currentColor" strokeWidth="1.35" />
+          <circle cx="6" cy="8" r="1.5" stroke="currentColor" strokeWidth="1.35" />
+          <circle cx="11" cy="11.75" r="1.5" stroke="currentColor" strokeWidth="1.35" />
+        </svg>
+      </span>
+      <p className="methods-subtitle">{subtitle}</p>
+    </div>
+    <div className="method-actions">
+      <button type="button" className="method-export-btn" disabled={busy} onClick={() => { void run(false) }}>
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M8 2.25v7.5m0 0 2.75-2.75M8 9.75 5.25 7M3 11.25v1.25a1.25 1.25 0 0 0 1.25 1.25h7.5A1.25 1.25 0 0 0 13 12.5v-1.25" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span>{zh ? '导出研究方法' : 'Export methods'}</span>
+      </button>
+      <button type="button" className="method-export-btn" disabled={busy} onClick={() => { void run(true) }}>
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4.25 2.25h5.25L12.75 5.5v7.25a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1v-9.5a1 1 0 0 1 1-1Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
+          <path d="M9.5 2.25V5.5h3.25M5.75 8.25h4.5M5.75 10.75h3.25" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span>{zh ? '导出完整正文' : 'Export full text'}</span>
+      </button>
+    </div>
+    <p className="method-export-status" role="status">{message}</p>
+  </header>
 }
 
 const root = createRoot(document.getElementById('root')!)

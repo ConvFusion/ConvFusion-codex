@@ -154,6 +154,7 @@ export declare const en: {
     readonly 'settings.status.loading': "Loading…";
     readonly 'settings.library.title': "Capability Library";
     readonly 'settings.library.summary': "{total} items · {customized} customized";
+    readonly 'settings.library.totalCount': "{total} items";
     readonly 'settings.library.category': "① Capability category";
     readonly 'settings.library.skill': "② Capability";
     readonly 'settings.library.section': "③ Customizable section";

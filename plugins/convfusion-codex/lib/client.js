@@ -243,6 +243,7 @@ window.__ModuleLoader__.load({
 		  "settings.status.loading": "Loading…",
 		  "settings.library.title": "Capability Library",
 		  "settings.library.summary": "{total} items · {customized} customized",
+		  "settings.library.totalCount": "{total} items",
 		  "settings.library.category": "① Capability category",
 		  "settings.library.skill": "② Capability",
 		  "settings.library.section": "③ Customizable section",
@@ -1141,6 +1142,7 @@ window.__ModuleLoader__.load({
 		  "settings.status.loading": "正在加载…",
 		  "settings.library.title": "能力库",
 		  "settings.library.summary": "共 {total} 项 · 已定制 {customized}",
+		  "settings.library.totalCount": "共 {total} 项",
 		  "settings.library.category": "① 能力类别",
 		  "settings.library.skill": "② 能力",
 		  "settings.library.section": "③ 可定制章节",
@@ -3252,7 +3254,7 @@ window.__ModuleLoader__.load({
 		  const totalOverridden = state ? state.categories.reduce((n, c) => n + c.overriddenCount, 0) : 0;
 		  const totalPoints = state ? state.categories.reduce((n, c) => n + c.pointCount, 0) : 0;
 		  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.page, children: [
-		    view !== "system" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-hero", style: S.hero, children: [
+		    view !== "system" && view !== "methods" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-hero", style: S.hero, children: [
 		      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { flex: "1 1 auto", minWidth: 0 }, children: [
 		        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.heroSub, children: t("settings.hero.subtitle") }),
 		        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: update ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
@@ -3337,16 +3339,19 @@ window.__ModuleLoader__.load({
 		      }
 		    ) : null,
 		    state && activeTab === "local" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-		      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-card", style: S.card, children: [
+		      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-card cf-library-card", style: S.card, children: [
 		        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "workbench-card-heading", style: S.cardHead, children: [
 		          t("settings.library.title"),
 		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "neutral", children: t("settings.library.localOnly") }),
 		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { flex: "1 1 auto" } }),
-		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.hint, fontWeight: 400 }, children: t("settings.library.summary", { total: totalPoints, customized: totalOverridden }) })
+		          view === "methods" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-library-summary", children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.hint, fontWeight: 500 }, children: t("settings.library.totalCount", { total: totalPoints }) }),
+		            totalOverridden > 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "brand", children: t("settings.badge.customized", { count: totalOverridden }) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "neutral", children: t("settings.badge.systemDefaults") })
+		          ] }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.hint, fontWeight: 400 }, children: t("settings.library.summary", { total: totalPoints, customized: totalOverridden }) })
 		        ] }),
-		        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.cardBody, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.row, children: [
-		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.field, children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.label, children: t("settings.library.category") }),
+		        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.cardBody, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-library-grid", style: S.row, children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-library-step", style: S.field, children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-library-step-label", style: S.label, children: t("settings.library.category") }),
 		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("select", { className: "cf-select", style: S.select, value: categoryId, onChange: (e) => onCategory(e.target.value), children: state.categories.map((c) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("option", { value: c.categoryId, children: [
 		              c.code ? `${c.code} ` : "",
 		              categoryText(t, c.categoryId, c.categoryName),
@@ -3355,24 +3360,24 @@ window.__ModuleLoader__.load({
 		              ")",
 		              c.overriddenCount > 0 ? t("settings.library.customizedSuffix", { count: c.overriddenCount }) : ""
 		            ] }, c.categoryId)) }),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: category ? t("settings.library.categoryHint", { count: category.skills.length }) : t("settings.library.emptyCategory") })
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-library-step-hint", style: S.hint, children: category ? t("settings.library.categoryHint", { count: category.skills.length }) : t("settings.library.emptyCategory") })
 		          ] }),
-		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.field, children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.label, children: t("settings.library.skill") }),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-library-step", style: S.field, children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-library-step-label", style: S.label, children: t("settings.library.skill") }),
 		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("select", { className: "cf-select", style: S.select, value: skillId, onChange: (e) => onSkill(e.target.value), children: category?.skills.map((s) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("option", { value: s.skillId, children: [
 		              s.code ? `${s.code} · ` : "",
 		              skillText(t, s.skillId, s.skillName),
 		              s.overriddenCount > 0 ? t("settings.library.customizedSuffix", { count: s.overriddenCount }) : ""
 		            ] }, s.skillId)) }),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: skill ? t("settings.library.sectionCount", { count: skill.sections.length }) : "" })
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-library-step-hint", style: S.hint, children: skill ? t("settings.library.sectionCount", { count: skill.sections.length }) : "" })
 		          ] }),
-		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.field, children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.label, children: t("settings.library.section") }),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-library-step", style: S.field, children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-library-step-label", style: S.label, children: t("settings.library.section") }),
 		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("select", { className: "cf-select", style: S.select, value: section, onChange: (e) => onSection(e.target.value), children: skill?.sections.map((s) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("option", { value: s.section, children: [
 		              sectionText(t, s.section),
 		              s.overridden ? t("settings.library.sectionCustomizedSuffix") : ""
 		            ] }, s.section)) }),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: skill ? `${t("settings.library.sectionHint", { count: skill.sections.length })} · ${t("settings.library.emptyUsesDefault")}` : t("settings.library.emptyUsesDefault") })
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-library-step-hint", style: S.hint, children: skill ? `${t("settings.library.sectionHint", { count: skill.sections.length })} · ${t("settings.library.emptyUsesDefault")}` : t("settings.library.emptyUsesDefault") })
 		          ] })
 		        ] }) })
 		      ] }),

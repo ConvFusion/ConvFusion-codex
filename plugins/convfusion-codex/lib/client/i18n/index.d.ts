@@ -159,6 +159,7 @@ export declare const dictionaries: {
         'settings.status.loading': string;
         'settings.library.title': string;
         'settings.library.summary': string;
+        'settings.library.totalCount': string;
         'settings.library.category': string;
         'settings.library.skill': string;
         'settings.library.section': string;
@@ -997,6 +998,7 @@ export declare const dictionaries: {
         readonly 'settings.status.loading': "Loading…";
         readonly 'settings.library.title': "Capability Library";
         readonly 'settings.library.summary': "{total} items · {customized} customized";
+        readonly 'settings.library.totalCount': "{total} items";
         readonly 'settings.library.category': "① Capability category";
         readonly 'settings.library.skill': "② Capability";
         readonly 'settings.library.section': "③ Customizable section";

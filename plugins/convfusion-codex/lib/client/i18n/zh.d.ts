@@ -154,6 +154,7 @@ export declare const zh: {
     'settings.status.loading': string;
     'settings.library.title': string;
     'settings.library.summary': string;
+    'settings.library.totalCount': string;
     'settings.library.category': string;
     'settings.library.skill': string;
     'settings.library.section': string;
