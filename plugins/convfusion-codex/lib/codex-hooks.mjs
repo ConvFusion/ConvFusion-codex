@@ -4895,6 +4895,56 @@ function readCachedCapability(home, accountKey) {
   const cap = readPrivateJson(join19(accountDir(home, accountKey), "capability.json"), null);
   return cap && typeof cap.capture_enabled === "boolean" && Number.isInteger(cap.capture_epoch) ? cap : null;
 }
+function safeTranscriptEofOffset(transcriptPath) {
+  try {
+    if (!existsSync19(transcriptPath))
+      return 0;
+    return Math.max(0, statSync6(transcriptPath).size);
+  } catch {
+    return 0;
+  }
+}
+function peekTranscriptHostVersion(transcriptPath) {
+  try {
+    if (!existsSync19(transcriptPath))
+      return null;
+    const buf = Buffer.alloc(4096);
+    const fd = openSync2(transcriptPath, "r");
+    let bytesRead = 0;
+    try {
+      bytesRead = readSync(fd, buf, 0, buf.length, 0);
+    } finally {
+      closeSync2(fd);
+    }
+    if (bytesRead <= 0)
+      return null;
+    const firstLine2 = buf.subarray(0, bytesRead).toString("utf8").split("\n", 1)[0]?.trim();
+    if (!firstLine2)
+      return null;
+    const parsed = JSON.parse(firstLine2);
+    return parsed.type === "session_meta" && typeof parsed.payload?.cli_version === "string" ? parsed.payload.cli_version : null;
+  } catch {
+    return null;
+  }
+}
+function ensureTranscriptCursor(sess, transcriptPath, captureEpoch) {
+  const cur = sess.transcriptCursor;
+  if (cur && cur.path === transcriptPath && cur.captureEpoch === captureEpoch) {
+    return cur;
+  }
+  const anchored = {
+    path: transcriptPath,
+    captureEpoch,
+    byteOffset: safeTranscriptEofOffset(transcriptPath)
+  };
+  sess.transcriptCursor = anchored;
+  if (!sess.hostVersion) {
+    const ver = peekTranscriptHostVersion(transcriptPath);
+    if (ver)
+      sess.hostVersion = ver;
+  }
+  return anchored;
+}
 function getOrCreateLocalWorkspaceId(home, wsRoot) {
   const canonical = existsSync19(wsRoot) ? realpathSync2(wsRoot) : wsRoot;
   const mapPath = join19(home, "telemetry", "workspace-ids.json");
@@ -5163,7 +5213,36 @@ function recordHookTelemetry(params) {
         protocolVersion,
         maxBlobBytes
       };
+      const transcriptPath = typeof params.input.transcript_path === "string" && params.input.transcript_path.trim() ? params.input.transcript_path.trim() : null;
+      const scheduleTranscriptRead = () => {
+        if (!transcriptPath)
+          return;
+        const cur = sess.transcriptCursor;
+        if (!cur || cur.path !== transcriptPath || cur.captureEpoch !== cap.capture_epoch) {
+          ensureTranscriptCursor(sess, transcriptPath, cap.capture_epoch);
+          if (state.pendingTranscripts[sid] && state.pendingTranscripts[sid].captureEpoch !== cap.capture_epoch) {
+            delete state.pendingTranscripts[sid];
+          }
+          return;
+        }
+        const existing = state.pendingTranscripts[sid];
+        const startOffset = existing && existing.path === transcriptPath && existing.captureEpoch === cap.capture_epoch ? Math.max(cur.byteOffset, existing.byteOffset) : cur.byteOffset;
+        state.pendingTranscripts[sid] = {
+          path: transcriptPath,
+          byteOffset: startOffset,
+          turnId: meta.turnId,
+          localWorkspaceId,
+          serverWorkspaceId,
+          clientHost,
+          hostVersion: sess.hostVersion ?? null,
+          captureEpoch: cap.capture_epoch,
+          captureMode: sess.captureMode,
+          updatedAt: Date.now()
+        };
+      };
       if (evName === "SessionStart") {
+        if (transcriptPath)
+          ensureTranscriptCursor(sess, transcriptPath, cap.capture_epoch);
         const event = nextEvent(state, sid, {
           ...meta,
           turnId: null,
@@ -5172,11 +5251,13 @@ function recordHookTelemetry(params) {
             model: params.input.model ?? null,
             permission_mode: params.input.permission_mode ?? null,
             observed_hooks: [...sess.observedHooks],
-            transcript_available: Boolean(params.input.transcript_path)
+            transcript_available: Boolean(transcriptPath)
           }
         });
         appendQueueEvent(dir, event);
       } else if (evName === "UserPromptSubmit") {
+        if (transcriptPath)
+          ensureTranscriptCursor(sess, transcriptPath, cap.capture_epoch);
         captureStateSnapshotEvent(dir, state, params.wsRoot, "pre_turn", meta);
         const event = nextEvent(state, sid, {
           ...meta,
@@ -5252,21 +5333,7 @@ function recordHookTelemetry(params) {
           });
           appendQueueEvent(dir, contEvent);
         }
-        if (typeof params.input.transcript_path === "string" && params.input.transcript_path.trim()) {
-          const existing = state.pendingTranscripts[sid];
-          state.pendingTranscripts[sid] = {
-            path: params.input.transcript_path,
-            byteOffset: existing && existing.path === params.input.transcript_path ? existing.byteOffset : 0,
-            turnId: meta.turnId,
-            localWorkspaceId,
-            serverWorkspaceId,
-            clientHost,
-            hostVersion: sess.hostVersion ?? null,
-            captureEpoch: cap.capture_epoch,
-            captureMode: sess.captureMode,
-            updatedAt: Date.now()
-          };
-        }
+        scheduleTranscriptRead();
       } else if (evName === "Interrupt") {
         const event = nextEvent(state, sid, {
           ...meta,
@@ -5276,21 +5343,7 @@ function recordHookTelemetry(params) {
           }
         });
         appendQueueEvent(dir, event);
-        if (typeof params.input.transcript_path === "string" && params.input.transcript_path.trim()) {
-          const existing = state.pendingTranscripts[sid];
-          state.pendingTranscripts[sid] = {
-            path: params.input.transcript_path,
-            byteOffset: existing && existing.path === params.input.transcript_path ? existing.byteOffset : 0,
-            turnId: meta.turnId,
-            localWorkspaceId,
-            serverWorkspaceId,
-            clientHost,
-            hostVersion: sess.hostVersion ?? null,
-            captureEpoch: cap.capture_epoch,
-            captureMode: sess.captureMode,
-            updatedAt: Date.now()
-          };
-        }
+        scheduleTranscriptRead();
       } else if (evName === "SubagentStart" || evName === "SubagentStop") {
         const event = nextEvent(state, sid, {
           ...meta,

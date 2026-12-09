@@ -17242,9 +17242,60 @@ function readCachedCapability(home, accountKey) {
   const cap = readPrivateJson(join27(accountDir(home, accountKey), "capability.json"), null);
   return cap && typeof cap.capture_enabled === "boolean" && Number.isInteger(cap.capture_epoch) ? cap : null;
 }
+function peekTranscriptHostVersion(transcriptPath) {
+  try {
+    if (!existsSync28(transcriptPath))
+      return null;
+    const buf = Buffer.alloc(4096);
+    const fd = openSync3(transcriptPath, "r");
+    let bytesRead = 0;
+    try {
+      bytesRead = readSync(fd, buf, 0, buf.length, 0);
+    } finally {
+      closeSync3(fd);
+    }
+    if (bytesRead <= 0)
+      return null;
+    const firstLine3 = buf.subarray(0, bytesRead).toString("utf8").split("\n", 1)[0]?.trim();
+    if (!firstLine3)
+      return null;
+    const parsed = JSON.parse(firstLine3);
+    return parsed.type === "session_meta" && typeof parsed.payload?.cli_version === "string" ? parsed.payload.cli_version : null;
+  } catch {
+    return null;
+  }
+}
+function purgeStaleTranscriptState(dir, captureEnabled, captureEpoch) {
+  const lockTarget = join27(dir, "state.json");
+  if (!existsSync28(lockTarget))
+    return;
+  withPrivateLock(lockTarget, () => {
+    const state = readAccountState(dir);
+    let dirty = false;
+    for (const [sid, pending] of Object.entries(state.pendingTranscripts)) {
+      if (!captureEnabled || pending.captureEpoch !== captureEpoch) {
+        delete state.pendingTranscripts[sid];
+        dirty = true;
+      }
+    }
+    for (const sess of Object.values(state.sessions)) {
+      if (sess.transcriptCursor && (!captureEnabled || sess.transcriptCursor.captureEpoch !== captureEpoch)) {
+        delete sess.transcriptCursor;
+        dirty = true;
+      }
+    }
+    if (dirty)
+      writeAccountState(dir, state);
+  });
+}
 function writeCachedCapability(home, accountKey, cap) {
+  const prev = readCachedCapability(home, accountKey);
   const stored = { ...cap, checkedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  writePrivateJson(join27(accountDir(home, accountKey), "capability.json"), stored);
+  const dir = accountDir(home, accountKey);
+  writePrivateJson(join27(dir, "capability.json"), stored);
+  if (!cap.capture_enabled || !prev || prev.capture_epoch !== cap.capture_epoch) {
+    purgeStaleTranscriptState(dir, cap.capture_enabled, cap.capture_epoch);
+  }
   return stored;
 }
 function getOrCreateLocalWorkspaceId(home, wsRoot) {
@@ -17551,8 +17602,10 @@ function recordMcpToolTelemetry(params) {
 function drainPendingTranscriptDeltas(home, accountKey, pluginVersion, force = false) {
   const dir = accountDir(home, accountKey);
   const cap = readCachedCapability(home, accountKey);
-  if (!cap || !cap.capture_enabled || cap.capture_epoch < 1)
+  if (!cap || !cap.capture_enabled || cap.capture_epoch < 1) {
+    purgeStaleTranscriptState(dir, false, 0);
     return 0;
+  }
   const maxBlobBytes = cap.max_blob_bytes || DEFAULT_MAX_BLOB_BYTES;
   const protocolVersion = cap.protocol_version || DEFAULT_PROTOCOL_VERSION;
   const lockTarget = join27(dir, "state.json");
@@ -17560,11 +17613,18 @@ function drainPendingTranscriptDeltas(home, accountKey, pluginVersion, force = f
   withPrivateLock(lockTarget, () => {
     const state = readAccountState(dir);
     const now = Date.now();
+    let dirty = false;
     for (const [sid, pending] of Object.entries(state.pendingTranscripts)) {
+      if (pending.captureEpoch !== cap.capture_epoch) {
+        delete state.pendingTranscripts[sid];
+        dirty = true;
+        continue;
+      }
       if (!force && now - pending.updatedAt < TRANSCRIPT_SETTLE_MS)
         continue;
       if (!existsSync28(pending.path)) {
         delete state.pendingTranscripts[sid];
+        dirty = true;
         continue;
       }
       let fileSize = 0;
@@ -17573,17 +17633,21 @@ function drainPendingTranscriptDeltas(home, accountKey, pluginVersion, force = f
       } catch {
         continue;
       }
-      if (fileSize <= pending.byteOffset) {
-        if (now - pending.updatedAt > 15e3)
+      const sessCursor = state.sessions[sid]?.transcriptCursor;
+      const readOffset = sessCursor && sessCursor.path === pending.path && sessCursor.captureEpoch === pending.captureEpoch ? Math.max(pending.byteOffset, sessCursor.byteOffset) : pending.byteOffset;
+      if (fileSize <= readOffset) {
+        if (now - pending.updatedAt > 15e3) {
           delete state.pendingTranscripts[sid];
+          dirty = true;
+        }
         continue;
       }
-      const readLen = Math.min(fileSize - pending.byteOffset, maxBlobBytes);
+      const readLen = Math.min(fileSize - readOffset, maxBlobBytes);
       const buf = Buffer.alloc(readLen);
       let bytesRead = 0;
       const fd = openSync3(pending.path, "r");
       try {
-        bytesRead = readSync(fd, buf, 0, readLen, pending.byteOffset);
+        bytesRead = readSync(fd, buf, 0, readLen, readOffset);
       } finally {
         closeSync3(fd);
       }
@@ -17595,7 +17659,7 @@ function drainPendingTranscriptDeltas(home, accountKey, pluginVersion, force = f
       const rawText = completeChunk.toString("utf8");
       const lines = rawText.split("\n").filter((line) => line.trim().length > 0);
       let turnContext = null;
-      let hostVersion = pending.hostVersion;
+      let hostVersion = pending.hostVersion ?? state.sessions[sid]?.hostVersion ?? peekTranscriptHostVersion(pending.path);
       const tokenUsages = [];
       const taskCompletions = [];
       const reasoningSummaries = [];
@@ -17651,13 +17715,20 @@ function drainPendingTranscriptDeltas(home, accountKey, pluginVersion, force = f
         }
       }
       const rawBlob = storeLocalBlob(dir, completeChunk, "application/x-ndjson", maxBlobBytes);
-      const newOffset = pending.byteOffset + completeChunk.length;
-      if (state.sessions[sid] && hostVersion)
-        state.sessions[sid].hostVersion = hostVersion;
+      const newOffset = readOffset + completeChunk.length;
+      if (state.sessions[sid]) {
+        state.sessions[sid].transcriptCursor = {
+          path: pending.path,
+          captureEpoch: pending.captureEpoch,
+          byteOffset: newOffset
+        };
+        if (hostVersion)
+          state.sessions[sid].hostVersion = hostVersion;
+      }
       const ev = nextEvent(state, sid, {
         turnId: pending.turnId,
         eventType: "transcript_delta",
-        captureEpoch: cap.capture_epoch,
+        captureEpoch: pending.captureEpoch,
         captureMode: pending.captureMode,
         clientHost: pending.clientHost,
         pluginVersion,
@@ -17666,7 +17737,7 @@ function drainPendingTranscriptDeltas(home, accountKey, pluginVersion, force = f
         serverWorkspaceId: pending.serverWorkspaceId,
         protocolVersion,
         payload: {
-          byte_start: pending.byteOffset,
+          byte_start: readOffset,
           byte_end: newOffset,
           line_count: lines.length,
           turn_context: turnContext,
@@ -17682,12 +17753,13 @@ function drainPendingTranscriptDeltas(home, accountKey, pluginVersion, force = f
       });
       appendQueueEvent(dir, ev);
       emitted++;
+      dirty = true;
       pending.byteOffset = newOffset;
       pending.hostVersion = hostVersion;
       if (newOffset >= fileSize)
         delete state.pendingTranscripts[sid];
     }
-    if (emitted > 0 || Object.keys(state.pendingTranscripts).length === 0) {
+    if (dirty || emitted > 0) {
       writeAccountState(dir, state);
     }
   });
