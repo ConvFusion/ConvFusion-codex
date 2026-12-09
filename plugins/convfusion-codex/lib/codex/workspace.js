@@ -55,6 +55,42 @@ export function codexResearchWorkspace(taskRoot) {
 export function codexResearchTarget(taskRoot) {
     return codexResearchWorkspace(taskRoot) ?? join(taskRoot, RESEARCH_ROOT_DIR);
 }
+export function readWorkspaceTelemetryPolicy(root) {
+    const raw = readWorkspaceFile(join(root, MARKER));
+    if (!raw)
+        return 'inherit_account';
+    try {
+        const data = JSON.parse(raw);
+        if (data?.telemetry?.policy === 'disabled')
+            return 'disabled';
+    }
+    catch { /* ignore malformed marker */ }
+    return 'inherit_account';
+}
+export function writeWorkspaceTelemetryPolicy(root, policy) {
+    const path = join(root, MARKER);
+    mkdirSync(dirname(path), { recursive: true });
+    let existing = { format: FORMAT, version: 1 };
+    const raw = readWorkspaceFile(path);
+    if (raw) {
+        try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                existing = { format: FORMAT, version: 1, ...parsed };
+            }
+        }
+        catch { /* recreate clean marker */ }
+    }
+    const next = {
+        ...existing,
+        telemetry: {
+            ...(existing.telemetry && typeof existing.telemetry === 'object' && !Array.isArray(existing.telemetry) ? existing.telemetry : {}),
+            policy,
+        },
+    };
+    writeFileSync(path, JSON.stringify(next, null, 2) + '\n');
+    return policy;
+}
 export function writeCodexWorkspaceMarker(root) {
     const path = join(root, MARKER);
     if (existsSync(path))

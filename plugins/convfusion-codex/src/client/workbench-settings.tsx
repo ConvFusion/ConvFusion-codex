@@ -98,21 +98,38 @@ function PluginUpdateSettings({ updates, t }: { updates: UpdateSettings; t: Tran
 }
 
 type ContinuationPolicy = { enabled: boolean; maxRounds: number }
-type ResearchPreference = 'decision' | 'autoContinue' | 'autoContinueMaxRounds'
+type TrajectoryState = {
+  loggedIn: boolean
+  captureEnabled: boolean
+  captureEpoch: number
+  workspaceRecognized: boolean
+  workspacePolicy: 'inherit_account' | 'disabled'
+  effectiveActive: boolean
+  captureMode: string | null
+  pendingEvents: number
+  pendingBlobs: number
+  uploadedEvents: number
+  uploadedBlobs: number
+  lastUploadedAt: string | null
+  lastError: string | null
+}
+type ResearchPreference = 'decision' | 'autoContinue' | 'autoContinueMaxRounds' | 'trajectoryConsent' | 'trajectoryWorkspacePolicy' | 'trajectoryFlush'
 
 function ResearchSettings({ send, t }: { send: SettingsSend; t: Translate }): JSX.Element {
   const [decision, setDecision] = React.useState<boolean | null>(null)
   const [policy, setPolicy] = React.useState<ContinuationPolicy | null>(null)
+  const [trajectory, setTrajectory] = React.useState<TrajectoryState | null>(null)
   const [rounds, setRounds] = React.useState('')
   const [saving, setSaving] = React.useState<ResearchPreference | null>(null)
   const [decisionError, setDecisionError] = React.useState('')
+  const [trajectoryError, setTrajectoryError] = React.useState('')
   const [continuationError, setContinuationError] = React.useState('')
 
   React.useEffect(() => {
     const controller = new AbortController()
-    const load = async (endpoint: string, apply: (value: unknown) => void, fail: (message: string) => void) => {
+    const load = async (endpoint: string, apply: (value: unknown) => void, fail: (message: string) => void, payload: Record<string, unknown> = {}) => {
       try {
-        const res = await send(endpoint, {}, controller.signal)
+        const res = await send(endpoint, payload, controller.signal)
         if (!res.ok) throw new Error(res.error?.message ?? t('settings.error.unknown'))
         if (!controller.signal.aborted) apply(res.value)
       } catch (error) {
@@ -120,6 +137,7 @@ function ResearchSettings({ send, t }: { send: SettingsSend; t: Translate }): JS
       }
     }
     void load('account/state', (value) => setDecision((value as { decisionAssistEnabled?: boolean }).decisionAssistEnabled !== false), setDecisionError)
+    void load('codex/trajectory/state', (value) => setTrajectory(value as TrajectoryState), setTrajectoryError, { refresh: true })
     void load('codex/continuation', (value) => {
       const next = value as ContinuationPolicy
       setPolicy(next)
@@ -128,18 +146,30 @@ function ResearchSettings({ send, t }: { send: SettingsSend; t: Translate }): JS
     return () => controller.abort()
   }, [send, t])
 
-  const save = async (field: ResearchPreference, value: boolean | number) => {
+  const save = async (field: ResearchPreference, value?: boolean | number | string) => {
     if (saving) return
-    const setError = field === 'decision' ? setDecisionError : setContinuationError
+    const setError = field === 'decision'
+      ? setDecisionError
+      : (field === 'trajectoryConsent' || field === 'trajectoryWorkspacePolicy' || field === 'trajectoryFlush')
+      ? setTrajectoryError
+      : setContinuationError
     setSaving(field)
     setError('')
     try {
       const result = field === 'decision'
         ? await send('account/decision-assist', { enabled: value })
+        : field === 'trajectoryConsent'
+        ? await send('codex/trajectory/consent', { enabled: Boolean(value) })
+        : field === 'trajectoryWorkspacePolicy'
+        ? await send('codex/trajectory/workspace-policy', { policy: value })
+        : field === 'trajectoryFlush'
+        ? await send('codex/trajectory/flush', {})
         : await send('codex/settings', { field, value })
       if (!result.ok) throw new Error(result.error?.message ?? t('settings.error.unknown'))
       if (field === 'decision') setDecision((result.value as { decisionAssistEnabled?: boolean }).decisionAssistEnabled !== false)
-      else setPolicy((old) => old && (field === 'autoContinue'
+      else if (field === 'trajectoryConsent' || field === 'trajectoryWorkspacePolicy' || field === 'trajectoryFlush') {
+        setTrajectory(result.value as TrajectoryState)
+      } else setPolicy((old) => old && (field === 'autoContinue'
         ? { ...old, enabled: value as boolean }
         : { ...old, maxRounds: value as number }))
     } catch (error) {
@@ -151,12 +181,56 @@ function ResearchSettings({ send, t }: { send: SettingsSend; t: Translate }): JS
 
   const roundLimit = Number(rounds)
   const validLimit = rounds.trim() !== '' && Number.isInteger(roundLimit) && roundLimit >= 0 && roundLimit <= 100
+  const trajectoryStatusLabel = !trajectory || !trajectory.captureEnabled
+    ? t('workbench.settings.trajectoryPaused')
+    : trajectory.workspaceRecognized && trajectory.workspacePolicy === 'disabled'
+    ? t('workbench.settings.trajectoryExcluded')
+    : t('workbench.settings.trajectoryActive')
   return <>
     <div className="preferences-card">
       <h4>{t('workbench.settings.decision')}</h4>
       <DecisionAssistControl checked={decision === true} disabled={decision === null || saving !== null} t={t}
         onChange={(enabled) => { void save('decision', enabled) }} />
       {decisionError && <p role="alert">{decisionError}</p>}
+    </div>
+    <div className="preferences-card">
+      <h4>{t('workbench.settings.trajectory')}</h4>
+      <p style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 'var(--cf-type-label)' }}>{t('workbench.settings.trajectoryDescription')}</p>
+      {trajectory && !trajectory.loggedIn ? (
+        <p style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 'var(--cf-type-label)' }}>{t('workbench.settings.trajectorySignIn')}</p>
+      ) : (
+        <>
+          <label className="preferences-check">
+            <input type="checkbox" disabled={!trajectory || saving !== null} checked={trajectory?.captureEnabled ?? false}
+              onChange={(e) => { void save('trajectoryConsent', e.target.checked) }} />
+            <span>{t('workbench.settings.trajectoryEnable')}</span>
+          </label>
+          {trajectory?.workspaceRecognized && (
+            <label className="preferences-check">
+              <input type="checkbox" disabled={saving !== null} checked={trajectory.workspacePolicy === 'disabled'}
+                onChange={(e) => { void save('trajectoryWorkspacePolicy', e.target.checked ? 'disabled' : 'inherit_account') }} />
+              <span>{t('workbench.settings.trajectoryWorkspaceOptOut')}</span>
+            </label>
+          )}
+          {trajectory && (
+            <div className="plugin-update-actions">
+              <button type="button" disabled={saving !== null || !trajectory.captureEnabled}
+                onClick={() => { void save('trajectoryFlush') }}>
+                {t(saving === 'trajectoryFlush' ? 'workbench.settings.trajectoryFlushing' : 'workbench.settings.trajectoryFlush')}
+              </button>
+              <p role="status" style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 'var(--cf-type-label)' }}>
+                {t('workbench.settings.trajectoryStatus', {
+                  status: trajectoryStatusLabel,
+                  mode: trajectory.captureMode ?? t('workbench.settings.trajectoryModePending'),
+                  pending: String(trajectory.pendingEvents),
+                  uploaded: String(trajectory.uploadedEvents),
+                })}
+              </p>
+            </div>
+          )}
+        </>
+      )}
+      {(trajectoryError || trajectory?.lastError) && <p role="alert">{trajectoryError || trajectory?.lastError}</p>}
     </div>
     <div className="preferences-card">
       <h4>{t('workbench.settings.continuation')}</h4>

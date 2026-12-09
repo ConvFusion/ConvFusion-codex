@@ -9,6 +9,14 @@ export interface LifecycleInput {
     stop_hook_active?: boolean;
     tool_name?: string;
     tool_use_id?: string;
+    tool_input?: unknown;
+    tool_response?: unknown;
+    last_assistant_message?: string | null;
+    transcript_path?: string | null;
+    model?: string;
+    subagent_id?: string;
+    summary?: string;
+    trigger?: string;
 }
 export interface StoredTurnReport {
     sessionId: string;

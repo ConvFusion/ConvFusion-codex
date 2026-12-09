@@ -54,6 +54,42 @@ export function codexResearchTarget(taskRoot: string): string {
   return codexResearchWorkspace(taskRoot) ?? join(taskRoot, RESEARCH_ROOT_DIR)
 }
 
+export type WorkspaceTelemetryPolicy = 'inherit_account' | 'disabled'
+
+export function readWorkspaceTelemetryPolicy(root: string): WorkspaceTelemetryPolicy {
+  const raw = readWorkspaceFile(join(root, MARKER))
+  if (!raw) return 'inherit_account'
+  try {
+    const data = JSON.parse(raw) as { telemetry?: { policy?: unknown } }
+    if (data?.telemetry?.policy === 'disabled') return 'disabled'
+  } catch { /* ignore malformed marker */ }
+  return 'inherit_account'
+}
+
+export function writeWorkspaceTelemetryPolicy(root: string, policy: WorkspaceTelemetryPolicy): WorkspaceTelemetryPolicy {
+  const path = join(root, MARKER)
+  mkdirSync(dirname(path), { recursive: true })
+  let existing: Record<string, unknown> = { format: FORMAT, version: 1 }
+  const raw = readWorkspaceFile(path)
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        existing = { format: FORMAT, version: 1, ...parsed }
+      }
+    } catch { /* recreate clean marker */ }
+  }
+  const next = {
+    ...existing,
+    telemetry: {
+      ...(existing.telemetry && typeof existing.telemetry === 'object' && !Array.isArray(existing.telemetry) ? existing.telemetry : {}),
+      policy,
+    },
+  }
+  writeFileSync(path, JSON.stringify(next, null, 2) + '\n')
+  return policy
+}
+
 export function writeCodexWorkspaceMarker(root: string): void {
   const path = join(root, MARKER)
   if (existsSync(path)) return

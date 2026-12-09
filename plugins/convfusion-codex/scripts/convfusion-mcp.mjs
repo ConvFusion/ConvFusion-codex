@@ -7,6 +7,7 @@ import { createCodexUiHost, UI_URI, UI_MIME } from './codex-ui-server.mjs'
 import { defineResearchTools } from '../lib/research/research-tools.js'
 import { createDecisionAssistant, DECISION_TYPES } from '../lib/research/decision-assist.js'
 import { decisionAssistSummary } from '../lib/codex/decision-assist-display.js'
+import { recordMcpToolTelemetry } from '../lib/codex/trajectory.js'
 import { codexResearchWorkspace, codexResearchTarget, writeCodexWorkspaceMarker } from '../lib/codex/workspace.js'
 import { PROJECT_FILE, RESEARCH_STATE_FILE } from '../lib/research/research-data.js'
 import { ensureWorkspaceLayout, inspectWorkspace } from '../lib/research/workspace-layout.js'
@@ -384,12 +385,27 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
     } catch { /* Hosts may not render optional progress; the result still carries the notice. */ }
   }
   const context = { requestMeta, onRequest: () => report('【正在调用 DCRM】正在通过 ConvFusion 决策服务评估当前候选项。') }
+  const startedAt = Date.now()
   const value = tool.optionalWorkspace
     ? await tool.execute({ ...args, workspace_root: taskRoot }, context)
     : taskTools.has(tool)
     ? await tool.execute({ ...args, workspace_root: taskRoot }, context)
     : await tool.execute(args, { agent: { id: root } })
   const structuredContent = jsonSafe(value)
+  const threadId = typeof requestMeta?.thread_id === 'string' ? requestMeta.thread_id
+    : typeof requestMeta?.threadId === 'string' ? requestMeta.threadId : undefined
+  recordMcpToolTelemetry({
+    home: uiHost.home,
+    taskRoot,
+    toolName: name,
+    args,
+    result: structuredContent && typeof structuredContent === 'object' ? structuredContent : { value: structuredContent },
+    durationMs: Math.max(0, Date.now() - startedAt),
+    pluginVersion: SERVER_INFO.version,
+    config: uiHost.getConfig(),
+    sessionId: threadId,
+  })
+  uiHost.trajectory.scheduleFlush(2_000)
   const notice = isDecisionAssist ? decisionAssistSummary(structuredContent) : undefined
   if (notice) report(notice, true)
   return {
@@ -402,6 +418,7 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
 export async function handleRequest(message, sendNotification) {
   const { id, method, params = {} } = message
   if (method === 'initialize') {
+    void uiHost.trajectory.refreshCapability(false).then(() => uiHost.trajectory.scheduleFlush(2_000))
     return {
       jsonrpc: '2.0',
       id,

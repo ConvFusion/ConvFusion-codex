@@ -1,7 +1,7 @@
 {
   "entry": "codex-hooks.mjs",
   "source": "scripts/convfusion-hooks.mjs",
-  "inputCount": 49,
+  "inputCount": 55,
   "dependencies": [
     {
       "id": "@deepseek-ai/cordis@4.0.4",
@@ -9,6 +9,10 @@
     },
     {
       "id": "@deepseek-ai/cosmokit@1.8.5",
+      "license": "MIT"
+    },
+    {
+      "id": "@deepseek-ai/schemastery@3.18.4",
       "license": "MIT"
     }
   ]

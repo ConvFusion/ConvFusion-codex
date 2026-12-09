@@ -41,7 +41,7 @@ export type FetchLike = (input: string, init?: {
      * 请求体。`FormData` 用于附件上传（multipart）——那时**不能**自己设
      * `content-type`，边界串由运行时生成。
      */
-    body?: string | FormData;
+    body?: string | FormData | Uint8Array;
     signal?: AbortSignal;
 }) => Promise<{
     ok: boolean;
@@ -1202,4 +1202,77 @@ export declare function fetchProposals(base: string, apiKey: string, options?: S
 export declare function fetchAcceptProposal(base: string, apiKey: string, proposalId: string, intentKey: string, options?: ServerRequestOptions): Promise<MentorshipContract>;
 /** 拒绝指导提案（收到提案的一方：方向 A 是学生，方向 B 是导师）。 */
 export declare function fetchRejectProposal(base: string, apiKey: string, proposalId: string, options?: ServerRequestOptions): Promise<MentorshipProposal>;
+export interface TrajectoryCapability {
+    capture_enabled: boolean;
+    capture_epoch: number;
+    consent_version: string | null;
+    required_consent_version: string;
+    protocol_version: string;
+    max_batch_events: number;
+    max_blob_bytes: number;
+    max_event_payload_bytes: number;
+    consented_at: string | null;
+    revoked_at: string | null;
+}
+export interface TrajectoryBlobCheckResult {
+    existing: string[];
+    missing: string[];
+}
+export interface TrajectoryBlobUploadResult {
+    sha256: string;
+    status: 'stored' | 'duplicate';
+    raw_size_bytes: number;
+    stored_size_bytes: number;
+    content_encoding: string;
+}
+export interface TrajectoryEventBatchResultItem {
+    event_id: string;
+    status: 'accepted' | 'duplicate' | 'conflict' | 'rejected_epoch' | 'rejected_disabled' | 'rejected_invalid';
+    detail?: string | null;
+}
+export interface TrajectoryEventBatchResult {
+    capture_enabled: boolean;
+    capture_epoch: number;
+    accepted: number;
+    duplicate: number;
+    conflict: number;
+    rejected: number;
+    results: TrajectoryEventBatchResultItem[];
+}
+export interface TrajectorySessionSummary {
+    id: string;
+    user_id: string;
+    is_mentor_at_capture: boolean;
+    user_roles_snapshot: string[];
+    client_session_id: string;
+    local_workspace_id: string;
+    server_workspace_id: string | null;
+    project_id: string | null;
+    client_host: string;
+    plugin_version: string;
+    host_version: string | null;
+    capture_mode: string;
+    observed_hooks: string[];
+    model: string | null;
+    capture_epoch: number;
+    event_count: number;
+    turn_count: number;
+    status: string;
+    started_at: string;
+    last_event_at: string;
+}
+export declare function fetchTrajectoryCapability(base: string, apiKey: string, options?: ServerRequestOptions): Promise<TrajectoryCapability>;
+export declare function updateTrajectoryConsent(base: string, apiKey: string, enabled: boolean, consentVersion?: string, options?: ServerRequestOptions): Promise<TrajectoryCapability>;
+export declare function checkTrajectoryBlobs(base: string, apiKey: string, hashes: string[], options?: ServerRequestOptions): Promise<TrajectoryBlobCheckResult>;
+export declare function uploadTrajectoryBlob(base: string, apiKey: string, sha256: string, data: Uint8Array, meta?: {
+    contentEncoding?: 'gzip' | 'identity';
+    mimeType?: string;
+    captureEpoch?: number;
+}, options?: ServerRequestOptions): Promise<TrajectoryBlobUploadResult>;
+export declare function uploadTrajectoryEventsBatch(base: string, apiKey: string, events: unknown[], options?: ServerRequestOptions): Promise<TrajectoryEventBatchResult>;
+export declare function fetchTrajectorySessions(base: string, apiKey: string, options?: ServerRequestOptions): Promise<TrajectorySessionSummary[]>;
+export declare function withdrawTrajectorySession(base: string, apiKey: string, sessionId: string, options?: ServerRequestOptions): Promise<{
+    id: string;
+    status: string;
+}>;
 //# sourceMappingURL=server-client.d.ts.map

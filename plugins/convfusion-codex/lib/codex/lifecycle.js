@@ -1,6 +1,6 @@
 /** Native Codex lifecycle adapter. It observes assets and requests native continuation; no agent loop. */
 import { isAbsolute, join, resolve, relative, sep } from 'node:path';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { codexResearchContext } from './context.js';
 import { codexHome, stateKey, readPrivateJson, writePrivateJson, withPrivateLock, registerCodexWorkspace } from './storage.js';
@@ -10,6 +10,7 @@ import { codexResearchWorkspace, writeCodexWorkspaceMarker } from './workspace.j
 import { syncPlanHistoryDetailed } from '../research/plan-library.js';
 import { captureProgress, diffProgress, buildTurnReport } from '../research/progress.js';
 import { DEFAULT_AUTO_CONTINUE, shouldAutoContinue } from '../research/advance.js';
+import { recordHookTelemetry } from './trajectory.js';
 export function latestCodexTurn(home, root) {
     return readPrivateJson(join(home, 'reports', `${stateKey(realpathSync(root))}.json`), null);
 }
@@ -68,8 +69,16 @@ export function handleLifecycle(input, env = process.env) {
     registerCodexWorkspace(home, root);
     const store = createFileCustomizationStore(() => join(home, 'skill-customizations.json'));
     const skillContent = (id) => effectiveSkillContentById(id, store);
-    const decisionConfig = readPrivateJson(join(home, 'config.json'), {});
-    const researchContext = (prompt = '') => codexResearchContext(root, prompt, store, decisionConfig);
+    const fullConfig = readPrivateJson(join(home, 'config.json'), {});
+    const pluginVersion = (() => {
+        try {
+            return String(JSON.parse(readFileSync(join(plugin, 'package.json'), 'utf8')).version ?? '0.0.0');
+        }
+        catch {
+            return '0.0.0';
+        }
+    })();
+    const researchContext = (prompt = '') => codexResearchContext(root, prompt, store, fullConfig);
     const skillPath = join(plugin, 'skills', 'convfusion-research', 'SKILL.md');
     const activeContext = (prompt = '') => `ConvFusion research workspace active. For ConvFusion workflows, read ${JSON.stringify(skillPath)}.\n\n${researchContext(prompt)}`.trimEnd();
     const path = join(home, 'sessions', `${stateKey(`${root}\n${input.session_id}`)}.json`);
@@ -80,9 +89,12 @@ export function handleLifecycle(input, env = process.env) {
         });
         state.observations = [...state.observations, { event, ...(input.tool_name ? { tool: input.tool_name } : {}) }].slice(-64);
         let output = {};
+        let isAutoContinuation = false;
+        let continuationDecision;
         if (event === 'UserPromptSubmit') {
             const prompt = input.prompt ?? '';
             const continuation = Boolean(state.pendingContinuation && prompt === state.pendingContinuation);
+            isAutoContinuation = continuation;
             if (!continuation) {
                 state.rounds = 0;
                 state.staleRounds = 0;
@@ -123,10 +135,9 @@ export function handleLifecycle(input, env = process.env) {
             writePrivateJson(join(home, 'reports', `${stateKey(root)}.json`), { sessionId: input.session_id, workspaceRoot: root, report });
             if (!state.readOnly && !planning && !state.interrupted)
                 syncPlanHistoryDetailed(ws);
-            const config = readPrivateJson(join(home, 'config.json'), {});
-            const configuredMax = config.autoContinueMaxRounds;
+            const configuredMax = fullConfig.autoContinueMaxRounds;
             const policy = {
-                enabled: config.autoContinue ?? DEFAULT_AUTO_CONTINUE.enabled,
+                enabled: fullConfig.autoContinue ?? DEFAULT_AUTO_CONTINUE.enabled,
                 maxRounds: typeof configuredMax === 'number' && Number.isFinite(configuredMax) && configuredMax >= 0 ? Math.floor(configuredMax) : DEFAULT_AUTO_CONTINUE.maxRounds,
             };
             const gate = shouldAutoContinue(assessed.advance, policy, state.rounds);
@@ -135,12 +146,21 @@ export function handleLifecycle(input, env = process.env) {
                 const reason = `ConvFusion research continuation ${state.rounds}/${policy.maxRounds}.\n\n${researchContext()}\n\nContinue the user's authorized research: ${assessed.advance.nextStep ?? assessed.advance.basis}. Use native tools, preserve plan review policies, and stop for a blocking choice. Do not expand the user's scope or publish, purchase, or accept paid guidance without their authorization.`;
                 state.pendingContinuation = reason;
                 output = { decision: 'block', reason };
+                continuationDecision = { decision: 'block_continue', reason, round: state.rounds, maxRounds: policy.maxRounds };
+            }
+            else {
+                continuationDecision = { decision: 'allow_stop', round: state.rounds, maxRounds: policy.maxRounds };
             }
             state.baseline = assessed;
             state.lastStop = stopId;
             state.lastOutput = output;
         }
         writePrivateJson(path, state);
+        recordHookTelemetry({
+            home, wsRoot: ws, input, pluginVersion, config: fullConfig, env,
+            ...(continuationDecision ? { continuationDecision } : {}),
+            ...(isAutoContinuation ? { isAutoContinuation } : {}),
+        });
         return output;
     });
 }

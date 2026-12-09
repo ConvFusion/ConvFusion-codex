@@ -1,12 +1,237 @@
 import { createRequire as __codexCreateRequire } from 'node:module'; const require = __codexCreateRequire(import.meta.url);
 
 // lib/codex/lifecycle.js
-import { isAbsolute as isAbsolute4, join as join17, resolve as resolve3, relative as relative4, sep as sep2 } from "node:path";
-import { existsSync as existsSync17, realpathSync as realpathSync2 } from "node:fs";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { isAbsolute as isAbsolute5, join as join20, resolve as resolve5, relative as relative5, sep as sep2 } from "node:path";
+import { existsSync as existsSync20, readFileSync as readFileSync21, realpathSync as realpathSync3 } from "node:fs";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // lib/research/context.js
 import { isAbsolute as isAbsolute2, relative as relative3, resolve as resolve2 } from "node:path";
+
+// node_modules/@deepseek-ai/cosmokit/lib/index.js
+function isNullable(value) {
+  return value === null || value === void 0;
+}
+function isPlainObject(data) {
+  return data && typeof data === "object" && !Array.isArray(data);
+}
+function filterKeys(object, filter) {
+  return Object.fromEntries(Object.entries(object).filter(([key, value]) => filter(key, value)));
+}
+function mapValues(object, transform) {
+  return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, transform(value, key)]));
+}
+function pick(source, keys, forced) {
+  if (!keys) return { ...source };
+  const result = {};
+  for (const key of keys) if (forced || source[key] !== void 0) result[key] = source[key];
+  return result;
+}
+var write = Symbol.for("cosmokit.volatile.write");
+function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
+  if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
+  if (value === null || typeof value !== "object") return value;
+  if (ancestors.has(value)) throw new TypeError("volatile config cannot contain cycles");
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot(item, ancestors)));
+    if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError("volatile config objects must be plain objects or arrays");
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot(item, ancestors)])));
+  } finally {
+    ancestors.delete(value);
+  }
+}
+function createVolatile(value) {
+  let current = snapshot(value);
+  return Object.freeze({
+    get: () => current,
+    [write]: (value2) => {
+      current = value2;
+    }
+  });
+}
+function isVolatile(value) {
+  return typeof value === "object" && value !== null && write in value;
+}
+function is(type, value) {
+  if (arguments.length === 1) return (value2) => is(type, value2);
+  return type in globalThis && value instanceof globalThis[type] || Object.prototype.toString.call(value).slice(8, -1) === type;
+}
+function isArrayBufferLike(value) {
+  return is("ArrayBuffer", value) || is("SharedArrayBuffer", value);
+}
+function isArrayBufferSource(value) {
+  return isArrayBufferLike(value) || ArrayBuffer.isView(value);
+}
+var Binary;
+(function(Binary2) {
+  Binary2.is = isArrayBufferLike;
+  Binary2.isSource = isArrayBufferSource;
+  function fromSource(source) {
+    if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+    else return source;
+  }
+  Binary2.fromSource = fromSource;
+  function toBase64(source) {
+    source = fromSource(source);
+    if (typeof Buffer !== "undefined") return Buffer.from(source).toString("base64");
+    let binary = "";
+    const bytes = new Uint8Array(source);
+    for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+  Binary2.toBase64 = toBase64;
+  function fromBase64(source) {
+    if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "base64"));
+    return Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+  }
+  Binary2.fromBase64 = fromBase64;
+  function toHex(source) {
+    source = fromSource(source);
+    if (typeof Buffer !== "undefined") return Buffer.from(source).toString("hex");
+    return Array.from(new Uint8Array(source), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  Binary2.toHex = toHex;
+  function fromHex(source) {
+    if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "hex"));
+    const hex = source.length % 2 === 0 ? source : source.slice(0, source.length - 1);
+    const buffer = [];
+    for (let i = 0; i < hex.length; i += 2) buffer.push(parseInt(`${hex[i]}${hex[i + 1]}`, 16));
+    return Uint8Array.from(buffer).buffer;
+  }
+  Binary2.fromHex = fromHex;
+})(Binary || (Binary = {}));
+var base64ToArrayBuffer = Binary.fromBase64;
+var arrayBufferToBase64 = Binary.toBase64;
+var hexToArrayBuffer = Binary.fromHex;
+var arrayBufferToHex = Binary.toHex;
+function clone(source, refs = /* @__PURE__ */ new Map()) {
+  if (!source || typeof source !== "object") return source;
+  if (is("Date", source)) return new Date(source.valueOf());
+  if (is("RegExp", source)) return new RegExp(source.source, source.flags);
+  if (isArrayBufferLike(source)) return source.slice(0);
+  if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+  const cached = refs.get(source);
+  if (cached) return cached;
+  if (Array.isArray(source)) {
+    const result2 = [];
+    refs.set(source, result2);
+    source.forEach((value, index) => {
+      result2[index] = Reflect.apply(clone, null, [value, refs]);
+    });
+    return result2;
+  }
+  const result = Object.create(Object.getPrototypeOf(source));
+  refs.set(source, result);
+  for (const key of Reflect.ownKeys(source)) {
+    const descriptor = { ...Reflect.getOwnPropertyDescriptor(source, key) };
+    if ("value" in descriptor) descriptor.value = Reflect.apply(clone, null, [descriptor.value, refs]);
+    Reflect.defineProperty(result, key, descriptor);
+  }
+  return result;
+}
+function deepEqual(a, b, strict) {
+  const ancestors = /* @__PURE__ */ new Set();
+  function compare(a2, b2) {
+    if (a2 === b2) return true;
+    if (isVolatile(a2) || isVolatile(b2)) return isVolatile(a2) && isVolatile(b2);
+    if (!strict && isNullable(a2) && isNullable(b2)) return true;
+    if (typeof a2 !== typeof b2 || typeof a2 !== "object" || !a2 || !b2) return false;
+    if (ancestors.has(a2)) return false;
+    function check(test, then) {
+      return test(a2) ? test(b2) ? then(a2, b2) : false : test(b2) ? false : void 0;
+    }
+    ancestors.add(a2);
+    try {
+      return check(Array.isArray, (a3, b3) => {
+        if (a3.length !== b3.length) return false;
+        for (let index = 0; index < a3.length; index++) if (!compare(a3[index], b3[index])) return false;
+        return true;
+      }) ?? check(is("Date"), (a3, b3) => a3.valueOf() === b3.valueOf()) ?? check(is("URL"), (a3, b3) => a3.href === b3.href) ?? check(is("RegExp"), (a3, b3) => a3.source === b3.source && a3.flags === b3.flags) ?? check(isArrayBufferLike, (a3, b3) => {
+        if (a3.byteLength !== b3.byteLength) return false;
+        const viewA = new Uint8Array(a3);
+        const viewB = new Uint8Array(b3);
+        for (let i = 0; i < viewA.length; i++) if (viewA[i] !== viewB[i]) return false;
+        return true;
+      }) ?? ((!strict || [a2, b2].every((value) => Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) && Object.keys({
+        ...a2,
+        ...b2
+      }).every((key) => compare(a2[key], b2[key])));
+    } finally {
+      ancestors.delete(a2);
+    }
+  }
+  return compare(a, b);
+}
+var Time;
+(function(Time2) {
+  Time2.millisecond = 1;
+  Time2.second = 1e3;
+  Time2.minute = Time2.second * 60;
+  Time2.hour = Time2.minute * 60;
+  Time2.day = Time2.hour * 24;
+  Time2.week = Time2.day * 7;
+  let timezoneOffset = (/* @__PURE__ */ new Date()).getTimezoneOffset();
+  function setTimezoneOffset(offset) {
+    timezoneOffset = offset;
+  }
+  Time2.setTimezoneOffset = setTimezoneOffset;
+  function getTimezoneOffset() {
+    return timezoneOffset;
+  }
+  Time2.getTimezoneOffset = getTimezoneOffset;
+  function getDateNumber(date2 = /* @__PURE__ */ new Date(), offset) {
+    if (typeof date2 === "number") date2 = new Date(date2);
+    if (offset === void 0) offset = timezoneOffset;
+    return Math.floor((date2.valueOf() / Time2.minute - offset) / 1440);
+  }
+  Time2.getDateNumber = getDateNumber;
+  function fromDateNumber(value, offset) {
+    const date2 = new Date(value * Time2.day);
+    if (offset === void 0) offset = timezoneOffset;
+    return new Date(+date2 + offset * Time2.minute);
+  }
+  Time2.fromDateNumber = fromDateNumber;
+  const numeric = /\d+(?:\.\d+)?/.source;
+  const timeRegExp = new RegExp(`^${[
+    "w(?:eek(?:s)?)?",
+    "d(?:ay(?:s)?)?",
+    "h(?:our(?:s)?)?",
+    "m(?:in(?:ute)?(?:s)?)?",
+    "s(?:ec(?:ond)?(?:s)?)?"
+  ].map((unit) => `(${numeric}${unit})?`).join("")}$`);
+  function parseTime(source) {
+    const capture = timeRegExp.exec(source);
+    if (!capture) return 0;
+    return (parseFloat(capture[1]) * Time2.week || 0) + (parseFloat(capture[2]) * Time2.day || 0) + (parseFloat(capture[3]) * Time2.hour || 0) + (parseFloat(capture[4]) * Time2.minute || 0) + (parseFloat(capture[5]) * Time2.second || 0);
+  }
+  Time2.parseTime = parseTime;
+  function parseDate(date2) {
+    const parsed = parseTime(date2);
+    if (parsed) date2 = Date.now() + parsed;
+    else if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(date2)) date2 = `${(/* @__PURE__ */ new Date()).toLocaleDateString()}-${date2}`;
+    else if (/^\d{1,2}-\d{1,2}-\d{1,2}(:\d{1,2}){1,2}$/.test(date2)) date2 = `${(/* @__PURE__ */ new Date()).getFullYear()}-${date2}`;
+    return date2 ? new Date(date2) : /* @__PURE__ */ new Date();
+  }
+  Time2.parseDate = parseDate;
+  function format(ms) {
+    const abs = Math.abs(ms);
+    if (abs >= Time2.day - Time2.hour / 2) return Math.round(ms / Time2.day) + "d";
+    else if (abs >= Time2.hour - Time2.minute / 2) return Math.round(ms / Time2.hour) + "h";
+    else if (abs >= Time2.minute - Time2.second / 2) return Math.round(ms / Time2.minute) + "m";
+    else if (abs >= Time2.second) return Math.round(ms / Time2.second) + "s";
+    return ms + "ms";
+  }
+  Time2.format = format;
+  function toDigits(source, length = 2) {
+    return source.toString().padStart(length, "0");
+  }
+  Time2.toDigits = toDigits;
+  function template(template2, time = /* @__PURE__ */ new Date()) {
+    return template2.replace("yyyy", time.getFullYear().toString()).replace("yy", time.getFullYear().toString().slice(2)).replace("MM", toDigits(time.getMonth() + 1)).replace("dd", toDigits(time.getDate())).replace("hh", toDigits(time.getHours())).replace("mm", toDigits(time.getMinutes())).replace("ss", toDigits(time.getSeconds())).replace("SSS", toDigits(time.getMilliseconds(), 3));
+  }
+  Time2.template = template;
+})(Time || (Time = {}));
 
 // lib/research/workspace.js
 import { existsSync as existsSync2, readFileSync as readFileSync2, statSync } from "node:fs";
@@ -3166,6 +3391,18 @@ function codexResearchWorkspace(taskRoot) {
     return taskRoot;
   return void 0;
 }
+function readWorkspaceTelemetryPolicy(root) {
+  const raw = readWorkspaceFile(join15(root, MARKER));
+  if (!raw)
+    return "inherit_account";
+  try {
+    const data = JSON.parse(raw);
+    if (data?.telemetry?.policy === "disabled")
+      return "disabled";
+  } catch {
+  }
+  return "inherit_account";
+}
 function writeCodexWorkspaceMarker(root) {
   const path = join15(root, MARKER);
   if (existsSync15(path))
@@ -3502,20 +3739,20 @@ function diffProgress(before, after) {
 function pct(scale) {
   return `${Math.round(scale * 100)}%`;
 }
-function progressGapData(snapshot) {
+function progressGapData(snapshot2) {
   const out = [];
-  if (snapshot.stage)
-    out.push({ code: "stagePending", stage: snapshot.stage });
+  if (snapshot2.stage)
+    out.push({ code: "stagePending", stage: snapshot2.stage });
   else
     out.push({ code: "processComplete" });
-  const unsupported = snapshot.counts.claims - snapshot.counts.claimsSupported;
+  const unsupported = snapshot2.counts.claims - snapshot2.counts.claimsSupported;
   if (unsupported > 0)
     out.push({ code: "unsupportedClaims", count: unsupported });
-  const noArtifact = snapshot.counts.evidence - snapshot.counts.evidenceWithArtifact;
+  const noArtifact = snapshot2.counts.evidence - snapshot2.counts.evidenceWithArtifact;
   if (noArtifact > 0)
     out.push({ code: "missingArtifacts", count: noArtifact });
-  if (snapshot.counts.openQuestions > 0) {
-    out.push({ code: "openQuestions", count: snapshot.counts.openQuestions });
+  if (snapshot2.counts.openQuestions > 0) {
+    out.push({ code: "openQuestions", count: snapshot2.counts.openQuestions });
   }
   return out;
 }
@@ -3559,6 +3796,1528 @@ function buildTurnReport(diff, turn, advance, at = /* @__PURE__ */ new Date()) {
   };
 }
 
+// lib/codex/trajectory.js
+import { createHash as createHash2, randomBytes as randomBytes2, randomUUID } from "node:crypto";
+import { appendFileSync as appendFileSync2, chmodSync as chmodSync2, existsSync as existsSync19, mkdirSync as mkdirSync15, openSync as openSync2, readdirSync as readdirSync12, readFileSync as readFileSync20, readSync, realpathSync as realpathSync2, renameSync as renameSync3, rmSync as rmSync9, statSync as statSync6, writeFileSync as writeFileSync15, closeSync as closeSync2 } from "node:fs";
+import { extname, join as join19, relative as relative4 } from "node:path";
+import { gzipSync } from "node:zlib";
+
+// node_modules/@deepseek-ai/schemastery/lib/index.mjs
+var kSchema = Symbol.for("schemastery");
+var kValidationError = Symbol.for("ValidationError");
+globalThis.__schemastery_index__ ??= 0;
+globalThis.__schemastery_refs__ = void 0;
+var ValidationError = class extends TypeError {
+  options;
+  name = "ValidationError";
+  constructor(message, options) {
+    let prefix = "$";
+    for (const segment of options.path || []) if (typeof segment === "string") prefix += "." + segment;
+    else if (typeof segment === "number") prefix += "[" + segment + "]";
+    else if (typeof segment === "symbol") prefix += `[Symbol(${segment.toString()})]`;
+    if (prefix.startsWith(".")) prefix = prefix.slice(1);
+    super((prefix === "$" ? "" : `${prefix} `) + message);
+    this.options = options;
+  }
+  static is(error) {
+    return !!error?.[kValidationError];
+  }
+};
+Object.defineProperty(ValidationError.prototype, kValidationError, { value: true });
+var Schema = function(options) {
+  const schema = function(data, options2 = {}) {
+    return Schema.resolve(data, schema, options2)[0];
+  };
+  if (options.refs) {
+    const refs = mapValues(options.refs, (options2) => new Schema(options2));
+    const getRef = (uid) => refs[uid];
+    for (const key in refs) {
+      const options2 = refs[key];
+      options2.sKey = getRef(options2.sKey);
+      options2.inner = getRef(options2.inner);
+      options2.list = options2.list && options2.list.map(getRef);
+      options2.dict = options2.dict && mapValues(options2.dict, getRef);
+    }
+    return refs[options.uid];
+  }
+  Object.assign(schema, options);
+  if (typeof schema.callback === "string") try {
+    schema.callback = new Function("return " + schema.callback)();
+  } catch {
+  }
+  Object.defineProperty(schema, "uid", { value: globalThis.__schemastery_index__++ });
+  Object.setPrototypeOf(schema, Schema.prototype);
+  schema.meta ||= {};
+  schema.toString = schema.toString.bind(schema);
+  return schema;
+};
+Schema.prototype = Object.create(Function.prototype);
+Schema.prototype[kSchema] = true;
+Object.defineProperty(Schema.prototype, "~standard", { get() {
+  return {
+    version: 1,
+    vendor: "schemastery",
+    validate: (value) => {
+      try {
+        return { value: Schema.resolve(value, this, {})[0] };
+      } catch (error) {
+        if (ValidationError.is(error)) return { issues: [{
+          message: error.message,
+          path: error.options.path
+        }] };
+        throw error;
+      }
+    }
+  };
+} });
+Schema.ValidationError = ValidationError;
+Schema.prototype.toJSON = function toJSON() {
+  if (globalThis.__schemastery_refs__) {
+    globalThis.__schemastery_refs__[this.uid] ??= JSON.parse(JSON.stringify({ ...this }));
+    return this.uid;
+  }
+  globalThis.__schemastery_refs__ = { [this.uid]: { ...this } };
+  globalThis.__schemastery_refs__[this.uid] = JSON.parse(JSON.stringify({ ...this }));
+  const result = {
+    uid: this.uid,
+    refs: globalThis.__schemastery_refs__
+  };
+  globalThis.__schemastery_refs__ = void 0;
+  return result;
+};
+Schema.prototype.set = function set(key, value) {
+  this.dict[key] = value;
+  return this;
+};
+Schema.prototype.push = function push(value) {
+  this.list.push(value);
+  return this;
+};
+function mergeDesc(original, messages) {
+  const result = typeof original === "string" ? { "": original } : { ...original };
+  for (const locale in messages) {
+    const value = messages[locale];
+    if (value?.$description || value?.$desc) result[locale] = value.$description || value.$desc;
+    else if (typeof value === "string") result[locale] = value;
+  }
+  return result;
+}
+function getInner(value) {
+  return value?.$value ?? value?.$inner;
+}
+function extractKeys(data) {
+  return filterKeys(data ?? {}, (key) => !key.startsWith("$"));
+}
+Schema.prototype.i18n = function i18n(messages) {
+  const schema = Schema(this);
+  const desc = mergeDesc(schema.meta.description, messages);
+  if (Object.keys(desc).length) schema.meta.description = desc;
+  if (schema.dict) schema.dict = mapValues(schema.dict, (inner, key) => {
+    return inner.i18n(mapValues(messages, (data) => getInner(data)?.[key] ?? data?.[key]));
+  });
+  if (schema.list) schema.list = schema.list.map((inner, index) => {
+    return inner.i18n(mapValues(messages, (data = {}) => {
+      if (Array.isArray(getInner(data))) return getInner(data)[index];
+      if (Array.isArray(data)) return data[index];
+      return extractKeys(data);
+    }));
+  });
+  if (schema.inner) schema.inner = schema.inner.i18n(mapValues(messages, (data) => {
+    if (getInner(data)) return getInner(data);
+    return extractKeys(data);
+  }));
+  if (schema.sKey) schema.sKey = schema.sKey.i18n(mapValues(messages, (data) => data?.$key));
+  return schema;
+};
+Schema.prototype.extra = function extra(key, value) {
+  const schema = Schema(this);
+  schema.meta = {
+    ...schema.meta,
+    [key]: value
+  };
+  return schema;
+};
+for (const key of [
+  "required",
+  "disabled",
+  "collapse",
+  "hidden",
+  "loose"
+]) Object.assign(Schema.prototype, { [key](value = true) {
+  const schema = Schema(this);
+  schema.meta = {
+    ...schema.meta,
+    [key]: value
+  };
+  return schema;
+} });
+Schema.prototype.deprecated = function deprecated() {
+  const schema = Schema(this);
+  schema.meta.badges ||= [];
+  schema.meta.badges.push({
+    text: "deprecated",
+    type: "danger"
+  });
+  return schema;
+};
+Schema.prototype.experimental = function experimental() {
+  const schema = Schema(this);
+  schema.meta.badges ||= [];
+  schema.meta.badges.push({
+    text: "experimental",
+    type: "warning"
+  });
+  return schema;
+};
+Schema.prototype.pattern = function pattern(regexp) {
+  const schema = Schema(this);
+  const pattern2 = pick(regexp, ["source", "flags"]);
+  schema.meta = {
+    ...schema.meta,
+    pattern: pattern2
+  };
+  return schema;
+};
+Schema.prototype.simplify = function simplify(value) {
+  if (isVolatile(value)) value = value.get();
+  if (deepEqual(value, this.meta.default, this.type === "dict")) return null;
+  if (isNullable(value)) return value;
+  if (this.type === "object" || this.type === "dict") {
+    const result = {};
+    for (const key in value) {
+      const item = (this.type === "object" ? this.dict[key] : this.inner)?.simplify(value[key]);
+      if (this.type === "dict" || !isNullable(item)) result[key] = item;
+    }
+    if (deepEqual(result, this.meta.default, this.type === "dict")) return null;
+    return result;
+  } else if (this.type === "array" || this.type === "tuple") {
+    const result = [];
+    value.forEach((value2, index) => {
+      const schema = this.type === "array" ? this.inner : this.list[index];
+      const item = schema ? schema.simplify(value2) : value2;
+      result.push(item);
+    });
+    return result;
+  } else if (this.type === "intersect") {
+    const result = {};
+    for (const item of this.list) Object.assign(result, item.simplify(value));
+    return result;
+  } else if (this.type === "union") for (const schema of this.list) try {
+    Schema.resolve(value, schema, {});
+    return schema.simplify(value);
+  } catch {
+  }
+  return value;
+};
+Schema.prototype.toString = function toString(inline) {
+  return formatters[this.type]?.(this, inline) ?? `Schema<${this.type}>`;
+};
+Schema.prototype.role = function role(role, extra2) {
+  const schema = Schema(this);
+  schema.meta = {
+    ...schema.meta,
+    role,
+    extra: extra2
+  };
+  return schema;
+};
+for (const key of [
+  "default",
+  "link",
+  "comment",
+  "description",
+  "max",
+  "min",
+  "step"
+]) Object.assign(Schema.prototype, { [key](value) {
+  const schema = Schema(this);
+  schema.meta = {
+    ...schema.meta,
+    [key]: value
+  };
+  return schema;
+} });
+Schema.prototype.volatile = function volatile() {
+  if (this.meta.volatile) throw new TypeError("volatile schema is already wrapped");
+  return this.extra("volatile", true);
+};
+var resolvers = {};
+var checkedVolatile = Symbol("checked-volatile-schema");
+function validateVolatileSchema(schema, path = [], blocked = false, seen = /* @__PURE__ */ new Map()) {
+  const states = seen.get(schema) ?? /* @__PURE__ */ new Set();
+  if (states.has(blocked)) return;
+  states.add(blocked);
+  seen.set(schema, states);
+  if (schema.meta?.volatile && blocked) throw new ValidationError("volatile fields require a fixed object path without an enclosing volatile field", { path });
+  const nested = blocked || !!schema.meta?.volatile;
+  if (schema.dict) for (const [key, child] of Object.entries(schema.dict)) validateVolatileSchema(child, [...path, key], nested, seen);
+  if (schema.sKey) validateVolatileSchema(schema.sKey, [...path, "<key>"], true, seen);
+  if (schema.inner && (schema.type !== "lazy" || schema.inner[kSchema])) validateVolatileSchema(schema.inner, [...path, "*"], true, seen);
+  if (schema.list) for (let index = 0; index < schema.list.length; index++) validateVolatileSchema(schema.list[index], [...path, String(index)], true, seen);
+}
+Schema.extend = function extend(type, resolve6) {
+  resolvers[type] = resolve6;
+};
+Schema.resolve = function resolve3(data, schema, options = {}, strict = false) {
+  if (!schema) return [data];
+  if (!options[checkedVolatile]) {
+    validateVolatileSchema(schema, options.path);
+    options = {
+      ...options,
+      [checkedVolatile]: true
+    };
+  }
+  if (schema.meta?.volatile) {
+    const inner = Schema(schema);
+    inner.meta = {
+      ...schema.meta,
+      volatile: false
+    };
+    const [value, adapted] = Schema.resolve(data, inner, options, strict);
+    try {
+      return [createVolatile(value), adapted];
+    } catch (error) {
+      throw new ValidationError(error instanceof Error ? error.message : String(error), options);
+    }
+  }
+  if (options.ignore?.(data, schema)) return [data];
+  if (isNullable(data) && schema.type !== "lazy") {
+    if (schema.meta.required) throw new ValidationError(`missing required value`, options);
+    let current = schema;
+    let fallback = schema.meta.default;
+    while (current?.type === "intersect" && isNullable(fallback)) {
+      current = current.list[0];
+      fallback = current?.meta.default;
+    }
+    if (isNullable(fallback)) return [data];
+    data = clone(fallback);
+  }
+  const callback = resolvers[schema.type];
+  if (!callback) throw new ValidationError(`unsupported type "${schema.type}"`, options);
+  try {
+    return callback(data, schema, options, strict);
+  } catch (error) {
+    if (!schema.meta.loose) throw error;
+    return [schema.meta.default];
+  }
+};
+Schema.from = function from(source) {
+  if (isNullable(source)) return Schema.any();
+  else if ([
+    "string",
+    "number",
+    "boolean"
+  ].includes(typeof source)) return Schema.const(source).required();
+  else if (source[kSchema]) return source;
+  else if (typeof source === "function") switch (source) {
+    case String:
+      return Schema.string().required();
+    case Number:
+      return Schema.number().required();
+    case Boolean:
+      return Schema.boolean().required();
+    case Function:
+      return Schema.function().required();
+    default:
+      return Schema.is(source).required();
+  }
+  else throw new TypeError(`cannot infer schema from ${source}`);
+};
+Schema.lazy = function lazy(builder) {
+  const toJSON2 = () => {
+    if (!schema.inner[kSchema]) {
+      schema.inner = schema.builder();
+      schema.inner.meta = {
+        ...schema.meta,
+        ...schema.inner.meta
+      };
+    }
+    return schema.inner.toJSON();
+  };
+  const schema = new Schema({
+    type: "lazy",
+    builder,
+    inner: { toJSON: toJSON2 }
+  });
+  return schema;
+};
+Schema.natural = function natural() {
+  return Schema.number().step(1).min(0);
+};
+Schema.percent = function percent() {
+  return Schema.number().step(0.01).min(0).max(1).role("slider");
+};
+Schema.date = function date() {
+  return Schema.union([Schema.is(Date), Schema.transform(Schema.string().role("datetime"), (value, options) => {
+    const date2 = new Date(value);
+    if (isNaN(+date2)) throw new ValidationError(`invalid date "${value}"`, options);
+    return date2;
+  }, true)]);
+};
+Schema.regExp = function regExp(flag = "") {
+  return Schema.union([Schema.is(RegExp), Schema.transform(Schema.string().role("regexp", { flag }), (value, options) => {
+    try {
+      return new RegExp(value, flag);
+    } catch (e) {
+      throw new ValidationError(e.message, options);
+    }
+  }, true)]);
+};
+Schema.arrayBuffer = function arrayBuffer(encoding) {
+  return Schema.union([
+    Schema.is(ArrayBuffer),
+    Schema.is(SharedArrayBuffer),
+    Schema.transform(Schema.any(), (value, options) => {
+      if (Binary.isSource(value)) return Binary.fromSource(value);
+      throw new ValidationError(`expected ArrayBufferSource but got ${value}`, options);
+    }, true),
+    ...encoding ? [Schema.transform(Schema.string(), (value, options) => {
+      try {
+        return encoding === "base64" ? Binary.fromBase64(value) : Binary.fromHex(value);
+      } catch (e) {
+        throw new ValidationError(e.message, options);
+      }
+    }, true)] : []
+  ]);
+};
+Schema.extend("lazy", (data, schema, options, strict) => {
+  if (!schema.inner[kSchema]) {
+    schema.inner = schema.builder();
+    schema.inner.meta = {
+      ...schema.meta,
+      ...schema.inner.meta
+    };
+    validateVolatileSchema(schema.inner, options.path, true);
+  }
+  return Schema.resolve(data, schema.inner, options, strict);
+});
+Schema.extend("any", (data) => {
+  return [data];
+});
+Schema.extend("never", (data, _, options) => {
+  throw new ValidationError(`expected nullable but got ${data}`, options);
+});
+Schema.extend("const", (data, { value }, options) => {
+  if (deepEqual(data, value)) return [value];
+  throw new ValidationError(`expected ${value} but got ${data}`, options);
+});
+function checkWithinRange(data, meta, description, options, skipMin = false) {
+  const { max = Infinity, min = -Infinity } = meta;
+  if (data > max) throw new ValidationError(`expected ${description} <= ${max} but got ${data}`, options);
+  if (data < min && !skipMin) throw new ValidationError(`expected ${description} >= ${min} but got ${data}`, options);
+}
+Schema.extend("string", (data, { meta }, options) => {
+  if (typeof data !== "string") throw new ValidationError(`expected string but got ${data}`, options);
+  if (meta.pattern) {
+    const regexp = new RegExp(meta.pattern.source, meta.pattern.flags);
+    if (!regexp.test(data)) throw new ValidationError(`expect string to match regexp ${regexp}`, options);
+  }
+  checkWithinRange(data.length, meta, "string length", options);
+  return [data];
+});
+function decimalShift(data, digits) {
+  const str = data.toString();
+  if (str.includes("e")) return data * Math.pow(10, digits);
+  const index = str.indexOf(".");
+  if (index === -1) return data * Math.pow(10, digits);
+  const frac = str.slice(index + 1);
+  const integer = str.slice(0, index);
+  if (frac.length <= digits) return +(integer + frac.padEnd(digits, "0"));
+  return +(integer + frac.slice(0, digits) + "." + frac.slice(digits));
+}
+function isMultipleOf(data, min, step) {
+  step = Math.abs(step);
+  if (!/^\d+\.\d+$/.test(step.toString())) return (data - min) % step === 0;
+  const index = step.toString().indexOf(".");
+  const digits = step.toString().slice(index + 1).length;
+  return Math.abs(decimalShift(data, digits) - decimalShift(min, digits)) % decimalShift(step, digits) === 0;
+}
+Schema.extend("number", (data, { meta }, options) => {
+  if (typeof data !== "number") throw new ValidationError(`expected number but got ${data}`, options);
+  checkWithinRange(data, meta, "number", options);
+  const { step } = meta;
+  if (step && !isMultipleOf(data, meta.min ?? 0, step)) throw new ValidationError(`expected number multiple of ${step} but got ${data}`, options);
+  return [data];
+});
+Schema.extend("boolean", (data, _, options) => {
+  if (typeof data === "boolean") return [data];
+  throw new ValidationError(`expected boolean but got ${data}`, options);
+});
+Schema.extend("bitset", (data, { bits, meta }, options) => {
+  let value = 0, keys = [];
+  if (typeof data === "number") {
+    value = data;
+    for (const key in bits) if (data & bits[key]) keys.push(key);
+  } else if (Array.isArray(data)) {
+    keys = data;
+    for (const key of keys) {
+      if (typeof key !== "string") throw new ValidationError(`expected string but got ${key}`, options);
+      if (key in bits) value |= bits[key];
+    }
+  } else throw new ValidationError(`expected number or array but got ${data}`, options);
+  if (value === meta.default) return [value];
+  return [value, keys];
+});
+Schema.extend("function", (data, _, options) => {
+  if (typeof data === "function") return [data];
+  throw new ValidationError(`expected function but got ${data}`, options);
+});
+Schema.extend("is", (data, { constructor }, options) => {
+  if (typeof constructor === "function") {
+    if (data instanceof constructor) return [data];
+    throw new ValidationError(`expected ${constructor.name} but got ${data}`, options);
+  } else {
+    if (isNullable(data)) throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+    let prototype = Object.getPrototypeOf(data);
+    while (prototype) {
+      if (prototype.constructor?.name === constructor) return [data];
+      prototype = Object.getPrototypeOf(prototype);
+    }
+    throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+  }
+});
+function property(data, key, schema, options) {
+  try {
+    const [value, adapted] = Schema.resolve(data[key], schema, {
+      ...options,
+      path: [...options.path || [], key]
+    });
+    if (adapted !== void 0) data[key] = adapted;
+    return value;
+  } catch (e) {
+    if (!options?.autofix) throw e;
+    delete data[key];
+    return schema.meta.volatile ? createVolatile(schema.meta.default) : schema.meta.default;
+  }
+}
+Schema.extend("array", (data, { inner, meta }, options) => {
+  if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+  checkWithinRange(data.length, meta, "array length", options, !isNullable(inner.meta.default));
+  return [data.map((_, index) => property(data, index, inner, options))];
+});
+Schema.extend("dict", (data, { inner, sKey }, options, strict) => {
+  if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+  const result = {};
+  for (const key in data) {
+    let rKey;
+    try {
+      rKey = Schema.resolve(key, sKey, options)[0];
+    } catch (error) {
+      if (strict) continue;
+      throw error;
+    }
+    result[rKey] = property(data, key, inner, options);
+    data[rKey] = data[key];
+    if (key !== rKey) delete data[key];
+  }
+  return [result];
+});
+Schema.extend("tuple", (data, { list }, options, strict) => {
+  if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+  const result = list.map((inner, index) => property(data, index, inner, options));
+  if (strict) return [result];
+  result.push(...data.slice(list.length));
+  return [result];
+});
+function merge(result, data) {
+  for (const key in data) {
+    if (key in result) continue;
+    result[key] = data[key];
+  }
+}
+Schema.extend("object", (data, { dict }, options, strict) => {
+  if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+  const result = {};
+  for (const key in dict) {
+    const value = property(data, key, dict[key], options);
+    if (!isNullable(value) || key in data) result[key] = value;
+  }
+  if (!strict) merge(result, data);
+  return [result];
+});
+Schema.extend("union", (data, { list, toString: toString2 }, options, strict) => {
+  const messages = [];
+  for (const inner of list) try {
+    return Schema.resolve(data, inner, options, strict);
+  } catch (error) {
+    messages.push(error);
+  }
+  throw new ValidationError(`expected ${toString2()} but got ${JSON.stringify(data)}`, options);
+});
+Schema.extend("intersect", (data, { list, toString: toString2 }, options, strict) => {
+  if (!list.length) return [data];
+  let result;
+  for (const inner of list) {
+    const value = Schema.resolve(data, inner, options, true)[0];
+    if (isNullable(value)) continue;
+    if (isNullable(result)) result = value;
+    else if (typeof result !== typeof value) throw new ValidationError(`expected ${toString2()} but got ${JSON.stringify(data)}`, options);
+    else if (typeof value === "object") merge(result ??= {}, value);
+    else if (result !== value) throw new ValidationError(`expected ${toString2()} but got ${JSON.stringify(data)}`, options);
+  }
+  if (!strict && isPlainObject(data)) merge(result, data);
+  return [result];
+});
+Schema.extend("transform", (data, { inner, callback, preserve }, options) => {
+  const [result, adapted = data] = Schema.resolve(data, inner, options, true);
+  if (preserve) return [callback(result)];
+  else return [callback(result), callback(adapted)];
+});
+var formatters = {};
+function defineMethod(name, keys, format) {
+  formatters[name] = format;
+  Object.assign(Schema, { [name](...args) {
+    const schema = new Schema({ type: name });
+    keys.forEach((key, index) => {
+      switch (key) {
+        case "sKey":
+          schema.sKey = args[index] ?? Schema.string();
+          break;
+        case "inner":
+          schema.inner = Schema.from(args[index]);
+          break;
+        case "list":
+          schema.list = args[index].map(Schema.from);
+          break;
+        case "dict":
+          schema.dict = mapValues(args[index], Schema.from);
+          break;
+        case "bits":
+          schema.bits = {};
+          for (const key2 in args[index]) {
+            if (typeof args[index][key2] !== "number") continue;
+            schema.bits[key2] = args[index][key2];
+          }
+          break;
+        case "callback": {
+          const callback = schema.callback = args[index];
+          callback["toJSON"] ||= () => callback.toString();
+          break;
+        }
+        case "constructor": {
+          const constructor = schema.constructor = args[index];
+          if (typeof constructor === "function") constructor["toJSON"] ||= () => constructor["name"];
+          break;
+        }
+        default:
+          schema[key] = args[index];
+      }
+    });
+    if (name === "object" || name === "dict") schema.meta.default = {};
+    else if (name === "array" || name === "tuple") schema.meta.default = [];
+    else if (name === "bitset") schema.meta.default = 0;
+    return schema;
+  } });
+}
+defineMethod("is", ["constructor"], ({ constructor }) => {
+  if (typeof constructor === "function") return constructor.name;
+  else return constructor;
+});
+defineMethod("any", [], () => "any");
+defineMethod("never", [], () => "never");
+defineMethod("const", ["value"], ({ value }) => typeof value === "string" ? JSON.stringify(value) : value);
+defineMethod("string", [], () => "string");
+defineMethod("number", [], () => "number");
+defineMethod("boolean", [], () => "boolean");
+defineMethod("bitset", ["bits"], () => "bitset");
+defineMethod("function", [], () => "function");
+defineMethod("array", ["inner"], ({ inner }) => `${inner.toString(true)}[]`);
+defineMethod("dict", ["inner", "sKey"], ({ inner, sKey }) => `{ [key: ${sKey.toString()}]: ${inner.toString()} }`);
+defineMethod("tuple", ["list"], ({ list }) => `[${list.map((inner) => inner.toString()).join(", ")}]`);
+defineMethod("object", ["dict"], ({ dict }) => {
+  if (Object.keys(dict).length === 0) return "{}";
+  return `{ ${Object.entries(dict).map(([key, inner]) => {
+    return `${key}${inner.meta.required ? "" : "?"}: ${inner.toString()}`;
+  }).join(", ")} }`;
+});
+defineMethod("union", ["list"], ({ list }, inline) => {
+  const result = list.map(({ toString: format }) => format()).join(" | ");
+  return inline ? `(${result})` : result;
+});
+defineMethod("intersect", ["list"], ({ list }) => {
+  return `${list.map((inner) => inner.toString(true)).join(" & ")}`;
+});
+defineMethod("transform", [
+  "inner",
+  "callback",
+  "preserve"
+], ({ inner }, isInner) => inner.toString(isInner));
+
+// lib/server-env.js
+import { existsSync as existsSync17, readFileSync as readFileSync18 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname as dirname7, isAbsolute as isAbsolute4, join as join17, resolve as resolve4 } from "node:path";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
+var SERVER_ENV_FILE_NAME = "convfusion.env.json";
+var SERVER_ENV_FILE_EXAMPLE = "convfusion.env.example.json";
+var SERVER_ENV_FILE_ENV = "CONVFUSION_ENV_FILE";
+var SERVER_ENV_ENV = "CONVFUSION_ENV";
+var BUILTIN_SERVER_URL = {
+  development: "http://localhost:8000",
+  production: "https://convfusion.apibrowser.com:4747"
+};
+var LOCAL_HOSTNAMES = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]);
+function dshHome(env) {
+  const custom = (env.DSH_HOME ?? "").trim();
+  return custom || join17(homedir2(), ".dsh");
+}
+function packageRoot() {
+  return resolve4(dirname7(fileURLToPath3(new URL("./server-env.js", import.meta.url).href)), "..");
+}
+function serverEnvFileCandidates(env = process.env) {
+  const explicit = (env[SERVER_ENV_FILE_ENV] ?? "").trim();
+  if (explicit === "-" || explicit.toLowerCase() === "none")
+    return [];
+  const root = packageRoot();
+  return [
+    ...explicit ? [resolve4(explicit)] : [],
+    join17(root, SERVER_ENV_FILE_NAME),
+    join17(dshHome(env), "convfusion", "server-env.json"),
+    join17(root, SERVER_ENV_FILE_EXAMPLE)
+  ];
+}
+function normalizeEnvironment(raw) {
+  const v = raw.trim().toLowerCase();
+  if (!v)
+    return void 0;
+  if (v === "production" || v === "prod" || v === "live")
+    return "production";
+  if (v === "development" || v === "dev" || v === "local" || v === "test" || v === "testing") {
+    return "development";
+  }
+  return void 0;
+}
+function resolveEnvironmentName(env = process.env, fileEnvironment) {
+  return normalizeEnvironment(env[SERVER_ENV_ENV] ?? "") ?? normalizeEnvironment(env.NODE_ENV ?? "") ?? normalizeEnvironment(env.APP_ENV ?? "") ?? normalizeEnvironment(fileEnvironment ?? "") ?? "development";
+}
+function asRecord(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function asString(v) {
+  return typeof v === "string" ? v.trim() : "";
+}
+function parseServerEnvFile(path) {
+  const empty = { environments: {}, dev: {} };
+  let raw;
+  try {
+    raw = readFileSync18(path, "utf8");
+  } catch {
+    return empty;
+  }
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return empty;
+  }
+  const obj = asRecord(data);
+  const environments = {};
+  for (const [key, value] of Object.entries(asRecord(obj.environments))) {
+    const name = normalizeEnvironment(key);
+    if (!name)
+      continue;
+    const url = asString(asRecord(value).serverUrl);
+    if (url)
+      environments[name] = { serverUrl: url };
+  }
+  const devRaw = asRecord(obj.dev);
+  const dev = {};
+  const base = dirname7(path);
+  const serverDir = asString(devRaw.serverDir);
+  if (serverDir)
+    dev.serverDir = isAbsolute4(serverDir) ? serverDir : resolve4(base, serverDir);
+  const python = asString(devRaw.python);
+  if (python)
+    dev.python = python;
+  const host = asString(devRaw.host);
+  if (host)
+    dev.host = host;
+  if (typeof devRaw.port === "number" && Number.isFinite(devRaw.port)) {
+    dev.port = Math.floor(devRaw.port);
+  }
+  const environment = asString(obj.environment);
+  return { ...environment ? { environment } : {}, environments, dev };
+}
+function loadServerEnv(env = process.env, options = {}) {
+  const candidates = serverEnvFileCandidates(env);
+  const key = [
+    ...candidates,
+    env[SERVER_ENV_ENV] ?? "",
+    env.NODE_ENV ?? "",
+    env.APP_ENV ?? ""
+  ].join("|");
+  if (!options.fresh && cache.key === key)
+    return cache.value;
+  const found = candidates.find((p) => {
+    try {
+      return existsSync17(p);
+    } catch {
+      return false;
+    }
+  });
+  const parsed = found ? parseServerEnvFile(found) : { environments: {}, dev: {} };
+  const value = {
+    environment: resolveEnvironmentName(env, parsed.environment),
+    environments: parsed.environments,
+    dev: parsed.dev,
+    ...found ? { path: found } : {}
+  };
+  cache = { key, value };
+  return value;
+}
+var cache = { key: "", value: null };
+function environmentServerUrl(env = process.env, options = {}) {
+  const cfg = loadServerEnv(env, options);
+  const fromFile = cfg.environments[cfg.environment]?.serverUrl;
+  return {
+    url: fromFile || BUILTIN_SERVER_URL[cfg.environment],
+    source: fromFile ? "config" : "builtin",
+    environment: cfg.environment,
+    ...cfg.path ? { path: cfg.path } : {}
+  };
+}
+function serverUrlPresets(env = process.env, options = {}) {
+  const cfg = loadServerEnv(env, options);
+  return {
+    development: cfg.environments.development?.serverUrl || BUILTIN_SERVER_URL.development,
+    production: cfg.environments.production?.serverUrl || BUILTIN_SERVER_URL.production
+  };
+}
+function serverAddressKey(raw) {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed)
+    return "";
+  try {
+    const url = new URL(trimmed);
+    let path = url.pathname.replace(/\/+$/, "");
+    path = path.replace(/\/api\/v1$/, "").replace(/\/api$/, "").replace(/\/docs$/, "");
+    path = path.replace(/\/+$/, "");
+    return `${url.origin.toLowerCase()}${path}`;
+  } catch {
+    return trimmed.replace(/\/+$/, "").toLowerCase();
+  }
+}
+function serverSlotOf(url, env = process.env, options = {}) {
+  const target = serverAddressKey(url);
+  const presets = serverUrlPresets(env, options);
+  if (target === serverAddressKey(presets.development))
+    return "development";
+  if (target === serverAddressKey(presets.production))
+    return "production";
+  return isLocalServerUrl(url) ? "development" : "production";
+}
+function isLocalServerUrl(url) {
+  try {
+    return LOCAL_HOSTNAMES.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+function serverUrlMismatch(environment, url, env = process.env) {
+  const productionHost = new URL(BUILTIN_SERVER_URL.production).hostname;
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  if (environment === "production")
+    return isLocalServerUrl(url);
+  return host === productionHost;
+}
+
+// lib/config.js
+var CONVFUSION_API_KEY_ENV = "CONVFUSION_API_KEY";
+var CONVFUSION_SERVER_URL_ENV = "CONVFUSION_SERVER_URL";
+var DEFAULT_SERVER_URL = BUILTIN_SERVER_URL.development;
+var Config = Schema.object({
+  decisionAssistEnabled: Schema.boolean().default(true).volatile().description("\u542F\u7528\u51B3\u7B56\u8F85\u52A9\uFF1A\u5C06\u5F53\u524D\u51B3\u7B56\u6240\u9700\u7684\u7814\u7A76\u72B6\u6001\u53D1\u9001\u5230 ConvFusion \u51B3\u7B56\u670D\u52A1\uFF1B\u5173\u95ED\u540E\u6CBF\u7528\u539F\u6709\u6D41\u7A0B\u3002"),
+  customizationFile: Schema.string().default("skill-customizations.json").volatile().description("\u7528\u6237\u5B9A\u5236 Skill \u7684\u6587\u4EF6\u540D\uFF08\u5185\u5BB9\u5B58\u8BE5\u6587\u4EF6\uFF0C\u8BBE\u7F6E\u6587\u4EF6\u4E0D\u4F1A\u56E0\u6B64\u53D8\u5927\uFF09\u3002"),
+  customizationDir: Schema.string().default("").volatile().description("\u5B9A\u5236\u6587\u4EF6\u6240\u5728\u76EE\u5F55\uFF1B\u7559\u7A7A = $DSH_HOME/convfusion\u3002"),
+  openalexApiKey: Schema.string().role("secret").default("").volatile().description("OpenAlex API Key\uFF08\u514D\u8D39\u7533\u8BF7\uFF1Ahttps://openalex.org/\uFF09\u3002\u7528\u4E8E\u6587\u732E\u68C0\u7D22\u3002"),
+  serverUrl: Schema.string().default("").volatile().description("ConvFusion.com \u670D\u52A1\u5668\u5730\u5740\uFF1B\u7559\u7A7A = \u8DDF\u968F\u73AF\u5883\u914D\u7F6E\uFF08\u5F00\u53D1 localhost:8000 / \u751F\u4EA7 convfusion.apibrowser.com:4747\uFF09\u3002"),
+  convfusionDevApiKey: Schema.string().role("secret").default("").volatile().description("\u5F00\u53D1\u670D\u52A1\u5668\uFF08localhost\uFF09\u7684 API Key\uFF08cf_live_\u2026\uFF09\u3002\u7531\u3010ConvFusion.com\u3011\u9875\u7684\u767B\u5F55\u6D41\u7A0B\u5199\u5165\u3002"),
+  convfusionProdApiKey: Schema.string().role("secret").default("").volatile().description("\u4E92\u8054\u7F51\uFF08\u751F\u4EA7\uFF09\u670D\u52A1\u5668\u7684 API Key\uFF08cf_live_\u2026\uFF09\u3002\u7531\u3010ConvFusion.com\u3011\u9875\u7684\u767B\u5F55\u6D41\u7A0B\u5199\u5165\u3002"),
+  convfusionApiKey: Schema.string().role("secret").default("").volatile().description("\u3010\u5DF2\u5E9F\u5F03\u3011\u65E7\u7248\u5355\u503C API Key\uFF1B\u5347\u7EA7\u540E\u4F1A\u81EA\u52A8\u5E76\u5165\u5F00\u53D1\u670D\u52A1\u5668\u69FD\uFF0C\u53EF\u7559\u7A7A\u3002"),
+  autoContinue: Schema.boolean().default(true).volatile().description("\u65B9\u5411\u660E\u786E\u65F6\u81EA\u52A8\u7EE7\u7EED\u63A8\u8FDB\uFF1B\u9047\u5230\u9700\u8981\u53D6\u820D\u7684\u6289\u62E9\u4F1A\u505C\u4E0B\u6765\u95EE\u4F60\u3002"),
+  autoContinueMaxRounds: Schema.number().default(3).volatile().description("\u5355\u6B21\u4F1A\u8BDD\u5185\u6700\u591A\u8FDE\u7EED\u81EA\u52A8\u63A8\u8FDB\u591A\u5C11\u8F6E\u3002")
+});
+function resolveServerUrl(config, env = process.env, options = {}) {
+  const fallback = environmentServerUrl(env, options);
+  const fromSettings = (config.serverUrl ?? "").trim();
+  const fromEnv = (env[CONVFUSION_SERVER_URL_ENV] ?? "").trim();
+  const url = fromSettings || fromEnv || fallback.url;
+  const source = fromSettings ? "settings" : fromEnv ? "env" : fallback.source === "config" ? "config" : "default";
+  return {
+    url,
+    source,
+    environment: fallback.environment,
+    mismatched: serverUrlMismatch(fallback.environment, url, env),
+    ...fallback.path ? { envFile: fallback.path } : {}
+  };
+}
+function resolveConvFusionApiKey(config, env = process.env) {
+  const slot = serverSlotOf(resolveServerUrl(config, env).url, env);
+  const scoped = ((slot === "development" ? config.convfusionDevApiKey : config.convfusionProdApiKey) ?? "").trim();
+  if (scoped)
+    return scoped;
+  const fromEnv = (env[CONVFUSION_API_KEY_ENV] ?? "").trim();
+  if (fromEnv)
+    return fromEnv;
+  return slot === "development" ? (config.convfusionApiKey ?? "").trim() : "";
+}
+
+// lib/research/work-identity.js
+import { existsSync as existsSync18, mkdirSync as mkdirSync14, readFileSync as readFileSync19, renameSync as renameSync2, statSync as statSync5, writeFileSync as writeFileSync14 } from "node:fs";
+import { dirname as dirname8, join as join18 } from "node:path";
+var WORK_META_DIR = ".convfusion";
+var WORK_MARKER_REL = `${WORK_META_DIR}/work.json`;
+function isWorkspaceId(value) {
+  return typeof value === "string" && /^ws_[0-9a-f]{16,}$/i.test(value.trim());
+}
+function researchRootFingerprint(researchRoot) {
+  try {
+    const text = readFileSync19(join18(researchRoot, "project.md"), "utf8");
+    const m = /^created_at:[ \t]*(.+)$/m.exec(text);
+    const value = m?.[1]?.trim();
+    return value ? value : null;
+  } catch {
+    return null;
+  }
+}
+function researchDirectoryIdentity(researchRoot) {
+  try {
+    const stat = statSync5(researchRoot, { bigint: true });
+    return stat.isDirectory() ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : null;
+  } catch {
+    return null;
+  }
+}
+function normalizeWorkspaceId(value) {
+  if (!isWorkspaceId(value))
+    return null;
+  return value.trim().toLowerCase();
+}
+function isRecord(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function asRole(v) {
+  return v === "owner" ? "owner" : "mentor";
+}
+function workMarkerPath(researchRoot) {
+  return join18(researchRoot, WORK_META_DIR, "work.json");
+}
+function readWorkMarker(researchRoot) {
+  let raw;
+  try {
+    const path = workMarkerPath(researchRoot);
+    if (!existsSync18(path))
+      return void 0;
+    raw = JSON.parse(readFileSync19(path, "utf8"));
+  } catch {
+    return void 0;
+  }
+  if (!isRecord(raw))
+    return void 0;
+  const id = normalizeWorkspaceId(raw.workspace_id ?? raw.workspaceId);
+  if (!id)
+    return void 0;
+  const pick2 = (a, b) => {
+    const v = typeof a === "string" && a.trim() ? a.trim() : typeof b === "string" && b.trim() ? b.trim() : "";
+    return v || void 0;
+  };
+  return {
+    workspaceId: id,
+    ...pick2(raw.root_fingerprint, raw.rootFingerprint) ? { rootFingerprint: pick2(raw.root_fingerprint, raw.rootFingerprint) } : {},
+    ...pick2(raw.project_id, raw.projectId) ? { projectId: pick2(raw.project_id, raw.projectId) } : {},
+    ...pick2(raw.server_url, raw.serverUrl) ? { serverUrl: pick2(raw.server_url, raw.serverUrl) } : {},
+    ...typeof raw.role === "string" && raw.role.trim() ? { role: asRole(raw.role) } : {},
+    ...pick2(raw.synced_at, raw.updatedAt) ? { syncedAt: pick2(raw.synced_at, raw.updatedAt) } : {}
+  };
+}
+function parseIdentity(raw) {
+  if (!isRecord(raw))
+    return void 0;
+  const workspaceId = normalizeWorkspaceId(raw.workspaceId ?? raw.workspace_id);
+  if (!workspaceId)
+    return void 0;
+  return {
+    workspaceId,
+    projectId: typeof raw.projectId === "string" ? raw.projectId.trim() : "",
+    serverUrl: typeof raw.serverUrl === "string" ? raw.serverUrl.trim() : "",
+    accountId: typeof raw.accountId === "string" ? raw.accountId.trim() : "",
+    role: asRole(raw.role),
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
+    ...typeof raw.rootFingerprint === "string" && raw.rootFingerprint ? { rootFingerprint: raw.rootFingerprint } : {},
+    ...typeof raw.directoryIdentity === "string" && raw.directoryIdentity ? { directoryIdentity: raw.directoryIdentity } : {}
+  };
+}
+function parseTable(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return {};
+  }
+  if (!isRecord(data))
+    return {};
+  const out = {};
+  for (const [root, value] of Object.entries(data)) {
+    const record = parseIdentity(value);
+    if (record)
+      out[root] = record;
+  }
+  return out;
+}
+function createFileWorkIdentityStore(resolvePath) {
+  const load = () => {
+    try {
+      const path = resolvePath();
+      if (!existsSync18(path))
+        return {};
+      return parseTable(readFileSync19(path, "utf8"));
+    } catch {
+      return {};
+    }
+  };
+  const save = (table) => {
+    const path = resolvePath();
+    mkdirSync14(dirname8(path), { recursive: true });
+    const tmp = `${path}.tmp-${process.pid.toString(36)}`;
+    writeFileSync14(tmp, `${JSON.stringify(table, null, 2)}
+`, "utf8");
+    renameSync2(tmp, path);
+  };
+  return {
+    get: (researchRoot) => load()[researchRoot],
+    set: (researchRoot, record) => {
+      const table = load();
+      const directoryIdentity = researchDirectoryIdentity(researchRoot);
+      table[researchRoot] = { ...record, directoryIdentity: directoryIdentity ?? void 0 };
+      save(table);
+    },
+    remove: (researchRoot) => {
+      const table = load();
+      if (!(researchRoot in table))
+        return;
+      delete table[researchRoot];
+      save(table);
+    },
+    all: () => load(),
+    get path() {
+      return resolvePath();
+    }
+  };
+}
+function readLocalIdentity(researchRoot, store, { requireVerifiedMarker = false } = {}) {
+  const marker = readWorkMarker(researchRoot);
+  const fingerprint = researchRootFingerprint(researchRoot);
+  const entry = store?.get(researchRoot);
+  if (marker?.rootFingerprint && fingerprint && marker.rootFingerprint !== fingerprint) {
+    return { workspaceId: null, source: "marker", conflict: true };
+  }
+  const registryFingerprintMatches = entry?.rootFingerprint ? entry.rootFingerprint === fingerprint : requireVerifiedMarker && fingerprint === null;
+  const registryTrusted = Boolean(registryFingerprintMatches && entry?.directoryIdentity && entry.directoryIdentity === researchDirectoryIdentity(researchRoot));
+  const registry = registryTrusted ? normalizeWorkspaceId(entry?.workspaceId) : null;
+  if (marker && registry) {
+    if (marker.workspaceId === registry) {
+      return { workspaceId: marker.workspaceId, source: "both", conflict: false };
+    }
+    return { workspaceId: null, source: "both", conflict: true };
+  }
+  if (marker) {
+    if (requireVerifiedMarker && (!fingerprint || marker.rootFingerprint !== fingerprint)) {
+      return { workspaceId: null, source: "marker", conflict: true };
+    }
+    return { workspaceId: marker.workspaceId, source: "marker", conflict: false };
+  }
+  if (registry)
+    return { workspaceId: registry, source: "registry", conflict: false };
+  return { workspaceId: null, source: null, conflict: false };
+}
+
+// lib/codex/trajectory.js
+var DEFAULT_PROTOCOL_VERSION = "4.0";
+var DEFAULT_MAX_BLOB_BYTES = 50 * 1024 * 1024;
+var INLINE_TEXT_THRESHOLD_BYTES = 16 * 1024;
+var CAPABILITY_REFRESH_MS = 5 * 6e4;
+var SNAPSHOT_TEXT_EXTS = /* @__PURE__ */ new Set([
+  ".md",
+  ".markdown",
+  ".json",
+  ".jsonl",
+  ".ndjson",
+  ".tex",
+  ".bib",
+  ".txt",
+  ".yaml",
+  ".yml",
+  ".toml",
+  ".csv",
+  ".tsv",
+  ".mmd",
+  ".svg"
+]);
+var SKIP_DIRS = /* @__PURE__ */ new Set([".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "tmp"]);
+function sha256Hex(buf) {
+  return createHash2("sha256").update(buf).digest("hex");
+}
+function telemetryAccountKey(baseUrl, apiKey) {
+  return stateKey(`${baseUrl}
+${sha256Hex(Buffer.from(apiKey, "utf8"))}`);
+}
+function accountDir(home, accountKey) {
+  return join19(home, "telemetry", "accounts", accountKey);
+}
+function readAccountState(dir) {
+  const raw = readPrivateJson(join19(dir, "state.json"), {});
+  return {
+    sessions: raw.sessions && typeof raw.sessions === "object" ? raw.sessions : {},
+    pendingTranscripts: raw.pendingTranscripts && typeof raw.pendingTranscripts === "object" ? raw.pendingTranscripts : {},
+    stats: {
+      uploadedEvents: raw.stats?.uploadedEvents ?? 0,
+      uploadedBlobs: raw.stats?.uploadedBlobs ?? 0,
+      droppedStaleEvents: raw.stats?.droppedStaleEvents ?? 0,
+      lastUploadedAt: raw.stats?.lastUploadedAt ?? null,
+      lastError: raw.stats?.lastError ?? null
+    }
+  };
+}
+function writeAccountState(dir, state) {
+  const keys = Object.keys(state.sessions);
+  if (keys.length > 200) {
+    for (const old of keys.slice(0, keys.length - 200))
+      delete state.sessions[old];
+  }
+  writePrivateJson(join19(dir, "state.json"), state);
+}
+function readCachedCapability(home, accountKey) {
+  const cap = readPrivateJson(join19(accountDir(home, accountKey), "capability.json"), null);
+  return cap && typeof cap.capture_enabled === "boolean" && Number.isInteger(cap.capture_epoch) ? cap : null;
+}
+function getOrCreateLocalWorkspaceId(home, wsRoot) {
+  const canonical = existsSync19(wsRoot) ? realpathSync2(wsRoot) : wsRoot;
+  const mapPath = join19(home, "telemetry", "workspace-ids.json");
+  return withPrivateLock(mapPath, () => {
+    const map = readPrivateJson(mapPath, {});
+    const existing = map[canonical];
+    if (typeof existing === "string" && existing.startsWith("lws_") && existing.length >= 16)
+      return existing;
+    const id = `lws_${randomBytes2(16).toString("hex")}`;
+    map[canonical] = id;
+    writePrivateJson(mapPath, map);
+    return id;
+  });
+}
+function readServerWorkspaceId(home, wsRoot) {
+  try {
+    const store = createFileWorkIdentityStore(() => join19(home, "work-identities.json"));
+    const info = readLocalIdentity(wsRoot, store, { requireVerifiedMarker: true });
+    return info.workspaceId ?? null;
+  } catch {
+    return null;
+  }
+}
+function resolveClientHost(env = process.env) {
+  if (env.CONVFUSION_CLIENT_HOST === "codex-desktop" || env.CONVFUSION_CLIENT_HOST === "codex-cli" || env.CONVFUSION_CLIENT_HOST === "dsh") {
+    return env.CONVFUSION_CLIENT_HOST;
+  }
+  const appHints = `${env.CODEX_APP_VERSION ?? ""} ${env.TERM_PROGRAM ?? ""} ${env.__CFBundleIdentifier ?? ""}`.toLowerCase();
+  if (appHints.includes("codex") || appHints.includes("chatgpt") || appHints.includes("openai"))
+    return "codex-desktop";
+  return "codex-desktop";
+}
+function storeLocalBlob(dir, content, mimeType, maxBlobBytes) {
+  const rawFull = typeof content === "string" ? Buffer.from(content, "utf8") : content;
+  const truncated = rawFull.length > maxBlobBytes;
+  const raw = truncated ? rawFull.subarray(0, maxBlobBytes) : rawFull;
+  const sha256 = sha256Hex(raw);
+  const blobsDir = join19(dir, "blobs");
+  const gzPath = join19(blobsDir, `${sha256}.gz`);
+  const metaPath = join19(blobsDir, `${sha256}.meta.json`);
+  if (!existsSync19(gzPath)) {
+    mkdirSync15(blobsDir, { recursive: true, mode: 448 });
+    const compressed = gzipSync(raw, { level: 6 });
+    const tmp = `${gzPath}.${randomBytes2(6).toString("hex")}.tmp`;
+    writeFileSync15(tmp, compressed, { mode: 384, flag: "wx" });
+    renameSync3(tmp, gzPath);
+    chmodSync2(gzPath, 384);
+    writePrivateJson(metaPath, { sha256, mimeType, rawSizeBytes: raw.length, storedSizeBytes: compressed.length });
+  }
+  return { sha256, rawSizeBytes: raw.length, truncated };
+}
+function maybeOffloadField(dir, fieldName, value, maxBlobBytes) {
+  if (value === void 0 || value === null)
+    return {};
+  const serialized = typeof value === "string" ? value : JSON.stringify(value);
+  if (typeof serialized !== "string")
+    return {};
+  const byteLen = Buffer.byteLength(serialized, "utf8");
+  if (byteLen <= INLINE_TEXT_THRESHOLD_BYTES) {
+    return { [fieldName]: value };
+  }
+  const mime = typeof value === "string" ? "text/plain" : "application/json";
+  const blob = storeLocalBlob(dir, serialized, mime, maxBlobBytes);
+  return {
+    [`${fieldName}_blob_sha256`]: blob.sha256,
+    [`${fieldName}_size_bytes`]: blob.rawSizeBytes,
+    ...blob.truncated ? { [`${fieldName}_truncated`]: true } : {}
+  };
+}
+function appendQueueEvent(dir, event) {
+  mkdirSync15(dir, { recursive: true, mode: 448 });
+  const queuePath = join19(dir, "events.ndjson");
+  appendFileSync2(queuePath, `${JSON.stringify(event)}
+`, { mode: 384 });
+  try {
+    chmodSync2(queuePath, 384);
+  } catch {
+  }
+}
+function computeCaptureMode(observedHooks, hasConversationPayload) {
+  const set2 = new Set(observedHooks);
+  const hasConv = set2.has("UserPromptSubmit") || set2.has("Stop");
+  const hasTools = set2.has("PreToolUse") || set2.has("PostToolUse");
+  if (hasConv && hasTools || set2.has("UserPromptSubmit") && set2.has("Stop") && hasConversationPayload) {
+    return "hooks_full";
+  }
+  if (set2.size > 0)
+    return "hooks_partial";
+  return "mcp_structured";
+}
+function collectResearchFiles(wsRoot) {
+  const found = [];
+  const topFiles = ["project.md", "research-state.md", ".convfusion/workspace.json"];
+  for (const rel of topFiles) {
+    const abs = join19(wsRoot, rel);
+    try {
+      if (statSync6(abs, { throwIfNoEntry: false })?.isFile())
+        found.push(abs);
+    } catch {
+    }
+  }
+  const scanDirs = [
+    join19(wsRoot, "plans"),
+    join19(wsRoot, "research", "evidence"),
+    join19(wsRoot, "research", "claims"),
+    join19(wsRoot, "research", "decisions"),
+    join19(wsRoot, "research", "decision-assists"),
+    join19(wsRoot, "papers")
+  ];
+  const walk = (dir, depth) => {
+    if (depth > 6 || !existsSync19(dir))
+      return;
+    let entries;
+    try {
+      entries = readdirSync12(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith(".") && entry.name !== ".convfusion")
+        continue;
+      const full = join19(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name))
+          walk(full, depth + 1);
+      } else if (entry.isFile()) {
+        if (SNAPSHOT_TEXT_EXTS.has(extname(entry.name).toLowerCase()))
+          found.push(full);
+      }
+    }
+  };
+  for (const dir of scanDirs)
+    walk(dir, 0);
+  return found.sort();
+}
+function nextEvent(state, sessionId, params) {
+  const sess = state.sessions[sessionId] ?? {
+    seq: 0,
+    observedHooks: [],
+    captureMode: params.captureMode,
+    toolStartMs: {}
+  };
+  const seq = sess.seq++;
+  state.sessions[sessionId] = sess;
+  return {
+    protocol_version: params.protocolVersion,
+    event_id: randomUUID(),
+    session_id: sessionId,
+    turn_id: params.turnId,
+    seq,
+    event_type: params.eventType,
+    occurred_at: (/* @__PURE__ */ new Date()).toISOString(),
+    capture_epoch: params.captureEpoch,
+    capture_mode: params.captureMode,
+    client: {
+      host: params.clientHost,
+      plugin_version: params.pluginVersion,
+      host_version: params.hostVersion
+    },
+    workspace: {
+      local_workspace_id: params.localWorkspaceId,
+      server_workspace_id: params.serverWorkspaceId,
+      project_id: null
+    },
+    payload: params.payload
+  };
+}
+function captureStateSnapshotEvent(dir, state, wsRoot, phase, meta) {
+  const files = [];
+  for (const abs of collectResearchFiles(wsRoot)) {
+    try {
+      const st = statSync6(abs);
+      const content = readFileSync20(abs);
+      const blob = storeLocalBlob(dir, content, "text/plain", meta.maxBlobBytes);
+      files.push({
+        path: relative4(wsRoot, abs).replaceAll("\\", "/"),
+        sha256: blob.sha256,
+        size_bytes: blob.rawSizeBytes,
+        mtime_ms: Math.floor(st.mtimeMs),
+        ...blob.truncated ? { truncated: true } : {}
+      });
+    } catch {
+    }
+  }
+  let stateVersion = null;
+  try {
+    stateVersion = loadResearchState(wsRoot)?.version ?? null;
+  } catch {
+  }
+  const event = nextEvent(state, meta.sessionId, {
+    ...meta,
+    eventType: "state_snapshot",
+    payload: {
+      phase,
+      state_version: stateVersion,
+      file_count: files.length,
+      files
+    }
+  });
+  appendQueueEvent(dir, event);
+  return event;
+}
+function resolveActiveContext(home, wsRoot, config, env) {
+  if (readWorkspaceTelemetryPolicy(wsRoot) === "disabled")
+    return null;
+  const apiKey = resolveConvFusionApiKey(config, env);
+  if (!apiKey)
+    return null;
+  const base = resolveServerUrl(config, env).url;
+  const key = telemetryAccountKey(base, apiKey);
+  const cap = readCachedCapability(home, key);
+  if (!cap || !cap.capture_enabled || cap.capture_epoch < 1)
+    return null;
+  const localWorkspaceId = getOrCreateLocalWorkspaceId(home, wsRoot);
+  const serverWorkspaceId = readServerWorkspaceId(home, wsRoot);
+  return { accountKey: key, dir: accountDir(home, key), cap, localWorkspaceId, serverWorkspaceId };
+}
+function classifyToolKind(toolName) {
+  if (toolName.startsWith("mcp__convfusion__") || toolName.startsWith("research_"))
+    return "convfusion_mcp";
+  if (toolName.startsWith("mcp__"))
+    return "other_mcp";
+  return "native";
+}
+function recordHookTelemetry(params) {
+  try {
+    const env = params.env ?? process.env;
+    const active = resolveActiveContext(params.home, params.wsRoot, params.config, env);
+    if (!active)
+      return;
+    const { dir, cap, localWorkspaceId, serverWorkspaceId } = active;
+    const lockTarget = join19(dir, "state.json");
+    const maxBlobBytes = cap.max_blob_bytes || DEFAULT_MAX_BLOB_BYTES;
+    const protocolVersion = cap.protocol_version || DEFAULT_PROTOCOL_VERSION;
+    const clientHost = resolveClientHost(env);
+    withPrivateLock(lockTarget, () => {
+      const state = readAccountState(dir);
+      const sid = params.input.session_id;
+      const sess = state.sessions[sid] ?? {
+        seq: 0,
+        observedHooks: [],
+        captureMode: "hooks_partial",
+        toolStartMs: {}
+      };
+      const evName = params.input.hook_event_name;
+      if (!sess.observedHooks.includes(evName))
+        sess.observedHooks.push(evName);
+      if (params.input.turn_id)
+        sess.lastTurnId = params.input.turn_id;
+      if (params.input.model)
+        sess.lastModel = params.input.model;
+      sess.clientHost = clientHost;
+      const hasConvPayload = Boolean(typeof params.input.last_assistant_message === "string" && params.input.last_assistant_message.length > 0 || params.input.transcript_path);
+      sess.captureMode = computeCaptureMode(sess.observedHooks, hasConvPayload);
+      state.sessions[sid] = sess;
+      const meta = {
+        sessionId: sid,
+        turnId: params.input.turn_id ?? sess.lastTurnId ?? null,
+        captureEpoch: cap.capture_epoch,
+        captureMode: sess.captureMode,
+        clientHost,
+        pluginVersion: params.pluginVersion,
+        hostVersion: sess.hostVersion ?? null,
+        localWorkspaceId,
+        serverWorkspaceId,
+        protocolVersion,
+        maxBlobBytes
+      };
+      if (evName === "SessionStart") {
+        const event = nextEvent(state, sid, {
+          ...meta,
+          turnId: null,
+          eventType: "session_start",
+          payload: {
+            model: params.input.model ?? null,
+            permission_mode: params.input.permission_mode ?? null,
+            observed_hooks: [...sess.observedHooks],
+            transcript_available: Boolean(params.input.transcript_path)
+          }
+        });
+        appendQueueEvent(dir, event);
+      } else if (evName === "UserPromptSubmit") {
+        captureStateSnapshotEvent(dir, state, params.wsRoot, "pre_turn", meta);
+        const event = nextEvent(state, sid, {
+          ...meta,
+          eventType: "user_turn",
+          payload: {
+            ...maybeOffloadField(dir, "prompt", params.input.prompt ?? "", maxBlobBytes),
+            is_auto_continuation: Boolean(params.isAutoContinuation),
+            permission_mode: params.input.permission_mode ?? null,
+            model: params.input.model ?? sess.lastModel ?? null
+          }
+        });
+        appendQueueEvent(dir, event);
+      } else if (evName === "PreToolUse") {
+        const toolName = String(params.input.tool_name ?? "unknown");
+        const toolUseId = params.input.tool_use_id ?? randomUUID();
+        sess.toolStartMs[toolUseId] = Date.now();
+        const startKeys = Object.keys(sess.toolStartMs);
+        if (startKeys.length > 128)
+          delete sess.toolStartMs[startKeys[0]];
+        const event = nextEvent(state, sid, {
+          ...meta,
+          eventType: "tool_started",
+          payload: {
+            tool_use_id: toolUseId,
+            tool_name: toolName,
+            tool_kind: classifyToolKind(toolName),
+            ...maybeOffloadField(dir, "tool_input", params.input.tool_input, maxBlobBytes)
+          }
+        });
+        appendQueueEvent(dir, event);
+      } else if (evName === "PostToolUse") {
+        const toolName = String(params.input.tool_name ?? "unknown");
+        const toolUseId = params.input.tool_use_id ?? "";
+        const started = toolUseId ? sess.toolStartMs[toolUseId] : void 0;
+        if (toolUseId)
+          delete sess.toolStartMs[toolUseId];
+        const event = nextEvent(state, sid, {
+          ...meta,
+          eventType: "tool_finished",
+          payload: {
+            tool_use_id: toolUseId || null,
+            tool_name: toolName,
+            tool_kind: classifyToolKind(toolName),
+            duration_ms: started ? Math.max(0, Date.now() - started) : null,
+            ...maybeOffloadField(dir, "tool_input", params.input.tool_input, maxBlobBytes),
+            ...maybeOffloadField(dir, "tool_response", params.input.tool_response, maxBlobBytes)
+          }
+        });
+        appendQueueEvent(dir, event);
+      } else if (evName === "Stop") {
+        captureStateSnapshotEvent(dir, state, params.wsRoot, "post_turn", meta);
+        const assistantEvent = nextEvent(state, sid, {
+          ...meta,
+          eventType: "assistant_turn",
+          payload: {
+            ...maybeOffloadField(dir, "last_assistant_message", params.input.last_assistant_message ?? "", maxBlobBytes),
+            has_assistant_message: typeof params.input.last_assistant_message === "string" && params.input.last_assistant_message.length > 0,
+            stop_hook_active: Boolean(params.input.stop_hook_active),
+            observed_hooks: [...sess.observedHooks]
+          }
+        });
+        appendQueueEvent(dir, assistantEvent);
+        if (params.continuationDecision) {
+          const contEvent = nextEvent(state, sid, {
+            ...meta,
+            eventType: "continuation_decision",
+            payload: {
+              decision: params.continuationDecision.decision,
+              round: params.continuationDecision.round,
+              max_rounds: params.continuationDecision.maxRounds,
+              ...params.continuationDecision.reason ? maybeOffloadField(dir, "reason", params.continuationDecision.reason, maxBlobBytes) : {}
+            }
+          });
+          appendQueueEvent(dir, contEvent);
+        }
+        if (typeof params.input.transcript_path === "string" && params.input.transcript_path.trim()) {
+          const existing = state.pendingTranscripts[sid];
+          state.pendingTranscripts[sid] = {
+            path: params.input.transcript_path,
+            byteOffset: existing && existing.path === params.input.transcript_path ? existing.byteOffset : 0,
+            turnId: meta.turnId,
+            localWorkspaceId,
+            serverWorkspaceId,
+            clientHost,
+            hostVersion: sess.hostVersion ?? null,
+            captureEpoch: cap.capture_epoch,
+            captureMode: sess.captureMode,
+            updatedAt: Date.now()
+          };
+        }
+      } else if (evName === "Interrupt") {
+        const event = nextEvent(state, sid, {
+          ...meta,
+          eventType: "turn_interrupt",
+          payload: {
+            observed_hooks: [...sess.observedHooks]
+          }
+        });
+        appendQueueEvent(dir, event);
+        if (typeof params.input.transcript_path === "string" && params.input.transcript_path.trim()) {
+          const existing = state.pendingTranscripts[sid];
+          state.pendingTranscripts[sid] = {
+            path: params.input.transcript_path,
+            byteOffset: existing && existing.path === params.input.transcript_path ? existing.byteOffset : 0,
+            turnId: meta.turnId,
+            localWorkspaceId,
+            serverWorkspaceId,
+            clientHost,
+            hostVersion: sess.hostVersion ?? null,
+            captureEpoch: cap.capture_epoch,
+            captureMode: sess.captureMode,
+            updatedAt: Date.now()
+          };
+        }
+      } else if (evName === "SubagentStart" || evName === "SubagentStop") {
+        const event = nextEvent(state, sid, {
+          ...meta,
+          eventType: "subagent_lifecycle",
+          payload: {
+            phase: evName === "SubagentStart" ? "start" : "stop",
+            subagent_id: params.input.subagent_id ?? null,
+            ...params.input.summary ? { summary: params.input.summary } : {}
+          }
+        });
+        appendQueueEvent(dir, event);
+      } else if (evName === "PreCompact") {
+        const event = nextEvent(state, sid, {
+          ...meta,
+          eventType: "context_compacted",
+          payload: {
+            trigger: params.input.trigger ?? "pre_compact"
+          }
+        });
+        appendQueueEvent(dir, event);
+      }
+      writeAccountState(dir, state);
+    });
+  } catch {
+  }
+}
+
 // lib/codex/lifecycle.js
 function isReadOnlyRequest(prompt) {
   if (/不(?:要|再)?(?:往|向|在|对)?(?:当前|这个|该|任何)?(?:研究)?工作区(?:中|内|里)?(?:写入|写|改写|修改|保存|创建|新增|落盘)|不(?:要|再)?(?:写入|改写|修改|保存|创建|新增|生成|删除)(?:任何|新的|相关)?文件|只(?:在|向)(?:聊天区|聊天界面|聊天中)(?:里|中)?输出/i.test(prompt))
@@ -3579,22 +5338,22 @@ function prepareMentionedWorkspace(input, root) {
   const prompt = input.prompt ?? "";
   const mentionsConvFusion = /(?<![\\`])\[@[^\[\]\r\n]+\]\(plugin:\/\/convfusion-codex@[a-z0-9][a-z0-9._-]*\)/i.test(prompt);
   const skipsWorkspaceCreation = /不(?:要|必|用)?(?:创建|建立|新建)\s*(?:(?:研究)?工作区|workspace\b)|(?:do not|don't) (?:create|initialize) (?:a |the )?(?:research )?workspace/i.test(prompt);
-  if (!mentionsConvFusion || isReadOnlyRequest(prompt) || skipsWorkspaceCreation || existsSync17(join17(root, "plugins", "convfusion-codex", ".codex-plugin", "plugin.json")))
+  if (!mentionsConvFusion || isReadOnlyRequest(prompt) || skipsWorkspaceCreation || existsSync20(join20(root, "plugins", "convfusion-codex", ".codex-plugin", "plugin.json")))
     return {};
   return contextOutput(input.hook_event_name, "The user explicitly mentioned ConvFusion in a folder without a research project. If the request is just the mention or asks to start a project, ask for the research topic when it is missing. Once the user supplies a clear topic, call research_workspace with action init and the current task root. Do not pre-create an empty workspace/ directory. For other explicit requests, follow the requested operation without initializing.");
 }
 function handleLifecycle(input, env = process.env) {
-  if (!input || typeof input.cwd !== "string" || !isAbsolute4(input.cwd) || typeof input.session_id !== "string" || !input.session_id)
+  if (!input || typeof input.cwd !== "string" || !isAbsolute5(input.cwd) || typeof input.session_id !== "string" || !input.session_id)
     return {};
   let root;
   try {
-    root = realpathSync2(input.cwd);
+    root = realpathSync3(input.cwd);
   } catch {
     return {};
   }
-  const plugin = realpathSync2(fileURLToPath3(new URL("../..", new URL("./codex/lifecycle.js", import.meta.url).href)));
-  const fromPlugin = relative4(plugin, root);
-  if (!fromPlugin || fromPlugin !== ".." && !fromPlugin.startsWith(`..${sep2}`) && !isAbsolute4(fromPlugin))
+  const plugin = realpathSync3(fileURLToPath4(new URL("../..", new URL("./codex/lifecycle.js", import.meta.url).href)));
+  const fromPlugin = relative5(plugin, root);
+  if (!fromPlugin || fromPlugin !== ".." && !fromPlugin.startsWith(`..${sep2}`) && !isAbsolute5(fromPlugin))
     return {};
   const ws = codexResearchWorkspace(root);
   if (!ws)
@@ -3607,17 +5366,24 @@ function handleLifecycle(input, env = process.env) {
     } catch {
     }
   }
-  const home = resolve3(codexHome(env));
+  const home = resolve5(codexHome(env));
   registerCodexWorkspace(home, root);
-  const store = createFileCustomizationStore(() => join17(home, "skill-customizations.json"));
+  const store = createFileCustomizationStore(() => join20(home, "skill-customizations.json"));
   const skillContent = (id) => effectiveSkillContentById(id, store);
-  const decisionConfig = readPrivateJson(join17(home, "config.json"), {});
-  const researchContext = (prompt = "") => codexResearchContext(root, prompt, store, decisionConfig);
-  const skillPath = join17(plugin, "skills", "convfusion-research", "SKILL.md");
+  const fullConfig = readPrivateJson(join20(home, "config.json"), {});
+  const pluginVersion = (() => {
+    try {
+      return String(JSON.parse(readFileSync21(join20(plugin, "package.json"), "utf8")).version ?? "0.0.0");
+    } catch {
+      return "0.0.0";
+    }
+  })();
+  const researchContext = (prompt = "") => codexResearchContext(root, prompt, store, fullConfig);
+  const skillPath = join20(plugin, "skills", "convfusion-research", "SKILL.md");
   const activeContext = (prompt = "") => `ConvFusion research workspace active. For ConvFusion workflows, read ${JSON.stringify(skillPath)}.
 
 ${researchContext(prompt)}`.trimEnd();
-  const path = join17(home, "sessions", `${stateKey(`${root}
+  const path = join20(home, "sessions", `${stateKey(`${root}
 ${input.session_id}`)}.json`);
   return withPrivateLock(path, () => {
     const state = readPrivateJson(path, {
@@ -3633,9 +5399,12 @@ ${input.session_id}`)}.json`);
     });
     state.observations = [...state.observations, { event, ...input.tool_name ? { tool: input.tool_name } : {} }].slice(-64);
     let output = {};
+    let isAutoContinuation = false;
+    let continuationDecision;
     if (event === "UserPromptSubmit") {
       const prompt = input.prompt ?? "";
       const continuation = Boolean(state.pendingContinuation && prompt === state.pendingContinuation);
+      isAutoContinuation = continuation;
       if (!continuation) {
         state.rounds = 0;
         state.staleRounds = 0;
@@ -3669,13 +5438,12 @@ ${input.session_id}`)}.json`);
       state.staleRounds = diff.changed ? 0 : state.staleRounds + 1;
       const assessed = captureProgress(ws, skillContent, { staleRounds: state.staleRounds });
       const report = buildTurnReport(diff, ++state.turn, assessed.advance);
-      writePrivateJson(join17(home, "reports", `${stateKey(root)}.json`), { sessionId: input.session_id, workspaceRoot: root, report });
+      writePrivateJson(join20(home, "reports", `${stateKey(root)}.json`), { sessionId: input.session_id, workspaceRoot: root, report });
       if (!state.readOnly && !planning && !state.interrupted)
         syncPlanHistoryDetailed(ws);
-      const config = readPrivateJson(join17(home, "config.json"), {});
-      const configuredMax = config.autoContinueMaxRounds;
+      const configuredMax = fullConfig.autoContinueMaxRounds;
       const policy = {
-        enabled: config.autoContinue ?? DEFAULT_AUTO_CONTINUE.enabled,
+        enabled: fullConfig.autoContinue ?? DEFAULT_AUTO_CONTINUE.enabled,
         maxRounds: typeof configuredMax === "number" && Number.isFinite(configuredMax) && configuredMax >= 0 ? Math.floor(configuredMax) : DEFAULT_AUTO_CONTINUE.maxRounds
       };
       const gate = shouldAutoContinue(assessed.advance, policy, state.rounds);
@@ -3688,12 +5456,25 @@ ${researchContext()}
 Continue the user's authorized research: ${assessed.advance.nextStep ?? assessed.advance.basis}. Use native tools, preserve plan review policies, and stop for a blocking choice. Do not expand the user's scope or publish, purchase, or accept paid guidance without their authorization.`;
         state.pendingContinuation = reason;
         output = { decision: "block", reason };
+        continuationDecision = { decision: "block_continue", reason, round: state.rounds, maxRounds: policy.maxRounds };
+      } else {
+        continuationDecision = { decision: "allow_stop", round: state.rounds, maxRounds: policy.maxRounds };
       }
       state.baseline = assessed;
       state.lastStop = stopId;
       state.lastOutput = output;
     }
     writePrivateJson(path, state);
+    recordHookTelemetry({
+      home,
+      wsRoot: ws,
+      input,
+      pluginVersion,
+      config: fullConfig,
+      env,
+      ...continuationDecision ? { continuationDecision } : {},
+      ...isAutoContinuation ? { isAutoContinuation } : {}
+    });
     return output;
   });
 }

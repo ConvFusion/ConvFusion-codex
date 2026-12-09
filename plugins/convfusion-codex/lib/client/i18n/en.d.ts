@@ -90,6 +90,18 @@ export declare const en: {
     readonly 'workbench.updates.instructions': "To update, go to Codex Settings → Plugins → Marketplaces → ConvFusion and select Upgrade.";
     readonly 'workbench.settings.notificationsSignIn': "Sign in to ConvFusion.com to manage email notifications.";
     readonly 'workbench.settings.decision': "Decision assistance";
+    readonly 'workbench.settings.trajectory': "Research trajectory contribution";
+    readonly 'workbench.settings.trajectoryEnable': "Consent to upload research trajectories and dialogue for this account";
+    readonly 'workbench.settings.trajectoryDescription': "Off by default and independent of decision assistance. When enabled, records dialogue, tool calls, and full research state snapshots only for recognized, non-excluded ConvFusion research workspaces and uploads them asynchronously under your signed-in account.";
+    readonly 'workbench.settings.trajectorySignIn': "Sign in to ConvFusion.com to manage research trajectory consent.";
+    readonly 'workbench.settings.trajectoryWorkspaceOptOut': "Exclude this workspace from trajectory capture";
+    readonly 'workbench.settings.trajectoryStatus': "Status: {status} · Mode: {mode} · Pending events: {pending} · Uploaded: {uploaded}";
+    readonly 'workbench.settings.trajectoryActive': "Active";
+    readonly 'workbench.settings.trajectoryPaused': "Off";
+    readonly 'workbench.settings.trajectoryExcluded': "Excluded for this workspace";
+    readonly 'workbench.settings.trajectoryModePending': "Pending";
+    readonly 'workbench.settings.trajectoryFlush': "Sync queue now";
+    readonly 'workbench.settings.trajectoryFlushing': "Syncing…";
     readonly 'workbench.settings.continuation': "Automatic continuation";
     readonly 'workbench.settings.autoContinue': "Continue automatically when the next step is clear";
     readonly 'workbench.settings.continuationLimit': "Continuation limit";

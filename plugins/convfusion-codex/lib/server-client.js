@@ -1903,4 +1903,110 @@ export async function fetchRejectProposal(base, apiKey, proposalId, options = {}
     const body = await requestJson(base, `/mentorship-proposals/${encodeURIComponent(id)}/reject`, { method: 'POST', apiKey: key }, options, '拒绝指导');
     return parseProposal(body);
 }
+function parseTrajectoryCapability(raw) {
+    const b = raw;
+    if (!b || typeof b.capture_enabled !== 'boolean' || typeof b.capture_epoch !== 'number' || !Number.isInteger(b.capture_epoch)) {
+        throw new ServerError('bad-response', '轨迹采集配置响应格式不正确。');
+    }
+    return {
+        capture_enabled: b.capture_enabled,
+        capture_epoch: b.capture_epoch,
+        consent_version: typeof b.consent_version === 'string' ? b.consent_version : null,
+        required_consent_version: typeof b.required_consent_version === 'string' ? b.required_consent_version : 'v1-2026-12',
+        protocol_version: typeof b.protocol_version === 'string' ? b.protocol_version : '4.0',
+        max_batch_events: typeof b.max_batch_events === 'number' && b.max_batch_events > 0 ? b.max_batch_events : 100,
+        max_blob_bytes: typeof b.max_blob_bytes === 'number' && b.max_blob_bytes > 0 ? b.max_blob_bytes : 50 * 1024 * 1024,
+        max_event_payload_bytes: typeof b.max_event_payload_bytes === 'number' && b.max_event_payload_bytes > 0 ? b.max_event_payload_bytes : 2 * 1024 * 1024,
+        consented_at: typeof b.consented_at === 'string' ? b.consented_at : null,
+        revoked_at: typeof b.revoked_at === 'string' ? b.revoked_at : null,
+    };
+}
+export async function fetchTrajectoryCapability(base, apiKey, options = {}) {
+    const key = requireKey(apiKey);
+    const body = await requestJson(base, '/trajectory/capability', { method: 'GET', apiKey: key }, options, '查询轨迹采集状态');
+    return parseTrajectoryCapability(body);
+}
+export async function updateTrajectoryConsent(base, apiKey, enabled, consentVersion, options = {}) {
+    const key = requireKey(apiKey);
+    const body = await requestJson(base, '/trajectory/consent', { method: 'PUT', apiKey: key, body: { enabled, ...(consentVersion ? { consent_version: consentVersion } : {}) } }, options, '更新轨迹采集授权');
+    return parseTrajectoryCapability(body);
+}
+export async function checkTrajectoryBlobs(base, apiKey, hashes, options = {}) {
+    const key = requireKey(apiKey);
+    const body = await requestJson(base, '/trajectory/blobs/check', { method: 'POST', apiKey: key, body: { hashes } }, options, '检查轨迹快照去重');
+    if (!body || !Array.isArray(body.existing) || !Array.isArray(body.missing)) {
+        throw new ServerError('bad-response', '轨迹快照去重响应格式不正确。');
+    }
+    return { existing: body.existing.map(String), missing: body.missing.map(String) };
+}
+export async function uploadTrajectoryBlob(base, apiKey, sha256, data, meta = {}, options = {}) {
+    const key = requireKey(apiKey);
+    const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    if (typeof fetchImpl !== 'function')
+        throw new ServerError('unreachable', '当前运行环境没有可用的 fetch。');
+    const controller = new AbortController();
+    const timeoutMs = options.timeoutMs ?? 60_000;
+    let timer;
+    const timeout = new Promise((_resolve, reject) => {
+        timer = setTimeout(() => {
+            controller.abort();
+            reject(new ServerError('unreachable', '上传轨迹快照超时。'));
+        }, timeoutMs);
+    });
+    const url = apiUrl(base, '/trajectory/blobs');
+    let res;
+    try {
+        res = await Promise.race([
+            fetchImpl(url, {
+                method: 'POST',
+                headers: {
+                    accept: 'application/json',
+                    authorization: `Bearer ${key}`,
+                    'x-blob-sha256': sha256,
+                    'content-encoding': meta.contentEncoding ?? 'gzip',
+                    'content-type': meta.mimeType ?? 'text/plain',
+                    ...(meta.captureEpoch !== undefined ? { 'x-capture-epoch': String(meta.captureEpoch) } : {}),
+                },
+                body: data,
+                signal: controller.signal,
+            }),
+            timeout,
+        ]);
+    }
+    catch (e) {
+        if (e instanceof ServerError)
+            throw e;
+        throw new ServerError('unreachable', `上传轨迹快照失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+    finally {
+        if (timer !== undefined)
+            clearTimeout(timer);
+    }
+    let parsed = null;
+    try {
+        parsed = await res.json();
+    }
+    catch { /* non-JSON body */ }
+    if (!res.ok)
+        throw mapHttpError(res.status, parsed);
+    return parsed;
+}
+export async function uploadTrajectoryEventsBatch(base, apiKey, events, options = {}) {
+    const key = requireKey(apiKey);
+    const body = await requestJson(base, '/trajectory/events/batch', { method: 'POST', apiKey: key, body: { events } }, options, '上传科研轨迹事件');
+    if (!body || typeof body.capture_enabled !== 'boolean' || !Array.isArray(body.results)) {
+        throw new ServerError('bad-response', '科研轨迹事件上传响应格式不正确。');
+    }
+    return body;
+}
+export async function fetchTrajectorySessions(base, apiKey, options = {}) {
+    const key = requireKey(apiKey);
+    const body = await requestJson(base, '/trajectory/sessions', { method: 'GET', apiKey: key }, options, '查询轨迹会话');
+    return Array.isArray(body) ? body : [];
+}
+export async function withdrawTrajectorySession(base, apiKey, sessionId, options = {}) {
+    const key = requireKey(apiKey);
+    const body = await requestJson(base, `/trajectory/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE', apiKey: key }, options, '撤回轨迹会话');
+    return { id: String(body?.id ?? sessionId), status: String(body?.status ?? 'WITHDRAWN') };
+}
 //# sourceMappingURL=server-client.js.map

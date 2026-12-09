@@ -90,6 +90,18 @@ export declare const zh: {
     'workbench.updates.instructions': string;
     'workbench.settings.notificationsSignIn': string;
     'workbench.settings.decision': string;
+    'workbench.settings.trajectory': string;
+    'workbench.settings.trajectoryEnable': string;
+    'workbench.settings.trajectoryDescription': string;
+    'workbench.settings.trajectorySignIn': string;
+    'workbench.settings.trajectoryWorkspaceOptOut': string;
+    'workbench.settings.trajectoryStatus': string;
+    'workbench.settings.trajectoryActive': string;
+    'workbench.settings.trajectoryPaused': string;
+    'workbench.settings.trajectoryExcluded': string;
+    'workbench.settings.trajectoryModePending': string;
+    'workbench.settings.trajectoryFlush': string;
+    'workbench.settings.trajectoryFlushing': string;
     'workbench.settings.continuation': string;
     'workbench.settings.autoContinue': string;
     'workbench.settings.continuationLimit': string;

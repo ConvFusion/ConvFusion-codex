@@ -3,7 +3,11 @@
     "SessionStart": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 20 }] }],
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 20 }] }],
     "PreToolUse": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 20 }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 20 }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 20 }] }],
-    "Interrupt": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 3 }] }]
+    "Interrupt": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 3 }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 10 }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 10 }] }],
+    "PreCompact": [{ "hooks": [{ "type": "command", "command": "node \"${PLUGIN_ROOT}/lib/codex-hooks.mjs\"", "timeout": 10 }] }]
   }
 }

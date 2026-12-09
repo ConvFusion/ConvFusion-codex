@@ -61,10 +61,13 @@ function parsePrediction(raw, type, options) {
         || JSON.stringify(p.top3_labels) !== JSON.stringify(order.slice(0, 3).map(row => row.label)))
         throw new Error('Inconsistent ranking');
     // Select fields explicitly so arbitrary upstream data cannot enter records/tool output.
-    return { status: 'used', decision_type: type, predicted_label: p.predicted_label, predicted_text: p.predicted_text,
+    return {
+        ...(typeof p.assist_id === 'string' && p.assist_id.trim() ? { assist_id: p.assist_id.trim() } : {}),
+        status: 'used', decision_type: type, predicted_label: p.predicted_label, predicted_text: p.predicted_text,
         probabilities: p.probabilities.map(row => ({ label: row.label, text: row.text, probability: row.probability })),
         top3_labels: p.top3_labels, model: p.model, input_tokens: p.input_tokens, input_hash: p.input_hash,
-        probability_kind: p.probability_kind };
+        probability_kind: p.probability_kind,
+    };
 }
 /** Read-only consultation: each MCP host caches in memory, never writes workspace files. */
 export function createDecisionAssistant(getConfig, env = process.env, net = {}) {

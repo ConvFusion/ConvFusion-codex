@@ -26,6 +26,7 @@ import { gpuWorkspaceAccess, summarizeGpuWorkspaces } from '../lib/codex/gpu-wor
 import { GPU_PROBE_TTL_MS } from '../lib/client/gpu-host-types.js'
 import { fetchAccount, fetchAssignedGpuHosts, ServerError } from '../lib/server-client.js'
 import { resolveConvFusionApiKey, resolveServerUrl } from '../lib/config.js'
+import { createTrajectoryUploader } from '../lib/codex/trajectory.js'
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(join(pluginRoot, 'package.json'), 'utf8'))
@@ -141,6 +142,14 @@ export function createCodexUiHost(options = {}) {
     persistQueue = update.catch(() => {})
     return update
   }
+  const trajectory = createTrajectoryUploader({
+    home,
+    pluginVersion: pkg.version,
+    getConfig,
+    env,
+    net: { fetchImpl: options.fetchImpl },
+    pollIntervalMs: options.trajectoryPollMs ?? 30_000,
+  })
   let gpuListCache
   const gpuScopeKey = (base, key) => JSON.stringify([base, stateKey(key)])
   const gpuListScope = (config) => {
@@ -152,6 +161,7 @@ export function createCodexUiHost(options = {}) {
     if (gpuListScope(getConfig()) !== scope) return
     if (gpuListCache?.scope !== scope) gpuListCache = { scope }
     gpuListCache.accountId = id
+    void trajectory.refreshCapability(true)
   }
   const dispatchGpu = async (action, payload) => {
     const config = getConfig()
@@ -346,6 +356,33 @@ export function createCodexUiHost(options = {}) {
       return { ok: true, value: { configured: Boolean(getConfig().openalexApiKey) } }
     }
     if (endpoint === 'codex/continuation') return { ok: true, value: { enabled: getConfig().autoContinue, maxRounds: getConfig().autoContinueMaxRounds } }
+    if (endpoint === 'codex/trajectory/state') {
+      return { ok: true, value: await trajectory.getStatus(root, payload?.refresh === true) }
+    }
+    if (endpoint === 'codex/trajectory/consent') {
+      if (typeof payload?.enabled !== 'boolean') return failure('bad-request', '缺少有效的授权状态。')
+      try {
+        await trajectory.setConsent(payload.enabled)
+        return { ok: true, value: await trajectory.getStatus(root, false) }
+      } catch (error) {
+        if (error instanceof ServerError) return failure(error.code, error.message)
+        return failure('trajectory-consent', error instanceof Error ? error.message : '更新轨迹采集授权失败。')
+      }
+    }
+    if (endpoint === 'codex/trajectory/workspace-policy') {
+      if (!root) return failure('bad-request', '当前页面未绑定研究工作区。')
+      if (payload?.policy !== 'inherit_account' && payload?.policy !== 'disabled') return failure('bad-request', '无效的工作区采集策略。')
+      try {
+        trajectory.setWorkspacePolicy(root, payload.policy)
+        return { ok: true, value: await trajectory.getStatus(root, false) }
+      } catch (error) {
+        return failure('trajectory-policy', error instanceof Error ? error.message : '更新工作区采集设置失败。')
+      }
+    }
+    if (endpoint === 'codex/trajectory/flush') {
+      const flushResult = await trajectory.flushNow(true)
+      return { ok: true, value: { ...(await trajectory.getStatus(root, false)), flushResult } }
+    }
     if (['mentor/downloadStart', 'mentor/downloadStatus', 'mentor/downloadCancel'].includes(endpoint)) {
       const config = getConfig()
       const apiKey = resolveConvFusionApiKey(config, env)
@@ -469,10 +506,10 @@ export function createCodexUiHost(options = {}) {
     return { ...sessionInfo(token, state), url: `${origin}/#${token}` }
   }
   return {
-    home, store, getConfig, registerWorkspace, bootstrap, dispatch, dispatchSession, open, uiHtml, prepareSync, exportMethods, checkForUpdates,
+    home, store, getConfig, registerWorkspace, bootstrap, dispatch, dispatchSession, open, uiHtml, prepareSync, exportMethods, checkForUpdates, trajectory,
     context(root, input = '') { return codexResearchContext(root, input, store, getConfig()) },
     methods(id) { return id ? { id, content: effectiveSkillContentById(id, store) ?? null } : listSystemSkills().map(({ id, name, category, kind, code, label }) => ({ id, name, category, kind, code, label })) },
-    async close() { await downloads.close(); if (server) await new Promise((resolve) => server.close(resolve)); server = undefined; launch = undefined },
+    async close() { trajectory.stop(); await downloads.close(); if (server) await new Promise((resolve) => server.close(resolve)); server = undefined; launch = undefined },
     ref() { server?.ref() },
   }
 }
