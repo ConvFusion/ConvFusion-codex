@@ -6,6 +6,15 @@ import { RESEARCH_ROOT_DIR, parseFrontmatter } from '../research/workspace.js'
 const MARKER = '.convfusion/workspace.json'
 const FORMAT = 'convfusion-workspace'
 
+export const CODEX_WORKSPACE_SETUP = [
+  'An explicit ConvFusion plugin mention or skill invocation requests workspace setup, even if it is sent alone or accompanies another request. A direct request to create a ConvFusion project also requests setup.',
+  'Use the absolute current task directory as workspace_root. Paths mentioned as research references are inputs. Call research_workspace with action status first.',
+  'If a workspace already exists, skip setup and topic questions. For research requests or a standalone invocation, call research_context and continue from the current research stage. Follow the user’s requested scope and the workspace’s existing review rules.',
+  'If no workspace exists, use the topic already provided, including a broad topic for direction exploration. Call research_workspace with action init and the topic before proceeding. If the topic is missing, acknowledge the setup request, ask for the research topic, and tell the user that ConvFusion will create the workspace in the current task directory once they provide it.',
+  'When the user provides the missing topic in a later turn, continue setup with action init without requiring another mention or confirmation.',
+  'Honor explicit no-write or chat-only instructions and Plan mode. A request limited to the workbench, account tasks, or archive import without an explicit invocation or setup request does not start setup.',
+].join(' ')
+
 function isFile(path: string): boolean {
   try {
     return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false

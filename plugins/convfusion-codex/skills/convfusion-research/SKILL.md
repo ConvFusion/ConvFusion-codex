@@ -1,6 +1,6 @@
 ---
 name: convfusion-research
-description: "Research workflows for an existing ConvFusion workspace, explicit ConvFusion project setup or archive import, and explicit requests for the ConvFusion workbench."
+description: "Use ConvFusion research workflows in an existing workspace and start workspace setup whenever ConvFusion is explicitly invoked. Also handles direct setup, archive import, and workbench requests."
 ---
 
 # ConvFusion Research
@@ -9,9 +9,10 @@ Codex supplies reasoning, browsing, coding, experiments and document execution. 
 
 ## Start with the actual workspace
 
-1. Use ConvFusion in an existing ConvFusion research workspace. Check for `.convfusion/workspace.json` beside the research definitions or the ConvFusion research definition format, either at the task root or in its direct `workspace/` child. In other directories, continue silently unless the user explicitly requests ConvFusion setup, archive import, or the global workbench.
-2. For ConvFusion project work, pass the absolute task root as `workspace_root` and call `research_workspace` with `action: status` first. In a folder without a research project, treat a standalone explicit ConvFusion mention as a setup request. Ask for the research topic if missing. Once the user supplies a topic for setup, call `research_workspace` with `action: init` and the topic. Let init create the research files and marker.
-3. Call `research_context` with the current request as `input` to read the adopted topic, research state, current process stage, gaps and relevant methods. Refresh context after material changes; do not infer current state from an older conversation.
+1. An explicit ConvFusion plugin mention or Skill invocation requests workspace setup, including when sent alone or alongside another request. A direct request to create a ConvFusion project also requests setup. Use an existing ConvFusion research workspace at the task root or its direct `workspace/` child. Without an existing workspace or a setup request, continue silently unless the user explicitly requests archive import or the global workbench.
+2. Pass the absolute current task directory as `workspace_root` and call `research_workspace` with `action: status` first. If a workspace exists, skip setup and topic questions. Otherwise, when setup is requested, use the topic the user provided, including a broad topic for direction exploration, and call `research_workspace` with `action: init` before proceeding. Treat paths mentioned as research references as inputs.
+3. If the topic is missing, acknowledge the setup request, ask for the research topic, and tell the user that ConvFusion will create the workspace in the current task directory once they provide it. When they reply with the topic, continue setup with `action: init` without requiring another invocation or confirmation. Honor explicit no-write or chat-only instructions and Plan mode. Workbench, account and archive-import requests on their own do not start setup.
+4. For research requests or a standalone invocation in an existing workspace, call `research_context` with the current request as `input` to read the adopted topic, research state, current process stage, gaps and relevant methods. Continue from that stage within the user's requested scope and the workspace's review rules. After creating a workspace, load its context before doing research. Refresh context after material changes.
 
 Trusted native lifecycle hooks refresh research context at session start, user input and tool boundaries. They save Plan snapshots and compute real turn deltas when a research turn ends. Explicit context/status tools remain available when hooks are not trusted or supported. Never describe hooks as active solely because their files are installed.
 

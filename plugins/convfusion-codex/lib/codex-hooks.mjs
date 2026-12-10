@@ -3347,6 +3347,14 @@ import { existsSync as existsSync15, mkdirSync as mkdirSync12, readFileSync as r
 import { dirname as dirname5, join as join15 } from "node:path";
 var MARKER = ".convfusion/workspace.json";
 var FORMAT = "convfusion-workspace";
+var CODEX_WORKSPACE_SETUP = [
+  "An explicit ConvFusion plugin mention or skill invocation requests workspace setup, even if it is sent alone or accompanies another request. A direct request to create a ConvFusion project also requests setup.",
+  "Use the absolute current task directory as workspace_root. Paths mentioned as research references are inputs. Call research_workspace with action status first.",
+  "If a workspace already exists, skip setup and topic questions. For research requests or a standalone invocation, call research_context and continue from the current research stage. Follow the user\u2019s requested scope and the workspace\u2019s existing review rules.",
+  "If no workspace exists, use the topic already provided, including a broad topic for direction exploration. Call research_workspace with action init and the topic before proceeding. If the topic is missing, acknowledge the setup request, ask for the research topic, and tell the user that ConvFusion will create the workspace in the current task directory once they provide it.",
+  "When the user provides the missing topic in a later turn, continue setup with action init without requiring another mention or confirmation.",
+  "Honor explicit no-write or chat-only instructions and Plan mode. A request limited to the workbench, account tasks, or archive import without an explicit invocation or setup request does not start setup."
+].join(" ");
 function isFile(path) {
   try {
     return statSync3(path, { throwIfNoEntry: false })?.isFile() ?? false;
@@ -5373,7 +5381,7 @@ function recordHookTelemetry(params) {
 
 // lib/codex/lifecycle.js
 function isReadOnlyRequest(prompt) {
-  if (/不(?:要|再)?(?:往|向|在|对)?(?:当前|这个|该|任何)?(?:研究)?工作区(?:中|内|里)?(?:写入|写|改写|修改|保存|创建|新增|落盘)|不(?:要|再)?(?:写入|改写|修改|保存|创建|新增|生成|删除)(?:任何|新的|相关)?文件|只(?:在|向)(?:聊天区|聊天界面|聊天中)(?:里|中)?输出/i.test(prompt))
+  if (/不(?:要|再)?(?:往|向|在|对)?(?:当前|这个|该|任何)?(?:研究)?工作区(?:中|内|里)?(?:写入|写|改写|修改|保存|创建|新增|落盘)|不(?:要|再)?(?:写入|改写|修改|保存|创建|新增|生成|删除)(?:任何|新的|相关)?文件|只(?:在|向)聊天(?:区|界面)?(?:里|中)?输出/i.test(prompt))
     return true;
   return /只(?:做)?(?:排查|核查|检查|总结|审查|读)|只(?:给|做)(?:方案|计划|建议)|不(?:要|做|进行)(?:任何)?(?:修改|改动|改|写入|修复)|先(?:别|不要)(?:改|修)|read[- ]only|(?:do not|don't) (?:modify|edit|write|change|fix|delete)|(?:audit|review|inspect) only|only (?:audit|review|inspect)|no changes|(?:^|\s)(?:stop|pause)(?:\s|$)|停止|暂停/i.test(prompt);
 }
@@ -5393,7 +5401,7 @@ function prepareMentionedWorkspace(input, root) {
   const skipsWorkspaceCreation = /不(?:要|必|用)?(?:创建|建立|新建)\s*(?:(?:研究)?工作区|workspace\b)|(?:do not|don't) (?:create|initialize) (?:a |the )?(?:research )?workspace/i.test(prompt);
   if (!mentionsConvFusion || isReadOnlyRequest(prompt) || skipsWorkspaceCreation || existsSync20(join20(root, "plugins", "convfusion-codex", ".codex-plugin", "plugin.json")))
     return {};
-  return contextOutput(input.hook_event_name, "The user explicitly mentioned ConvFusion in a folder without a research project. If the request is just the mention or asks to start a project, ask for the research topic when it is missing. Once the user supplies a clear topic, call research_workspace with action init and the current task root. Do not pre-create an empty workspace/ directory. For other explicit requests, follow the requested operation without initializing.");
+  return contextOutput(input.hook_event_name, `The user explicitly mentioned ConvFusion in a folder without a research project. ${CODEX_WORKSPACE_SETUP}`);
 }
 function handleLifecycle(input, env = process.env) {
   if (!input || typeof input.cwd !== "string" || !isAbsolute5(input.cwd) || typeof input.session_id !== "string" || !input.session_id)

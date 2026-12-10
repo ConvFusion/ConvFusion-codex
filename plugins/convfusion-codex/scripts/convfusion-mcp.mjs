@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { lstatSync, readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createCodexUiHost, UI_URI, UI_MIME } from './codex-ui-server.mjs'
@@ -8,7 +8,8 @@ import { defineResearchTools } from '../lib/research/research-tools.js'
 import { createDecisionAssistant, DECISION_TYPES } from '../lib/research/decision-assist.js'
 import { decisionAssistSummary } from '../lib/codex/decision-assist-display.js'
 import { recordMcpToolTelemetry } from '../lib/codex/trajectory.js'
-import { codexResearchWorkspace, codexResearchTarget, writeCodexWorkspaceMarker } from '../lib/codex/workspace.js'
+import { CODEX_WORKSPACE_SETUP, codexResearchWorkspace, codexResearchTarget, writeCodexWorkspaceMarker } from '../lib/codex/workspace.js'
+import { stateKey, withPrivateLock } from '../lib/codex/storage.js'
 import { PROJECT_FILE, RESEARCH_STATE_FILE } from '../lib/research/research-data.js'
 import { ensureWorkspaceLayout, inspectWorkspace } from '../lib/research/workspace-layout.js'
 import { loadProjectFile, saveProjectFile } from '../lib/research/project.js'
@@ -84,7 +85,7 @@ function concisePlan(doc) {
 const workspaceTool = {
   name: 'research_workspace',
   description:
-    'Initialize or inspect a ConvFusion research workspace. `status` is read-only. `init` creates the minimal workspace layout, project.md, and research-state.md; only call init when the user asked to start or initialize a research project.',
+    `Inspect or initialize a ConvFusion research workspace. Status is read-only. Init creates the minimal workspace layout, project.md, research-state.md, and the marker. ${CODEX_WORKSPACE_SETUP}`,
   parameters: {
     workspace_root: workspaceProperty(),
     action: { type: 'string', enum: ['status', 'init'] },
@@ -94,28 +95,41 @@ const workspaceTool = {
     questions: { type: 'array', items: { type: 'string' } },
   },
   async execute(args) {
-    const existing = codexResearchWorkspace(args.workspace_root)
-    const root = existing ?? researchRoot(args.workspace_root)
     const action = args.action ?? 'status'
     if (action === 'init') {
       const topic = typeof args.topic === 'string' ? args.topic.trim() : ''
       if (!topic) return { ok: false, error: 'topic is required for init' }
-      if (!existing && [PROJECT_FILE, RESEARCH_STATE_FILE].some((file) => lstatSync(join(root, file), { throwIfNoEntry: false }))) {
-        return { ok: false, error: 'The workspace/ folder already contains a conflicting project.md or research-state.md.' }
-      }
-      const createdDirectories = ensureWorkspaceLayout(root)
-      const project = saveProjectFile(root, {
-        topic,
-        ...(args.domain ? { domain: String(args.domain) } : {}),
-        ...(args.goal ? { goal: String(args.goal) } : {}),
-        ...(Array.isArray(args.questions) ? { questions: args.questions.map(String) } : {}),
+      const lock = join(uiHost.home, 'workspace-init', stateKey(realpathSync(args.workspace_root)))
+      return withPrivateLock(lock, () => {
+        const existing = codexResearchWorkspace(args.workspace_root)
+        const root = existing ?? researchRoot(args.workspace_root)
+        const projectExists = Boolean(lstatSync(join(root, PROJECT_FILE), { throwIfNoEntry: false }))
+        const stateExists = Boolean(lstatSync(join(root, RESEARCH_STATE_FILE), { throwIfNoEntry: false }))
+        if (!existing && (projectExists || stateExists)) {
+          return { ok: false, error: 'The workspace/ folder already contains a conflicting project.md or research-state.md.' }
+        }
+        if (existing && projectExists && stateExists) {
+          return {
+            ok: true, action, workspace: root, createdDirectories: [],
+            project: loadProjectFile(root), stateVersion: loadResearchState(root)?.version ?? null,
+          }
+        }
+        const createdDirectories = ensureWorkspaceLayout(root)
+        const project = projectExists ? loadProjectFile(root) : saveProjectFile(root, {
+          topic,
+          ...(args.domain ? { domain: String(args.domain) } : {}),
+          ...(args.goal ? { goal: String(args.goal) } : {}),
+          ...(Array.isArray(args.questions) ? { questions: args.questions.map(String) } : {}),
+        })
+        const state = stateExists ? loadResearchState(root) : ensureResearchState(root)
+        if (state && 'error' in state) return { ok: false, error: state.error }
+        writeCodexWorkspaceMarker(root)
+        return { ok: true, action, workspace: root, createdDirectories, project, stateVersion: state?.version ?? null }
       })
-      const state = ensureResearchState(root)
-      if (state && typeof state === 'object' && 'error' in state) return { ok: false, error: state.error }
-      writeCodexWorkspaceMarker(root)
-      return { ok: true, action, workspace: root, createdDirectories, project, stateVersion: state.version }
     }
     if (action !== 'status') return { ok: false, error: `Unknown action "${action}".` }
+    const existing = codexResearchWorkspace(args.workspace_root)
+    const root = existing ?? researchRoot(args.workspace_root)
     if (!existing) return { ok: true, action, workspace: root, isResearch: false }
     const project = loadProjectFile(root)
     const state = loadResearchState(root)
@@ -426,8 +440,11 @@ export async function handleRequest(message, sendNotification) {
         protocolVersion: params.protocolVersion ?? '2025-06-18',
         capabilities: { tools: { listChanged: false }, resources: {} },
         serverInfo: SERVER_INFO,
-        instructions:
-          'Use ConvFusion research tools only when the current Codex task root or its direct workspace/ child contains ConvFusion research definitions. Otherwise continue the user’s task without ConvFusion. Only use research_workspace action init with a known topic when the user explicitly requests ConvFusion project creation or follows up on a ConvFusion setup prompt. Use research_sync and its sync method only for an explicit ConvFusion archive import. Pass the absolute task cwd as workspace_root. Open the global workbench with research_ui {} only when explicitly requested. research_ui_action is restricted to the UI session.',
+        instructions: [
+          'Use ConvFusion research tools for an existing research workspace at the task root or its direct workspace/ child. For project setup, use research_workspace before the other research tools.',
+          CODEX_WORKSPACE_SETUP,
+          'Use research_sync and its sync method only for an explicit ConvFusion archive import. Open the global workbench with research_ui {} only when explicitly requested. research_ui_action is restricted to the UI session.',
+        ].join(' '),
       },
     }
   }

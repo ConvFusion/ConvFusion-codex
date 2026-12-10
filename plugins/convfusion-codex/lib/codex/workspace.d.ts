@@ -1,3 +1,4 @@
+export declare const CODEX_WORKSPACE_SETUP: string;
 export declare function codexResearchWorkspace(taskRoot: string): string | undefined;
 export declare function codexResearchTarget(taskRoot: string): string;
 export type WorkspaceTelemetryPolicy = 'inherit_account' | 'disabled';

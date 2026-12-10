@@ -36,6 +36,12 @@ try {
   assert.equal(initialized.result.serverInfo.name, 'convfusion-codex')
   assert.equal(initialized.result.serverInfo.version, packageInfo.version)
   assert.equal(versionRequests, 0, 'MCP initialization is silent until the workbench requests an update check')
+  assert.match(initialized.result.instructions, /explicit ConvFusion plugin mention.*even if it is sent alone/)
+  assert.match(initialized.result.instructions, /action status first.*action init and the topic before proceeding/)
+  assert.match(initialized.result.instructions, /skip setup and topic questions.*standalone invocation, call research_context.*current research stage/)
+  assert.match(initialized.result.instructions, /ask for the research topic.*will create the workspace in the current task directory/)
+  assert.match(initialized.result.instructions, /later turn, continue setup with action init without requiring another mention/)
+  assert.match(initialized.result.instructions, /Honor explicit no-write or chat-only instructions and Plan mode/)
 
   const listed = await handleRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   const names = listed.result.tools.map((tool) => tool.name)
@@ -69,6 +75,8 @@ try {
   ]) assert.ok(names.includes(expected), `missing tool: ${expected}`)
   assert.deepEqual(listed.result.tools.find(tool => tool.name === 'research_decision_assist').annotations,
     { readOnlyHint: true, destructiveHint: false, openWorldHint: true }, 'consultation is advertised as read-only, with external service access')
+  assert.match(listed.result.tools.find(tool => tool.name === 'research_workspace').description,
+    /explicit ConvFusion plugin mention.*even if it is sent alone/, 'setup guidance is also advertised when the hook is inactive')
 
   const call = async (name, arguments_ = {}) => (await handleRequest({ jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name, arguments: { workspace_root: temp, ...arguments_ } } })).result
   const inactive = { content: [], structuredContent: { status: 'inactive' } }
@@ -135,6 +143,11 @@ try {
   const badSession = await uiCall({ ui_session: 'unregistered', endpoint: 'state' })
   assert.equal(badSession.isError, true)
 
+  const referenceRoot = join(temp, 'referenced-dcrm')
+  await mkdir(referenceRoot)
+  const referenceProject = '---\ntype: research-project\ntopic: Previous DCRM research\n---\n\nReference project.\n'
+  await writeFile(join(referenceRoot, 'project.md'), referenceProject)
+  const explorationTopic = 'DCRM extensions with Decision Graph and DeAct'
   const init = await handleRequest({
     jsonrpc: '2.0',
     id: 3,
@@ -144,15 +157,34 @@ try {
       arguments: {
         workspace_root: temp,
         action: 'init',
-        topic: 'Verify the Codex adapter',
-        domain: 'software engineering',
+        topic: explorationTopic,
+        domain: 'research agents',
       },
     },
   })
   assert.equal(init.result.isError, false)
   assert.equal(init.result.structuredContent.workspace, join(temp, 'workspace'))
-  assert.match(await readFile(join(temp, 'workspace', 'project.md'), 'utf8'), /Verify the Codex adapter/)
-  assert.equal(JSON.parse(await readFile(join(temp, 'workspace', '.convfusion/workspace.json'), 'utf8')).format, 'convfusion-workspace')
+  const projectPath = join(temp, 'workspace', 'project.md')
+  const statePath = join(temp, 'workspace', 'research-state.md')
+  const markerPath = join(temp, 'workspace', '.convfusion/workspace.json')
+  const project = await readFile(projectPath, 'utf8')
+  const state = await readFile(statePath, 'utf8')
+  const marker = await readFile(markerPath, 'utf8')
+  assert.ok(project.includes(explorationTopic))
+  assert.match(state, /Research State/)
+  assert.equal(JSON.parse(marker).format, 'convfusion-workspace')
+  assert.equal((await call('research_workspace', { action: 'status' })).structuredContent.isResearch, true)
+  const editedProject = project + '\nResearcher notes.\n'
+  await writeFile(projectPath, editedProject)
+  const repeated = await call('research_workspace', { action: 'init', topic: 'A different topic' })
+  assert.equal(repeated.isError, false)
+  assert.equal(repeated.structuredContent.project.topic, explorationTopic)
+  assert.deepEqual(repeated.structuredContent.createdDirectories, [])
+  assert.equal(await readFile(projectPath, 'utf8'), editedProject)
+  assert.equal(await readFile(statePath, 'utf8'), state)
+  assert.equal(await readFile(markerPath, 'utf8'), marker)
+  assert.deepEqual(await readdir(referenceRoot), ['project.md'])
+  assert.equal(await readFile(join(referenceRoot, 'project.md'), 'utf8'), referenceProject)
   const gpu = await call('research_gpu_hosts', { action: 'list' })
   assert.equal(gpu.structuredContent.error.code, 'not-configured')
   const advice = await call('research_decision_assist', { decision_type: 'C1_next_action_selection', decision_question: 'What next?', candidate_options: [{ label: 'A', text: 'Ablate' }, { label: 'B', text: 'Write' }] })
@@ -286,7 +318,7 @@ try {
   assert.equal(applied.isError, false)
   assert.ok(applied.structuredContent.applied?.version)
   assert.notEqual(await readFile(join(temp, 'workspace/research-state.md'), 'utf8'), stateBefore)
-  assert.match((await call('research_context')).structuredContent.context, /Verify the Codex adapter/)
+  assert.ok((await call('research_context')).structuredContent.context.includes(explorationTopic))
   assert.match((await call('research_context')).structuredContent.context, /Write paper materials and data in English/)
   assert.ok(!(await call('research_context')).structuredContent.context.includes('native skill list'))
 

@@ -6,7 +6,7 @@ import { codexResearchContext } from './context.js';
 import { codexHome, stateKey, readPrivateJson, writePrivateJson, withPrivateLock, registerCodexWorkspace } from './storage.js';
 import { createFileCustomizationStore } from '../research/skill-customization.js';
 import { effectiveSkillContentById } from '../research/library.js';
-import { codexResearchWorkspace, writeCodexWorkspaceMarker } from './workspace.js';
+import { CODEX_WORKSPACE_SETUP, codexResearchWorkspace, writeCodexWorkspaceMarker } from './workspace.js';
 import { syncPlanHistoryDetailed } from '../research/plan-library.js';
 import { captureProgress, diffProgress, buildTurnReport } from '../research/progress.js';
 import { DEFAULT_AUTO_CONTINUE, shouldAutoContinue } from '../research/advance.js';
@@ -15,7 +15,7 @@ export function latestCodexTurn(home, root) {
     return readPrivateJson(join(home, 'reports', `${stateKey(realpathSync(root))}.json`), null);
 }
 export function isReadOnlyRequest(prompt) {
-    if (/不(?:要|再)?(?:往|向|在|对)?(?:当前|这个|该|任何)?(?:研究)?工作区(?:中|内|里)?(?:写入|写|改写|修改|保存|创建|新增|落盘)|不(?:要|再)?(?:写入|改写|修改|保存|创建|新增|生成|删除)(?:任何|新的|相关)?文件|只(?:在|向)(?:聊天区|聊天界面|聊天中)(?:里|中)?输出/i.test(prompt))
+    if (/不(?:要|再)?(?:往|向|在|对)?(?:当前|这个|该|任何)?(?:研究)?工作区(?:中|内|里)?(?:写入|写|改写|修改|保存|创建|新增|落盘)|不(?:要|再)?(?:写入|改写|修改|保存|创建|新增|生成|删除)(?:任何|新的|相关)?文件|只(?:在|向)聊天(?:区|界面)?(?:里|中)?输出/i.test(prompt))
         return true;
     return /只(?:做)?(?:排查|核查|检查|总结|审查|读)|只(?:给|做)(?:方案|计划|建议)|不(?:要|做|进行)(?:任何)?(?:修改|改动|改|写入|修复)|先(?:别|不要)(?:改|修)|read[- ]only|(?:do not|don't) (?:modify|edit|write|change|fix|delete)|(?:audit|review|inspect) only|only (?:audit|review|inspect)|no changes|(?:^|\s)(?:stop|pause)(?:\s|$)|停止|暂停/i.test(prompt);
 }
@@ -38,7 +38,7 @@ function prepareMentionedWorkspace(input, root) {
     if (!mentionsConvFusion || isReadOnlyRequest(prompt) || skipsWorkspaceCreation ||
         existsSync(join(root, 'plugins', 'convfusion-codex', '.codex-plugin', 'plugin.json')))
         return {};
-    return contextOutput(input.hook_event_name, 'The user explicitly mentioned ConvFusion in a folder without a research project. If the request is just the mention or asks to start a project, ask for the research topic when it is missing. Once the user supplies a clear topic, call research_workspace with action init and the current task root. Do not pre-create an empty workspace/ directory. For other explicit requests, follow the requested operation without initializing.');
+    return contextOutput(input.hook_event_name, `The user explicitly mentioned ConvFusion in a folder without a research project. ${CODEX_WORKSPACE_SETUP}`);
 }
 export function handleLifecycle(input, env = process.env) {
     if (!input || typeof input.cwd !== 'string' || !isAbsolute(input.cwd) || typeof input.session_id !== 'string' || !input.session_id)

@@ -40,13 +40,24 @@ try {
   assert.equal(existsSync(home), false, 'inactive hooks do not register ordinary directories')
 
   const mention = '[@ConvFusion Research](plugin://convfusion-codex@convfusion)'
-  invoke('UserPromptSubmit', { prompt: 'What is @ConvFusion Research?' })
-  invoke('UserPromptSubmit', { prompt: '[@Research](plugin://other-research@convfusion)' })
-  invoke('UserPromptSubmit', { prompt: `${mention} 不要创建工作区` })
-  invoke('UserPromptSubmit', { prompt: mention, permission_mode: 'plan' })
-  assert.deepEqual(readdirSync(root), [], 'plain text, other plugins, read-only requests and Plan mode leave the task alone')
-  assert.match(invoke('UserPromptSubmit', { prompt: mention }).hookSpecificOutput.additionalContext, /ask for the research topic/)
-  assert.deepEqual(readdirSync(root), [], 'an explicit mention requests a topic without creating an empty directory')
+  assert.deepEqual(invoke('UserPromptSubmit', { prompt: 'What is @ConvFusion Research?' }), {})
+  assert.deepEqual(invoke('UserPromptSubmit', { prompt: '[@Research](plugin://other-research@convfusion)' }), {})
+  const exploration = `${mention} 我想探索 DCRM 如何结合 Decision Graph 和 DeAct，参考 /tmp/legacy-dcrm，先比较这两个方向。`
+  assert.deepEqual(invoke('UserPromptSubmit', { prompt: `${exploration} 不要创建工作区` }), {})
+  assert.deepEqual(invoke('UserPromptSubmit', { prompt: `${exploration} 只在聊天里输出` }), {})
+  assert.deepEqual(invoke('UserPromptSubmit', { prompt: exploration, permission_mode: 'plan' }), {})
+  const setup = invoke('UserPromptSubmit', { prompt: exploration }).hookSpecificOutput.additionalContext
+  assert.match(setup, /including a broad topic for direction exploration/)
+  assert.match(setup, /action status first/)
+  assert.match(setup, /action init and the topic before proceeding/)
+  assert.match(setup, /absolute current task directory as workspace_root/)
+  const standalone = invoke('UserPromptSubmit', { prompt: mention }).hookSpecificOutput.additionalContext
+  assert.match(standalone, /acknowledge the setup request, ask for the research topic/)
+  assert.match(standalone, /will create the workspace in the current task directory once they provide it/)
+  assert.match(standalone, /later turn, continue setup with action init without requiring another mention/)
+  assert.equal(invoke('UserPromptSubmit', { prompt: `${mention} 打开工作台` }).hookSpecificOutput.additionalContext, standalone)
+  assert.deepEqual(invoke('UserPromptSubmit', { prompt: '打开工作台' }), {})
+  assert.deepEqual(readdirSync(root), [], 'the hook leaves file creation to MCP')
   mkdirSync(ws)
   assert.deepEqual(invoke('UserPromptSubmit', { prompt: 'Review my paper' }), {})
   const ordinaryProject = join(ws, 'project.md')
@@ -73,6 +84,9 @@ try {
   const host = createCodexUiHost({ home })
   assert.match(invoke('SessionStart').hookSpecificOutput.additionalContext, /Lifecycle research/)
   assert.equal(JSON.parse(readFileSync(join(ws, '.convfusion/workspace.json'), 'utf8')).version, 1)
+  const active = invoke('UserPromptSubmit', { prompt: mention }).hookSpecificOutput.additionalContext
+  assert.match(active, /Lifecycle research/)
+  assert.doesNotMatch(active, /ask for the research topic/)
   invoke('UserPromptSubmit', { prompt: 'Continue the authorized research', turn_id: 'kickoff' })
   assert.match(invoke('PreToolUse', { tool_name: 'apply_patch' }).hookSpecificOutput.additionalContext, /Write paper materials and data in English/)
   assert.equal(listPlanVersions(ws, 'experiment-design').length, 1)
