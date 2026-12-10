@@ -1,14 +1,3 @@
-/**
- * Parsing an answer into a typed design.
- *
- * Two rules are kept verbatim from the Python instrument because the measured numbers
- * depend on them:
- *
- * 1. the **last** occurrence of each field wins — a deliberate model often emits a
- *    half-built answer inside its reasoning trace before the final one;
- * 2. a design that cannot discriminate any two hypotheses is a **failed answer**
- *    (`non_discriminating`), never a design to be repaired: no arm set is substituted.
- */
 import { conditionOk } from './environment.js';
 import { environmentFor } from './environment.js';
 import { ACTION_TYPES, PARSE_LEVEL } from './types.js';
@@ -24,14 +13,12 @@ const DEFAULT_ENV = environmentFor({
     budget: 6,
     truth: null,
 });
-/** The format family a condition tag must be parsed in (`L1pad` -> `L1`, unknown -> `L3`). */
 export function formatLevel(tag) {
     return PARSE_LEVEL[String(tag)] ?? 'L3';
 }
 export function normaliseArms(values) {
     return [...new Set(values.filter((v) => v >= 0 && v < ARM_COUNT))].sort((a, b) => a - b);
 }
-/** `ACTION: <name>` for L1: the last named action wins, with a free-text fallback. */
 function parseNamed(text) {
     let actionType = null;
     for (const line of text.split(/\r?\n/)) {
@@ -50,9 +37,6 @@ function parseNamed(text) {
         status: 'ok',
     };
 }
-/** L3/L4 field parsing: match anywhere, take the last value, accept ranges and both
- *  spellings.  The compressed control format arrives as a single line, and models write
- *  `T:3` as well as `TARGET: h3`. */
 function parseFields(text) {
     const targetMatches = [
         ...text.matchAll(/TARGET\s*:\s*h?\s*([0-9]+(?:\s*-\s*[0-9]+)?)/gi),
@@ -87,7 +71,6 @@ function parseFields(text) {
         status: 'ok',
     };
 }
-/** L2 names the target and nothing else; the design is left to the executor on purpose. */
 function parseIntent(text) {
     const values = [...text.matchAll(/^\s*TARGET\s*:\s*h?\s*(\d+)/gim)].map((m) => Number(m[1]));
     if (values.length === 0)
@@ -102,7 +85,6 @@ function parseIntent(text) {
         status: 'ok',
     };
 }
-/** Parse one answer at one level (or control tag). */
 export function parseAnswer(text, level = 'L4') {
     const trimmed = (text ?? '').trim();
     const format = formatLevel(level);

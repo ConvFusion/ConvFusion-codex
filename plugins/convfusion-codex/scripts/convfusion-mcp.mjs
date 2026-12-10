@@ -396,7 +396,7 @@ async function callTool(name, rawArgs, requestMeta, sendNotification) {
       sendNotification?.({ jsonrpc: '2.0', method: 'notifications/progress', params: {
         progressToken: token, progress: ++progress, ...(done ? { total: progress } : {}), message,
       } })
-    } catch { /* Hosts may not render optional progress; the result still carries the notice. */ }
+    } catch {   }
   }
   const context = { requestMeta, onRequest: () => report('【正在调用 DCRM】正在通过 ConvFusion 决策服务评估当前候选项。') }
   const startedAt = Date.now()

@@ -1,30 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — 从旧模块提示词生成新的系统 Skill Library。
- *
- * ## 数据流
- *
- * ```text
- * ConvFusion-dev 的 8 模块提示词（161 个常量）
- *        ↓  按人工映射表重组（scripts/lib/skill-migration-map.mjs）
- * 系统 Skill Library（包内资产 skills/<category>/<id>.md，只读）
- * ```
- *
- * ## 关键设计
- *
- * 1. **逐字提示词被保留**在 `## Source Prompts (verbatim from ConvFusion)`：
- *    那是 accumulated research intelligence（v2-Stage0 §9），不是要丢弃的旧格式；
- *    同时把 origin 写进 frontmatter，可追溯到具体文件。
- * 2. **不是名称映射**（Stage 2 §26-I）：按**能力**重新组织，一个 Skill 可能合并多个旧节点，
- *    也可能只取其中一个的语义。
- * 3. **快照可复现**：逐字正文写入 `skills/.sources/<id>.json`，因此重新生成
- *    不依赖 ConvFusion-dev 是否在场；有它时可用 `--refresh` 更新快照。
- *
- * 用法：
- *   node scripts/gen-skill-library.mjs            # 从快照生成 skills/
- *   node scripts/gen-skill-library.mjs --refresh  # 重新从 ConvFusion-dev 取逐字正文
- *   node scripts/gen-skill-library.mjs --check    # 只校验，不写文件
- */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,10 +11,8 @@ import { SKILLS as PAPER } from './lib/skill-migration-map-paper.mjs'
 import { SKILLS as OUTPUT } from './lib/skill-migration-map-output.mjs'
 import { SKILLS as PROCESS } from './lib/skill-migration-map-process.mjs'
 
-/** 合并全部分段映射表（分段便于并行维护）。 */
 const SEGMENTS = [CORE_SKILLS, INNOVATION_DECISION, PLANNING_RESOURCE, EXPERIMENT_ANALYSIS, PAPER, OUTPUT, PROCESS]
 const SKILLS = SEGMENTS.flat()
-/** id 冲突检测：两个分段定义了同一个 id 说明重组判断不一致。 */
 {
   const seen = new Map()
   for (const s of SKILLS) {
@@ -53,39 +25,17 @@ const SKILLS = SEGMENTS.flat()
 }
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-/**
- * 包根目录。
- *
- * ⚠️ 仓库已从 monorepo（`packages/dsh-convfusion/`）**扁平化**为单包仓库：
- * 插件即仓库根。这里曾写死 `packages/dsh-convfusion`，扁平化后会让生成器
- * 找不到 `skills/` 而静默失败。
- */
 const PKG = ROOT
 const SKILLS_DIR = join(PKG, 'skills', 'convfusion-research', 'references')
 const SNAP_DIR = join(SKILLS_DIR, '.sources')
-/** 旧库路径（仅 `--refresh` 需要）：可经环境变量覆盖，避免硬编码本机路径。 */
 const CONVFUSION_DEV = process.env.CONVFUSION_DEV || ''
 
 const args = process.argv.slice(2)
 const REFRESH = args.includes('--refresh')
 const CHECK = args.includes('--check')
-/** 删除不在映射表里的 .md（改名/合并后防止孤儿 Skill 残留）。 */
 const PRUNE = args.includes('--prune')
 
-/* ── 从 ConvFusion-dev 提取逐字提示词 ─────────────────────────────────── */
 
-/** 提取文件里最长的三引号字符串常量（= 提示词正文）。 */
-/**
- * 提取文件里的提示词正文。
- *
- * 旧代码库有两种形态（子代理勘察确认）：
- *   1. **模块级常量**：`SYSTEM_PROMPT = """..."""` —— 最常见，记录常量名。
- *   2. **函数内 f-string**：提示词在 `build_prompt()` 里拼装，没有模块级常量。
- *      这类仍有真实内容，不能因为不是顶层常量就丢掉（那是研究智能）。
- *
- * 因此按「最长的三引号字符串」提取，不限定必须在模块级；
- * 名字附 `(function-embedded)` 标示第二种形态，便于人工复核。
- */
 function extractPrompt(absPath) {
   let src
   try {
@@ -94,7 +44,6 @@ function extractPrompt(absPath) {
     return null
   }
 
-  // 候选 1：模块级常量（带名字）
   const named = []
   const namedRe = /^([A-Z][A-Z0-9_]*)\s*=\s*("""|\'\'\')([\s\S]*?)\2/gm
   let m
@@ -103,7 +52,6 @@ function extractPrompt(absPath) {
     if (body.length >= 80) named.push({ name: m[1], body, embedded: false })
   }
 
-  // 候选 2：任意位置的三引号字符串（含函数内 f-string）
   const any = []
   const anyRe = /("""|\'\'\')([\s\S]*?)\1/g
   while ((m = anyRe.exec(src))) {
@@ -116,7 +64,6 @@ function extractPrompt(absPath) {
   return pool.reduce((a, b) => (b.body.length > a.body.length ? b : a))
 }
 
-/** 为一个 Skill 收集逐字来源。 */
 function collectSources(skill) {
   const out = []
   for (const s of skill.sources ?? []) {
@@ -131,7 +78,6 @@ function collectSources(skill) {
   return out
 }
 
-/* ── 快照读写 ─────────────────────────────────────────────────────────── */
 
 function snapshotPath(id) {
   return join(SNAP_DIR, `${id}.json`)
@@ -152,7 +98,6 @@ function writeSnapshot(id, data) {
   writeFileSync(snapshotPath(id), JSON.stringify(data, null, 2) + '\n', 'utf8')
 }
 
-/* ── 生成 Skill Markdown ──────────────────────────────────────────────── */
 
 function bullets(items) {
   return items.map((s) => `- ${s}`).join('\n')
@@ -200,7 +145,6 @@ function buildSkillMarkdown(skill, sources) {
     '',
     skill.method.join('\n'),
     '',
-    // 映射表不能在固定章节里表达的内容（如转换器的已知限制），按声明顺序原样输出。
     ...(skill.extraSections ?? []).flatMap((s) => [`## ${s.title}`, '', s.body, '']),
     '## Reasoning Guidance',
     '',
@@ -237,7 +181,6 @@ function buildSkillMarkdown(skill, sources) {
   return parts.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
 }
 
-/* ── 主流程 ───────────────────────────────────────────────────────────── */
 
 const report = { written: [], skipped: [], missingSources: [] }
 
@@ -275,16 +218,8 @@ for (const skill of SKILLS) {
   report.written.push({ id: skill.id, action: existsSync(file) ? 'updated' : 'created', file })
 }
 
-// ── 孤儿清理（--prune）────────────────────────────────────────────────
 if (PRUNE && !CHECK) {
-  // ⚠️ 必须按**相对路径**比对，不能只比文件名：类别重排后
-  // `analysis/result-analysis.md` 与 `experiment/result-analysis.md` 同名，
-  // 只比文件名会让旧目录里的残留副本永远清不掉（库里出现重复 id）。
   const expected = new Set(SKILLS.map((s) => `${s.category.split('/')[0]}/${s.id}.md`))
-  /**
-   * 手写技能不受映射表管理：它们的 `.sources/<id>.json` 标了 `origin: "handwritten"`。
-   * prune 必须跳过它们 —— 否则"生成器重新跑一遍"会把新功能技能当孤儿删掉。
-   */
   const handwritten = new Set()
   try {
     for (const f of readdirSync(SNAP_DIR)) {
@@ -293,11 +228,9 @@ if (PRUNE && !CHECK) {
         const snap = JSON.parse(readFileSync(join(SNAP_DIR, f), 'utf8'))
         if (snap.origin === 'handwritten') handwritten.add(f)
       } catch {
-        /* 坏快照忽略：不因此阻断 prune */
       }
     }
   } catch {
-    /* .sources 不存在：无手写技能可保护 */
   }
   let pruned = 0
   const walk = (dir) => {

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Offline integration through the shipped Codex adapter and real streamed ZIP writes. */
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readdir, readFile, writeFile, stat, rm, realpath, rename, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -129,7 +128,6 @@ if (['--worker', '--saved-worker'].includes(process.argv[2])) {
     assert.equal(server.transfers.length, 1)
     payload.intent = 'new-download-intent'
 
-    // Modified/missing local results and remote revisions may be downloaded again.
     await writeFile(completed.result.value.path, 'changed')
     assert.equal((await status({ ...payload, intent: undefined })).state, 'interrupted')
     const changed = await call('Start')
@@ -154,7 +152,6 @@ if (['--worker', '--saved-worker'].includes(process.argv[2])) {
     assert.equal((await terminal()).state, 'failed', 'truncated ZIP cannot report success')
     assert.ok(!(await readdir(root)).some((name) => name.endsWith('.part')))
 
-    // Independent source/destination scopes do not share progress or cancellation.
     const owner = { ...payload, source: 'owner' }
     const elsewhere = { ...payload, workspaceId: host.registerWorkspace(other, true).id }
     const first = await call('Start', owner), second = await call('Start', elsewhere)
@@ -167,7 +164,7 @@ if (['--worker', '--saved-worker'].includes(process.argv[2])) {
     server.mode('unknown-length')
     const unknown = await call('Start')
     assert.equal((await status()).totalBytes, null, 'no fabricated size when Content-Length is absent')
-    server.next() // Upload during download invalidates reuse of this snapshot.
+    server.next()
     server.transfers.at(-1).finish()
     assert.equal((await terminal({ ...payload, jobId: unknown.id })).state, 'succeeded')
     payload.intent = 'explicit-latest-intent'
@@ -178,7 +175,6 @@ if (['--worker', '--saved-worker'].includes(process.argv[2])) {
     await call('Start')
     assert.equal((await terminal()).state, 'failed', 'server rejection is distinct from transport uncertainty')
 
-    // A real second process owns the transfer. Killing it must recover its partial file.
     child = fork(fileURLToPath(import.meta.url), ['--worker', home, root], { silent: true })
     const response = await new Promise((resolve, reject) => { child.once('message', resolve); child.once('error', reject); child.once('exit', () => reject(new Error('worker exited early'))) })
     assert.equal(response.ok, true)
@@ -203,7 +199,6 @@ if (['--worker', '--saved-worker'].includes(process.argv[2])) {
     }
     child = undefined
 
-    // A process can also exit after publishing the ZIP, before its final metadata reply.
     server.mode('normal'); server.version(1)
     child = fork(fileURLToPath(import.meta.url), ['--saved-worker', home, root], { silent: true })
     const savedResponse = await new Promise((resolve, reject) => { child.once('message', resolve); child.once('error', reject); child.once('exit', () => reject(new Error('worker exited early'))) })
@@ -239,7 +234,6 @@ if (['--worker', '--saved-worker'].includes(process.argv[2])) {
     assert.deepEqual(await readFile(namedResult.path), zip)
     assert.match(replacement.prepareSync(root, namedResult.path).instructions, /- 项目：当前研究工作名/)
 
-    // Only an authenticated workbench picker grants an external ZIP destination.
     const external = join(temp, '本机 下载')
     await mkdir(external)
     const page = await host.open()
@@ -276,13 +270,11 @@ if (['--worker', '--saved-worker'].includes(process.argv[2])) {
     await mkdir(external)
     assert.equal((await downloadExternal('Start')).error.code, 'not-found', 'a directory at the same path must be chosen again if replaced')
 
-    // Cancellation must work even for transports which ignore AbortSignal.
     const controller = new AbortController()
     const pending = fetchProjectArchive('https://fixture.example', key, 'project', { write() {} }, { signal: controller.signal, fetchImpl: () => new Promise(() => {}) })
     controller.abort()
     await assert.rejects(pending)
 
-    // Header waits, stalled bodies and disk errors all have bounded cleanup paths.
     await assert.rejects(fetchProjectArchive('https://fixture.example', key, 'project', { write() {} }, {
       timeoutMs: 15, fetchImpl: () => new Promise(() => {}),
     }), /超时/)

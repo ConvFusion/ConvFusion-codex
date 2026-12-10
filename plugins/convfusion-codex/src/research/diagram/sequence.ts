@@ -1,21 +1,3 @@
-/**
- * 时序图布局引擎（`type: "sequence"`）。
- *
- * ── 为什么它必须是**第二套布局**，而不是分层引擎的一个样式 ──
- * 分层引擎画的是"谁依赖谁"：节点按拓扑分层、边绕通道走。时序图画的是
- * "**谁在第几步对谁说了什么**"：横轴是参与者，纵轴是时间，消息是水平箭头。
- * 两者信息结构不同：分层图里"第几步"根本不存在，把它塞进分层引擎，只能得到一个
- * 像流程图的近似物（这正是 `sequence` 这个类型名过去的问题——有名字，没有对应渲染）。
- *
- * ── IR 契约（与分层模式共用同一套字段，不引入新概念）──
- *   · `nodes[]`     参与者，**声明顺序 = 从左到右的列序**
- *   · `edges[]`     消息，**声明顺序 = 从上到下的时序**
- *   · `edge.label`  消息内容；`edge.refs` 并入标签
- *   · `cards[]`     同分层模式：整块排在参与者列之外
- *   · `groups[]`    在时序图里没有意义 → `UNSUPPORTED_IN_MODE` 警告并忽略
- *
- * 全程纯函数、无随机：同样输入必然得到逐点相同的几何。
- */
 import {
   rectBottom,
   rectRight,
@@ -39,18 +21,15 @@ import type { NormalizedDiagram, NormalizedNode } from './normalize.js'
 import { warning, type Diagnostic } from './types.js'
 import type { RenderOptions } from './layout.js'
 
-/** 时序图的一行消息。 */
 export interface SequenceMessage {
   id: string
   fromId: string
   toId: string
   y: number
   label?: string
-  /** 自消息（`from === to`）：画成右侧的折回环。 */
   selfMessage: boolean
 }
 
-/** 一条生命线（参与者列的中轴线）。 */
 export interface Lifeline {
   nodeId: string
   x: number
@@ -58,12 +37,6 @@ export interface Lifeline {
   y1: number
 }
 
-/**
- * 时序图布局。
- *
- * 返回的 `LayoutResult` 与分层引擎**同构**（nodes = 参与者头、edges = 消息），
- * 所以渲染器、卡片、导出、校验全都不用分叉；额外多出 `lifelines` 与 `messages`。
- */
 export function layoutSequence(diagram: NormalizedDiagram, options: RenderOptions = {}): LayoutResult {
   const diagnostics: Diagnostic[] = []
   const showDescriptions = options.showDescriptions ?? diagram.showDescriptions === true
@@ -81,7 +54,6 @@ export function layoutSequence(diagram: NormalizedDiagram, options: RenderOption
     )
   }
 
-  /* ── 1. 参与者头（横轴：声明顺序 = 列序）─────────────────────────── */
   const participants: NormalizedNode[] = diagram.nodes
   const boxes = new Map<string, ReturnType<typeof measureNodeBox>>()
   for (const node of participants) boxes.set(node.id, measureNodeBox(node, showDescriptions))
@@ -99,7 +71,6 @@ export function layoutSequence(diagram: NormalizedDiagram, options: RenderOption
   }
   const columnsRight = cursorX - LAYOUT.sequenceColumnGap
 
-  /* ── 2. 消息（纵轴：声明顺序 = 时序）────────────────────────────── */
   const liftTop = r3(LAYOUT.canvasMargin + titleBand + headerH + LAYOUT.sequenceHeaderGap)
   const messages: SequenceMessage[] = []
   const edges: RoutedEdge[] = []
@@ -109,7 +80,7 @@ export function layoutSequence(diagram: NormalizedDiagram, options: RenderOption
     const toId = edge.target
     const fromX = colX.get(fromId)
     const toX = colX.get(toId)
-    if (fromX === undefined || toX === undefined) continue // 端点问题由 graphChecks 报
+    if (fromX === undefined || toX === undefined) continue
     const selfMessage = fromId === toId
     const label = edge.refs !== undefined && edge.refs.length > 0
       ? `${edge.label ?? ''}${edge.label !== undefined ? ' ' : ''}[${edge.refs.join(' · ')}]`
@@ -159,15 +130,12 @@ export function layoutSequence(diagram: NormalizedDiagram, options: RenderOption
     y1: liftBottom,
   }))
 
-  /* ── 3. 卡片栏（参与者列之外）──────────────────────────────────── */
   const flowBounds: Rect = unionRects([
     ...headerRects.values(),
     { x: LAYOUT.canvasMargin, y: liftTop, w: Math.max(1, columnsRight - LAYOUT.canvasMargin), h: Math.max(1, liftBottom - liftTop) },
   ]) ?? { x: 0, y: 0, w: 0, h: 0 }
-  // 时序图用**下方一行**而不是右侧竖栏（见 `buildCardRow` 的说明）
   const cards: PlacedCard[] = buildCardRow(diagram.cards, flowBounds)
 
-  /* ── 4. 出参 ───────────────────────────────────────────────────── */
   const nodes: PlacedNode[] = participants.map((node) => {
     const box = boxes.get(node.id) as ReturnType<typeof measureNodeBox>
     const rect = headerRects.get(node.id) as Rect

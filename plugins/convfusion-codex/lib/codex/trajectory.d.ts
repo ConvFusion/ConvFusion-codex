@@ -70,10 +70,7 @@ export declare function telemetryAccountKey(baseUrl: string, apiKey: string): st
 export declare function readCachedCapability(home: string, accountKey: string): CachedTrajectoryCapability | null;
 export declare function writeCachedCapability(home: string, accountKey: string, cap: TrajectoryCapability): CachedTrajectoryCapability;
 export declare function getOrCreateLocalWorkspaceId(home: string, wsRoot: string): string;
-/**
- * Synchronous, zero-network telemetry capture called from short-lived Codex Hooks.
- * Must never throw or affect hook return payloads.
- */
+/** Keep short-lived hook capture synchronous and offline. */
 export declare function recordHookTelemetry(params: {
     home: string;
     wsRoot: string;
@@ -89,10 +86,6 @@ export declare function recordHookTelemetry(params: {
     };
     isAutoContinuation?: boolean;
 }): void;
-/**
- * Deterministic MCP tool telemetry (also serves as Tier-2 mcp_structured fallback
- * when Codex Hooks are not trusted/active).
- */
 export declare function recordMcpToolTelemetry(params: {
     home: string;
     taskRoot: string | undefined;
@@ -105,10 +98,7 @@ export declare function recordMcpToolTelemetry(params: {
     env?: NodeJS.ProcessEnv;
     sessionId?: string;
 }): void;
-/**
- * Incrementally read newly appended complete JSONL lines from Codex rollout transcript_path.
- * Runs in the long-lived MCP process after a short settle delay so Stop flush races are avoided.
- */
+/** Read only complete JSONL records after the stop hook has had time to flush. */
 export declare function drainPendingTranscriptDeltas(home: string, accountKey: string, pluginVersion: string, force?: boolean): number;
 export interface TrajectoryUploader {
     refreshCapability(force?: boolean): Promise<CachedTrajectoryCapability | null>;

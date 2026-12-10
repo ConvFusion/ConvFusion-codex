@@ -1,57 +1,18 @@
-/**
- * ConvFusion v0.5.6 — Research Decision Policy（规格 §7）
- *
- * > Skill 给 LLM 方法，Policy 给 LLM 边界。
- *
- * ```text
- * Skill → LLM reasoning → Decision Policy → Research IR
- * ```
- *
- * 本模块是**边界**：每种决策类型需要哪些字段（required）、受哪些结构约束
- * （constraints → `validate.ts` 的 R1xx 规则）。它刻意不含任何"科研是否正确"
- * 的判断（§19）—— 只保证决策**可执行、可验证**。
- *
- * 后续 Stage 3 技能迁移时，Skill frontmatter 可以声明自己产生哪些
- * decision_types / required_ir，进而绑定到这里的 Policy；Policy 注册表
- * 本身就是为此预留的挂点。
- */
-/* ════════════════════════════════════════════════════════════════════════
- * 决策类型（闭集 —— §4 Typed 的前提）
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 科研决策类型闭集。
- *
- * 覆盖长期科研决策的高频判断（方向 / 假设 / 实验 / 基线 / 方法 / 证据 / 主张 /
- * 风险 / 停止）。新增类型 = 新增 Policy 条目，而不是放开自由文本。
- */
 export const DECISION_TYPES = [
-    /** 是否推进、往哪个方向推进。 */
     'research_direction',
-    /** 是否修改假设。 */
     'hypothesis_revision',
-    /** 如何区分（判别）多个假设。 */
     'hypothesis_discrimination',
-    /** 设计新实验。 */
     'experiment_design',
-    /** 修改既有实验（加对照、换指标等）。 */
     'experiment_revision',
-    /** 选择/替换 baseline。 */
     'baseline_selection',
-    /** 选择研究方法/模型。 */
     'method_selection',
-    /** 比较多个方法。 */
     'compare_methods',
-    /** 当前证据是否足以支持主张。 */
     'evidence_sufficiency',
-    /** 更新科学主张。 */
     'claim_update',
-    /** 风险识别与处置。 */
     'risk_management',
-    /** 是否停止当前研究路径。 */
     'stop_path',
 ];
 const BASE_REQUIRED = ['objective', 'selected', 'rationale'];
-/** Decision Policy 注册表（§7：Policy 给边界）。 */
 export const DECISION_POLICIES = {
     research_direction: {
         type: 'research_direction',
@@ -143,7 +104,6 @@ export const DECISION_POLICIES = {
         constraints: ['alternatives_required'],
     },
 };
-/** 取 Policy；未知类型返回 undefined（调用方报 R002）。 */
 export function decisionPolicy(type) {
     return DECISION_POLICIES[type];
 }

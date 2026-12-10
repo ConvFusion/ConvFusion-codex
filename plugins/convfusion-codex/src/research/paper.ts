@@ -1,23 +1,3 @@
-/**
- * ConvFusion 2.0 — Paper Entity 与 Manuscript（Stage 5）
- *
- * ## 本模块负责
- *
- * - **Paper 实体**：create / read / update / version / archive / restore（Task 1）
- * - **Manuscript**：`paper.md` 的 create / read / edit / save / version / diff（Task 2）
- * - **Metadata**：`metadata.md`（Task 3）
- * - **Claim Map**（Task 4）与 **Evidence Map**（Task 5）
- * - **Evolution History**：`evolution.md` + `history/`（Task 6）
- *
- * ## 三条不变式
- *
- * 1. **最小 Paper 只需要 `paper.md`**（§5）：其余文件**按需产生**，缺文件不是错误。
- *    `readPaper` 对缺文件一律返回空值而不是抛错。
- * 2. **不删除性覆盖**（§12）：每次版本推进先把当前正文归档到 `history/v<version>.md`，
- *    旧版本永远可读；`restore` 可以回到任意历史版本。
- * 3. **Paper 不被"写完"**（§27）：`status: evolving` 是常态；不存在"完成"状态。
- *    `frozen` 只是"暂时不再演化"，仍可恢复为 `evolving`。
- */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -48,16 +28,11 @@ import {
 import { listClaims } from './claims.js'
 import { ensurePaperLayout } from './workspace-layout.js'
 
-/* ════════════════════════════════════════════════════════════════════════
- * 路径
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** Paper 目录（绝对）。 */
 export function paperDir(workspace: string, paperId: string = DEFAULT_PAPER_ID): string {
   return join(workspace, PAPERS_DIR, paperId)
 }
 
-/** 相对 workspace 的 Paper 目录。 */
 export function paperRelDir(paperId: string = DEFAULT_PAPER_ID): string {
   return `${PAPERS_DIR}/${paperId}`
 }
@@ -74,9 +49,6 @@ function readTextOrNull(p: string): string | null {
   }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Metadata（Task 3）
- * ════════════════════════════════════════════════════════════════════════ */
 
 function normalizeStatus(raw: string | undefined): PaperStatus {
   const v = (raw ?? '').trim().toLowerCase()
@@ -86,7 +58,6 @@ function normalizeStatus(raw: string | undefined): PaperStatus {
 function parseMetadata(source: string | null, fallbackId: string): PaperMetadata {
   const fm = source ? parseFrontmatter(source) : {}
   const body = source ? stripFrontmatter(source) : ''
-  // metadata.md 的标题也可作为 title 回退
   const h1 = body.match(/^#\s+(.+)$/m)
   return {
     id: fm.id || fallbackId.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'PAPER001',
@@ -106,7 +77,6 @@ function parseMetadata(source: string | null, fallbackId: string): PaperMetadata
   }
 }
 
-/** 序列化 metadata.md（frontmatter + 人类可读摘要）。 */
 export function serializeMetadata(meta: PaperMetadata): string {
   const front = renderFrontmatter({
     id: meta.id,
@@ -138,19 +108,7 @@ export function serializeMetadata(meta: PaperMetadata): string {
   return `${front}\n\n${lines.join('\n')}\n`
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 读（Task 1 read）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** 列出全部 Paper id。 */
-/**
- * 工作区里**是否已存在论文正文**（`papers/<id>/paper.md`）。
- *
- * 为什么单独一个函数：进度/阶段判定原先只看硬编码的 `DEFAULT_PAPER_ID`（`paper-main`），
- * 于是**任何没有 `paper-main` 的工作区**（例如多论文工作区，论文叫 `paper-d2-method`、
- * `paper-d-research-ir-method`）都会被判成"尚无论文正文"，进度面板与阶段判定同时出错。
- * 语义：**先看当前激活的论文**，再看**任一**论文 —— 项目有了正文就是有了。
- */
 export function hasManuscript(workspace: string): boolean {
   const active = getActivePaperId(workspace)
   if (existsSync(join(paperDir(workspace, active), 'paper.md'))) return true
@@ -168,17 +126,12 @@ export function listPaperIds(workspace: string): string[] {
   }
 }
 
-/** 列出全部 Paper 文档（含元数据）。 */
 export function listPapers(workspace: string): PaperDocument[] {
   return listPaperIds(workspace)
     .map((id) => readPaper(workspace, id))
     .filter((p): p is PaperDocument => p !== null)
 }
 
-/**
- * 自动生成论文ID
- * 规则：paper-<track>-<type>，同类型多篇时加-<序号>
- */
 export function generatePaperId(
   workspace: string,
   track?: string,
@@ -192,21 +145,11 @@ export function generatePaperId(
 
   if (!existingIds.has(baseId)) return baseId
 
-  // 同ID已存在，加序号
   let seq = 2
   while (existingIds.has(`${baseId}-${seq}`)) seq++
   return `${baseId}-${seq}`
 }
 
-/**
- * 模糊解析 paperId 别名
- * 支持：
- * - 完整ID直接匹配
- * - 短名匹配（如 d1-benchmark → paper-d1-benchmark）
- * - track/type 组合匹配（如 d1 + benchmark → paper-d1-benchmark）
- * - 标题关键词匹配（如 "lifecycle" 匹配对应标题的论文）
- * 返回匹配到的paperId，歧义或找不到返回undefined
- */
 export function resolvePaperId(
   workspace: string,
   input: string,
@@ -217,16 +160,13 @@ export function resolvePaperId(
   const papers = listPapers(workspace)
   if (papers.length === 0) return undefined
 
-  // 1. 精确匹配ID
   const exact = papers.find((p) => p.id.toLowerCase() === normalizedInput)
   if (exact) return exact.id
 
-  // 2. 前缀匹配（paper-前缀可省略）
   const prefix = normalizedInput.startsWith('paper-') ? normalizedInput : `paper-${normalizedInput}`
   const prefixMatch = papers.find((p) => p.id.toLowerCase() === prefix)
   if (prefixMatch) return prefixMatch.id
 
-  // 3. track/type 组合匹配
   const parts = normalizedInput.split(/[-_\s]+/).filter(Boolean)
   const trackMatches = papers.filter((p) => p.metadata.researchTrack && parts.includes(p.metadata.researchTrack))
   const typeMatches = papers.filter((p) => p.metadata.paperType && parts.includes(p.metadata.paperType))
@@ -237,33 +177,27 @@ export function resolvePaperId(
   if (trackMatches.length === 1 && parts.length === 1) return trackMatches[0].id
   if (typeMatches.length === 1 && parts.length === 1) return typeMatches[0].id
 
-  // 4. 标题关键词匹配
   const titleMatches = papers.filter((p) =>
     p.metadata.title?.toLowerCase().includes(normalizedInput)
   )
   if (titleMatches.length === 1) return titleMatches[0].id
 
-  // 5. 单篇论文时直接返回
   if (papers.length === 1) return papers[0].id
 
   return undefined
 }
 
-/** 获取当前激活的论文ID，缺省返回 DEFAULT_PAPER_ID */
 export function getActivePaperId(workspace: string): string {
   const activeFile = join(workspace, ACTIVE_PAPER_FILE)
   try {
     const id = readFileSync(activeFile, 'utf8').trim()
-    // 确认paper存在
     if (readPaper(workspace, id)) return id
   } catch {}
-  // 不存在时如果有paper-main就返回paper-main，否则返回第一个paper
   const papers = listPaperIds(workspace)
   if (papers.includes(DEFAULT_PAPER_ID)) return DEFAULT_PAPER_ID
   return papers[0] ?? DEFAULT_PAPER_ID
 }
 
-/** 设置当前激活的论文ID */
 export function setActivePaperId(workspace: string, paperId: string): boolean {
   const paper = readPaper(workspace, paperId)
   if (!paper) return false
@@ -271,21 +205,12 @@ export function setActivePaperId(workspace: string, paperId: string): boolean {
   return true
 }
 
-/**
- * 解析用户传入的paper参数，自动处理别名、缺省情况，返回最终paperId
- * 所有paper相关工具函数都应该调用这个函数来解析入参
- */
 export function resolvePaperParameter(workspace: string, paperParam?: string): string {
   if (!paperParam?.trim()) return getActivePaperId(workspace)
   const resolved = resolvePaperId(workspace, paperParam.trim())
   return resolved ?? paperParam.trim()
 }
 
-/**
- * 读一个 Paper（缺文件 → 空值，**不抛错**）。
- *
- * @returns Paper 文档；Paper 目录与 `paper.md` 都不存在时返回 `null`
- */
 export function readPaper(workspace: string, paperId: string = DEFAULT_PAPER_ID): PaperDocument | null {
   const dir = paperDir(workspace, paperId)
   if (!existsSync(dir)) return null
@@ -315,9 +240,6 @@ export function readPaper(workspace: string, paperId: string = DEFAULT_PAPER_ID)
   }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 写（Task 1 create / update）
- * ════════════════════════════════════════════════════════════════════════ */
 
 export interface PaperWriteError {
   error: string
@@ -326,27 +248,17 @@ export function isPaperWriteError(v: unknown): v is PaperWriteError {
   return typeof v === 'object' && v !== null && 'error' in v
 }
 
-/**
- * 把 `readPaper` 的 `null` 归一为可读错误 —— 写操作应当给调用方明确原因，
- * 而不是返回一个需要额外判空的 `null`。
- */
 function mustRead(workspace: string, paperId: string, action: string): PaperDocument | PaperWriteError {
   const paper = readPaper(workspace, paperId)
   return paper ?? { error: `找不到 Paper \`${paperId}\`，无法${action}。` }
 }
 
-/** 最小 Paper 正文骨架（§7 的推荐章节；**可裁剪**）。 */
 export function manuscriptTemplate(title?: string): string {
   const h1 = title ? `# ${title}` : '# Title'
   const sections = ['Abstract', '1. Introduction', '2. Related Work', '3. Method', '4. Experiments', '5. Results', '6. Discussion', '7. Conclusion']
   return [`${h1}`, '', ...sections.flatMap((s) => [`## ${s}`, '', `<!-- ${s} -->`, ''])].join('\n').trim() + '\n'
 }
 
-/**
- * 创建 Paper（Task 1 create）。
- *
- * 最小形态只需要 `paper.md`（§5）。
- */
 export function createPaper(
   workspace: string,
   input: {
@@ -359,13 +271,10 @@ export function createPaper(
     authors?: string
     researchProject?: string
     researchStateVersion?: string
-    /** 自定义正文；缺省用 {@link manuscriptTemplate}。 */
     manuscript?: string
-    /** 是否创建后设为当前激活论文，默认true */
     setActive?: boolean
   } = {},
 ): PaperDocument | PaperWriteError {
-  // 自动生成ID（如果未指定）
   const paperId = input.id?.trim() ?? generatePaperId(workspace, input.researchTrack, input.paperType)
 
   if (!/^[a-z0-9][a-z0-9-]*$/.test(paperId)) {
@@ -376,13 +285,11 @@ export function createPaper(
     return { error: `Paper \`${paperId}\` 已存在。` }
   }
 
-  // 验证paperType合法
   if (input.paperType && !PAPER_TYPES.includes(input.paperType.toLowerCase())) {
     return { error: `非法 paper_type：${input.paperType}，可选值：${PAPER_TYPES.join(', ')}` }
   }
 
   mkdirSync(dir, { recursive: true })
-  // §8：Paper 目录结构含 history / latex / figures（与正文并列）
   ensurePaperLayout(workspace, paperId)
   const now = new Date().toISOString()
   writeFileSync(
@@ -410,7 +317,6 @@ export function createPaper(
     'utf8',
   )
 
-  // 默认设为激活论文
   if (input.setActive !== false) {
     setActivePaperId(workspace, paperId)
   }
@@ -418,7 +324,6 @@ export function createPaper(
   return mustRead(workspace, paperId, '创建 Paper')
 }
 
-/** 更新 metadata（不改正文）。 */
 export function updatePaperMetadata(
   workspace: string,
   paperId: string,
@@ -431,11 +336,7 @@ export function updatePaperMetadata(
   return mustRead(workspace, paperId, '更新 metadata')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Manuscript 编辑（Task 2）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** 整体保存正文（编辑器路径）。 */
 export function saveManuscript(workspace: string, paperId: string, manuscript: string): PaperDocument | PaperWriteError {
   const paper = readPaper(workspace, paperId)
   if (!paper) return { error: `找不到 Paper \`${paperId}\`。` }
@@ -443,7 +344,6 @@ export function saveManuscript(workspace: string, paperId: string, manuscript: s
   return touchMetadata(workspace, paperId)
 }
 
-/** 替换单个章节（其余内容原样保留）。章节不存在则追加。 */
 export function updatePaperSection(
   workspace: string,
   paperId: string,
@@ -464,7 +364,6 @@ export function updatePaperSection(
   return touchMetadata(workspace, paperId)
 }
 
-/** 刷新 metadata 的 updatedAt。 */
 function touchMetadata(workspace: string, paperId: string): PaperDocument | PaperWriteError {
   const paper = readPaper(workspace, paperId)
   if (!paper) return { error: `找不到 Paper \`${paperId}\`。` }
@@ -476,11 +375,7 @@ function touchMetadata(workspace: string, paperId: string): PaperDocument | Pape
   return mustRead(workspace, paperId, '更新 Paper')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 版本化（Task 1 version / archive / restore，§12）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** 递增论文版本：`0.4` → `0.5`。 */
 export function bumpPaperVersion(version: string, kind: 'minor' | 'major' = 'minor'): string {
   const m = version.replace(/^v/i, '').match(/^(\d+)(?:\.(\d+))?/)
   const major = m ? Number(m[1]) : 0
@@ -490,7 +385,6 @@ export function bumpPaperVersion(version: string, kind: 'minor' | 'major' = 'min
 
 const ARCHIVE_HEADER_RE = /^<!--\s*(?:snapshot|archived):[\s\S]*?-->\r?\n/
 
-/** 归档当前版本（`history/v<version>.md`），幂等。 */
 export function archivePaperVersion(
   workspace: string,
   paperId: string,
@@ -528,7 +422,6 @@ export function archivePaperVersion(
   }
 }
 
-/** 列出历史版本。 */
 export function listPaperVersions(workspace: string, paperId: string): PaperVersionEntry[] {
   const dir = filePath(workspace, paperId, PAPER_FILES.historyDir)
   let files: string[]
@@ -557,19 +450,12 @@ export function listPaperVersions(workspace: string, paperId: string): PaperVers
     })
 }
 
-/** 读某个历史版本正文（含归档注释，便于追溯原因）。 */
 export function readPaperVersion(workspace: string, paperId: string, version: string): string | undefined {
   return readTextOrNull(
     join(filePath(workspace, paperId, PAPER_FILES.historyDir), `v${version.replace(/^v/i, '')}.md`),
   ) ?? undefined
 }
 
-/**
- * 还原到某个历史版本（Task 1 restore）。
- *
- * ⚠️ 还原本身也是一次演化：**先把当前正文归档**，再写入历史内容，并递增版本，
- * 因此还原不会丢掉还原前的状态（§12 不删除性覆盖）。
- */
 export function restorePaperVersion(
   workspace: string,
   paperId: string,
@@ -581,22 +467,18 @@ export function restorePaperVersion(
   const paper = readPaper(workspace, paperId)
   if (!paper) return { error: `找不到 Paper \`${paperId}\`。` }
 
-  // 1) 归档当前状态（还原也是演化，不能覆盖历史）
   archivePaperVersion(workspace, paperId, { reason })
-  // 2) 写回历史正文（去掉归档注释）
   writeFileSync(
     filePath(workspace, paperId, PAPER_FILES.manuscript),
     historical.replace(ARCHIVE_HEADER_RE, ''),
     'utf8',
   )
-  // 3) 版本继续前进（不回到旧号，避免与已有快照冲突）
   return updatePaperMetadata(workspace, paperId, {
     version: bumpPaperVersion(paper.metadata.version),
     status: 'evolving',
   })
 }
 
-/** 正文 diff（Task 2 diff）：按行给出统一格式的差异。 */
 export function diffManuscript(
   workspace: string,
   paperId: string,
@@ -616,17 +498,7 @@ export function diffManuscript(
   return { added, removed, changedLines: added.length + removed.length }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Claim Map（Task 4 / §8）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/**
- * 读 Claim Map（`claims.md`）。
- *
- * 若文件不存在，则**从正文推导**一个初始映射：正文里出现的 `C001` / `E001` 引用
- * 会被收集起来，这样即使用户没有手工维护 Claim Map，Paper 也能回答
- * "这句话对应哪个 Claim"（§8 的意图）。
- */
 export function readClaimMap(workspace: string, paperId: string = DEFAULT_PAPER_ID): PaperClaimEntry[] {
   const paper = readPaper(workspace, paperId)
   if (!paper) return []
@@ -648,30 +520,18 @@ export function readClaimMap(workspace: string, paperId: string = DEFAULT_PAPER_
         ),
       })
     }
-    // 三条信息源必须合并，缺一条都会得出错误结论：
-    //   1. claims.md      —— 论文自己的映射资产（Statement / Status / Evidence）
-    //   2. 正文引用        —— **唯一**能回答"这个 Claim 出现在哪一节"的来源
-    //   3. research/claims —— 证据与状态的权威事实（Stage 4）
     const isClaimId = manuscriptClaimIdMatcher(listClaims(workspace).map((c) => c.id))
     const fromManuscript = deriveClaimMapFromManuscript(paper, isClaimId)
     if (entries.length > 0) {
       return mergeWithResearchClaims(entries, workspace, { derived: fromManuscript })
     }
-    // claims.md 存在但为空：仍要合并 `research/claims/` —— 论文里已记录的 Claim
-    // 不应因为它还没被写进正文而消失（§8 的映射是研究关系的表达，不是正文的镜像）。
     return mergeWithResearchClaims([], workspace, { requireInManuscript: false, derived: fromManuscript })
   }
 
-  // 回退：从正文推导章节，并与 `research/claims/` 的**权威**内容合并。
-  //
-  // 为什么必须合并：Claim 的证据/状态是 Stage 4 管理的事实（`research/claims/C001.md`），
-  // 正文只告诉你"这个 Claim 出现在哪一节"。只靠正文推导会得到"有 Claim、无证据"的
-  // 假象，进而让 Gap 检测误报 unsupported-claim。
   const fallbackMatcher = manuscriptClaimIdMatcher(listClaims(workspace).map((c) => c.id))
   return mergeWithResearchClaims([], workspace, { requireInManuscript: false, derived: deriveClaimMapFromManuscript(paper, fallbackMatcher) })
 }
 
-/** 把正文推导的章节信息与 `research/claims/` 的权威内容合并。 */
 function mergeWithResearchClaims(
   entries: readonly PaperClaimEntry[],
   workspace: string,
@@ -679,7 +539,6 @@ function mergeWithResearchClaims(
 ): PaperClaimEntry[] {
   const requireInManuscript = options.requireInManuscript ?? true
   const authoritative = new Map(listClaims(workspace).map((c) => [c.id, c]))
-  // 正文推导出的章节归属（claims.md 不记录它，必须来自正文）
   const sectionsById = new Map((options.derived ?? []).map((d) => [d.id, d.sections]))
 
   const byId = new Map<string, PaperClaimEntry>()
@@ -687,9 +546,6 @@ function mergeWithResearchClaims(
     byId.set(e.id, { ...e, sections: [...new Set([...e.sections, ...(sectionsById.get(e.id) ?? [])])] })
   }
 
-  // 正文里出现、但 `research/claims/` 与 `claims.md` 都没有的 Claim：
-  // **必须保留**，否则"论文引用了研究中不存在的 Claim"这类完整性缺陷会被静默吞掉。
-  // 这类条目没有权威证据（本来就是可疑状态），交由 Gap 检测报出。
   for (const d of options.derived ?? []) {
     if (!byId.has(d.id)) byId.set(d.id, { ...d })
   }
@@ -711,22 +567,6 @@ function mergeWithResearchClaims(
 }
 
 
-/**
- * 由**已记录的 Claim id** 推导"正文里什么样的 token 才算 Claim 引用"。
- *
- * ## 为什么不能只写 `\bC\d{1,4}\b`
- *
- * 那个正则会把**决策类型的编号**当成 Claim。实测（paper-main）：论文的 taxonomy 用
- * `C1 next action` / `C4 stopping condition` 表示"C. Planning and next action"类下的
- * 决策类型，于是 Gap 检测报出四条
- * "Claim C1/C2/C3/C4 appears in the manuscript with no supporting evidence"
- * 和四条 "The manuscript cites claim C1, but no such claim is recorded"——
- * **八条全是假阳性**，而真正的 Claim 是 `C001` 这种三位编号。
- *
- * 判据改成"形状"：记录里是 `C001`（C + 3 位），正文里只有同样形状的 token 才算引用。
- * 没有任何记录时保守要求 ≥3 位（`C001` 认，`C1` 不认）——宁可漏报，
- * 也不要制造让研究者白跑一轮的假阳性。
- */
 export function manuscriptClaimIdMatcher(knownIds: readonly string[]): (id: string) => boolean {
   const known = new Set(knownIds.map((x) => x.trim().toUpperCase()))
   const shapes = new Set<string>()
@@ -745,7 +585,6 @@ export function manuscriptClaimIdMatcher(knownIds: readonly string[]): (id: stri
   }
 }
 
-/** 从正文推导 Claim → Sections（§8 的 `Paper Sections` 部分）。 */
 export function deriveClaimMapFromManuscript(
   paper: PaperDocument,
   isClaimId: (id: string) => boolean = manuscriptClaimIdMatcher([]),
@@ -762,7 +601,6 @@ export function deriveClaimMapFromManuscript(
   return [...byClaim.values()]
 }
 
-/** 写 Claim Map（由 `research/claims/*.md` 与正文引用合成，不新增事实）。 */
 export function writeClaimMap(
   workspace: string,
   paperId: string,
@@ -788,24 +626,13 @@ export function writeClaimMap(
   return `${paperRelDir(paperId)}/${PAPER_FILES.claims}`
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Evidence Map（Task 5 / §9）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/**
- * 构建 Evidence Map：`evidence id → { supports, contradicts, sections }`。
- *
- * 从 Claim Map + 正文引用推导。这回答了 §9 的两个问题：
- * "这个实验结果最终被论文哪里使用了？" 与
- * "如果删除 Evidence E008，会影响论文哪些结论？"
- */
 export function buildEvidenceMap(workspace: string, paperId: string = DEFAULT_PAPER_ID): PaperEvidenceEntry[] {
   const paper = readPaper(workspace, paperId)
   if (!paper) return []
   const claims = readClaimMap(workspace, paperId)
   const byEvidence = new Map<string, PaperEvidenceEntry>()
 
-  // 1) 从 Claim Map 汇总 supports / contradicts
   for (const c of claims) {
     for (const e of c.evidence) {
       const entry = byEvidence.get(e) ?? { id: e, supports: [], contradicts: [], sections: [] }
@@ -820,7 +647,6 @@ export function buildEvidenceMap(workspace: string, paperId: string = DEFAULT_PA
     }
   }
 
-  // 2) 正文里直接引用的 Evidence（未必挂在 Claim 上）
   for (const section of paper.sections) {
     const ids = [...new Set((section.body.match(/\bE\d{1,4}\b/g) ?? []).map((x) => x.toUpperCase()))]
     for (const id of ids) {
@@ -835,7 +661,6 @@ export function buildEvidenceMap(workspace: string, paperId: string = DEFAULT_PA
     .sort((a, b) => a.id.localeCompare(b.id))
 }
 
-/** 写 Evidence Map（`evidence.md`）。 */
 export function writeEvidenceMap(
   workspace: string,
   paperId: string,
@@ -855,18 +680,13 @@ export function writeEvidenceMap(
   return `${paperRelDir(paperId)}/${PAPER_FILES.evidence}`
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Evolution History（Task 6 / §29）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** 演化事件索引（`evolution.md` 的机器可读部分用 JSON 存在同目录）。 */
 const EVOLUTION_INDEX = 'evolution.json'
 
 function evolutionIndexPath(workspace: string, paperId: string): string {
   return filePath(workspace, paperId, EVOLUTION_INDEX)
 }
 
-/** 读演化事件索引。 */
 export function listEvolutionEvents(workspace: string, paperId: string = DEFAULT_PAPER_ID): EvolutionEvent[] {
   const raw = readTextOrNull(evolutionIndexPath(workspace, paperId))
   if (!raw) return []
@@ -878,13 +698,6 @@ export function listEvolutionEvents(workspace: string, paperId: string = DEFAULT
   }
 }
 
-/**
- * 记录一次演化事件（Task 6）。
- *
- * 同时更新：
- *   - `evolution.json`（机器索引，§29）
- *   - `evolution.md`（人类可读叙述，§29 强调说明仍放 Markdown）
- */
 export function recordEvolutionEvent(
   workspace: string,
   paperId: string,
@@ -897,7 +710,6 @@ export function recordEvolutionEvent(
   mkdirSync(paperDir(workspace, paperId), { recursive: true })
   writeFileSync(evolutionIndexPath(workspace, paperId), JSON.stringify([...events, full], null, 2) + '\n', 'utf8')
 
-  // 人类可读叙述
   const existing = readTextOrNull(filePath(workspace, paperId, PAPER_FILES.evolution)) ?? '# Paper Evolution\n'
   const lines = [
     '',
@@ -919,31 +731,19 @@ export function recordEvolutionEvent(
   return full
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 归档 / 删除（Task 1 archive / restore）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** 归档 Paper（不是删除：置 `status: archived`，正文与历史都保留）。 */
 export function archivePaper(workspace: string, paperId: string): PaperDocument | PaperWriteError {
   return updatePaperMetadata(workspace, paperId, { status: 'archived' })
 }
 
-/** 从归档恢复为演化中。 */
 export function restoreArchivedPaper(workspace: string, paperId: string): PaperDocument | PaperWriteError {
   return updatePaperMetadata(workspace, paperId, { status: 'evolving' })
 }
 
-/** 冻结（暂时不再演化）—— 与归档不同，仍视为当前论文。 */
 export function freezePaper(workspace: string, paperId: string): PaperDocument | PaperWriteError {
   return updatePaperMetadata(workspace, paperId, { status: 'frozen' })
 }
 
-/**
- * 彻底删除 Paper（含历史）。
- *
- * ⚠️ 与 Evidence 的规则一致（Stage 4 §9）：**归档优先**。删除仅用于误建场景，
- * 因此要求显式 `confirm`，且不删除任何 `research/` 下的证据。
- */
 export function deletePaper(
   workspace: string,
   paperId: string,

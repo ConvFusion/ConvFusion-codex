@@ -1,14 +1,3 @@
-/**
- * 迁移映射表（分段）：experiment-analysis
- *
- * 由模块负责人填写；`gen-skill-library.mjs` 会把所有分段合并后生成 Skill Library。
- * 字段说明见 `skill-migration-map.mjs` 顶部。
- *
- * 覆盖旧 Experiment 模块（design / simulation / dataset / method / analysis /
- * summary / lab_offline / 顶层共享 prompt）的提示词，按**能力**重组为 10 个 Skill。
- * 旧模块里只负责“让编码 Agent 写代码”的 prompt（*_code、coding_planning、
- * code_reuse_check）不作为独立 Skill，而是化为实现类 Skill 中的约束条目。
- */
 
 export const SKILLS = [
   {

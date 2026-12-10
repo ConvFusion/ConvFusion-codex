@@ -8,7 +8,6 @@ export type Translate = (key: string, params?: TranslateParams) => string
 
 export const dictionaries = { zh, en }
 
-/** English fallback for pure helpers and offline tests that run without DSH. */
 export const translateEnglish: Translate = (key, params) => {
   const template = (en as Record<string, string>)[key] ?? key
   if (!params) return template
@@ -17,7 +16,6 @@ export const translateEnglish: Translate = (key, params) => {
   )
 }
 
-/** DSH returns the key itself when a namespace has no matching entry. */
 export function translateOr(t: Translate, key: string, fallback: string): string {
   const value = t(key)
   return value === key ? fallback : value

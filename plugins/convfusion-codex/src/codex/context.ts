@@ -4,7 +4,6 @@ import type { SkillCustomizationStore } from '../research/skill-customization.js
 import { codexResearchWorkspace } from './workspace.js'
 import { decisionAssistGuidance } from './decision-assist-display.js'
 
-/** One context path for native hooks and explicit MCP refreshes, including effective methods. */
 export function codexResearchContext(root: string, input: string, store: SkillCustomizationStore, config: { decisionAssistEnabled?: boolean } = {}): string {
   const workspace = codexResearchWorkspace(root)
   if (!workspace) return ''

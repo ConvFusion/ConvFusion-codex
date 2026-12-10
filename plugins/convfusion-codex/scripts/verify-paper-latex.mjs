@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — LaTeX 工具链验证（移植自 ConvFusion-dev `modules/paper/latex`）。
- *
- * 默认**不联网、不编译**（与仓库其它 verify-*.mjs 一致），守住：
- *
- *   1. 纯函数：文本安全化、Markdown 残留清理、数学区净化、Unicode 标点、引用三层转换、
- *      参考文献构造、公式注入；
- *   2. 组装：两套模板、abstract/title 归位、终态 vs 中间态（`\cite{}` vs `[key]`）；
- *   3. 日志解析：tectonic 与 TeX 两种格式，含旧版缺陷 D3（跨行吞并）/D4 的回归样例；
- *   4. 确定性修复：`%` 转义、double subscript，含 D1（过转义反斜杠）/D2（多余 `$`）回归样例；
- *   5. 工具层：`research_paper_latex` 已注册、动作枚举、`buildComposeInput` 章节切分。
- *
- * 用法：
- *   node scripts/verify-paper-latex.mjs            # 不编译
- *   node scripts/verify-paper-latex.mjs --live     # 额外用真实 paper.md 编译一次（慢）
- */
 import { mkdtempSync, readFileSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -48,7 +32,6 @@ function assertEq(actual, expect, label) {
   }
 }
 
-/* ── 1. 模板与文本安全化 ─────────────────────────────────────────── */
 console.log('\n[1] 模板与 safeText')
 {
   assertEq(L.normalizeTemplate('journal'), 'journal', 'journal 归一')
@@ -63,7 +46,6 @@ console.log('\n[1] 模板与 safeText')
   assertEq(L.safeText('brace {x}'), 'brace \\{x\\}', 'safeText 转义花括号')
 }
 
-/* ── 2. Markdown 残留清理 ─────────────────────────────────────────── */
 console.log('\n[2] stripMarkdownHeaders 与内联强调')
 {
   assertEq(L.stripMarkdownHeaders('# Heading\ntext'), 'text', '移除行首 # 标题')
@@ -72,22 +54,15 @@ console.log('\n[2] stripMarkdownHeaders 与内联强调')
   assertEq(L.stripMarkdownHeaders('[STATUS: FULL DRAFT]\nbody'), 'body', '移除 [STATUS:] 标记')
   assertEq(L.stripMarkdownHeaders('x **bold** y'), 'x \\textbf{bold} y', '内联粗体 → \\textbf')
   assertEq(L.stripMarkdownHeaders('x *ital* y'), 'x \\textit{ital} y', '内联斜体 → \\textit')
-  // 不成对的 * （脚注）必须保留
   assertEq(L.stripMarkdownHeaders('| a | f* |'), '| a | f* |', '不成对 * 保留（脚注）')
-  // 数学区的 * 是乘号，不能转
   assertEq(L.convertInlineEmphasis('$a*b$'), '$a*b$', '数学区 * 不被转成斜体')
   assertEq(L.convertInlineEmphasis('$**x**$'), '$**x**$', '数学区强调标记不动')
-  // 跨行强调：**当前刻意不支持**（单行限定）。2026-10-04 曾放开跨行，构造用例全过但
-  // 在真实 paper.md 上过度配对、错位斜体分隔符并令 paper-d2 编译失败（Missing \endcsname），
-  // 故回退。这里把"不支持"钉成回归护栏：若将来再放开，必须先满足
-  // 「真实 paper.md compose 后逐字节 diff + 编译通过」这一判据。
   assertEq(L.convertInlineEmphasis('a **bold\nacross lines** b'),
     'a **bold\nacross lines** b', '跨行粗体当前保持字面（已知限制，勿在无真实语料判据下放开）')
   assertEq(L.convertInlineEmphasis('a *ital\nacross lines* b'),
     'a *ital\nacross lines* b', '跨行斜体当前保持字面（同上）')
   assertEq(L.convertInlineEmphasis('a **bold** b'), 'a \\textbf{bold} b', '单行粗体仍正常转换')
   assertEq(L.convertInlineEmphasis('a *ital* b'), 'a \\textit{ital} b', '单行斜体仍正常转换')
-  // 覆盖前检查：旧 main.tex 有、新产物没有的实质内容必须被报出来
   assertEq(L.detectComposeLoss('\\bibitem{a} X\n\\bibitem{b} Y', '\\bibitem{a} X').length, 1,
     'detectComposeLoss 报出丢失的书目条目')
   assertEq(L.detectComposeLoss('\\bibitem{a} X', '\\bibitem{a} X').length, 0,
@@ -98,12 +73,10 @@ console.log('\n[2] stripMarkdownHeaders 与内联强调')
   assertEq(L.detectComposeLoss('\\usepackage{amsmath,booktabs}', '\\usepackage{amsmath}').length, 1,
     'detectComposeLoss 报出缺失宏包（按包名拆开比较）')
   assertEq(L.detectComposeLoss('正文', '正文').length, 0, 'detectComposeLoss 对纯正文变化静默')
-  // 安全边界：不跨空行（未闭合的 ** 不得吞掉下一段）
   assertEq(L.convertInlineEmphasis('stray **open\n\nnext **pair** end'),
     'stray **open\n\nnext \\textbf{pair} end', '粗体不跨空行（未闭合不吞段）')
 }
 
-/* ── 3. 数学区净化 ────────────────────────────────────────────────── */
 console.log('\n[3] sanitizeLatexMath')
 {
   assertEq(L.sanitizeLatexMath('50% of A&B'), '50\\% of A\\&B', '转义 % 与 &')
@@ -115,11 +88,9 @@ console.log('\n[3] sanitizeLatexMath')
     '保护数学环境，转义环境外的 %',
   )
   assertEq(L.sanitizeLatexMath('esc\\_ok'), 'esc\\_ok', '已转义下划线不重复转义')
-  // 旧版实测行为：裸下标被包进数学
   assertEq(L.sanitizeLatexMath('v is x_1 here'), 'v is $x_1$ here', '裸下标自动包数学（旧版行为）')
 }
 
-/* ── 4. Unicode 标点 ──────────────────────────────────────────────── */
 console.log('\n[4] sanitizeUnicodeChars')
 {
   assertEq(L.sanitizeUnicodeChars('a\u2014b'), 'a---b', 'em dash → ---')
@@ -127,7 +98,6 @@ console.log('\n[4] sanitizeUnicodeChars')
   assertEq(L.sanitizeUnicodeChars('\u2019q\u2018'), "'q'", '弯引号 → 直引号')
 }
 
-/* ── 5. 引用与参考文献 ────────────────────────────────────────────── */
 console.log('\n[5] 引用三层转换与 bibliography')
 {
   assertEq(L.injectCitations('[smith2024]'), '\\cite{smith2024}', '单 key → \\cite')
@@ -139,16 +109,13 @@ console.log('\n[5] 引用三层转换与 bibliography')
   )
   assertEq(L.injectCitations('$[a1]$'), '$[a1]$', '数学区不注入 \\cite')
 
-  // 引用写法容错（D 修复：论文正文用分号分隔 + arXiv/doi 后缀注解）
   assertEq(L.injectCitations('[a1; b2; c3]'), '\\cite{a1,b2,c3}', '分号分隔多引用 → \\cite')
   assertEq(L.injectCitations('[a1, arXiv:2609.02265]'), '\\cite{a1}', 'arXiv 后缀剥离 → \\cite{key}')
   assertEq(L.injectCitations('[a1; b2, doi:10.1/x; c3]'), '\\cite{a1,b2,c3}', '混合分隔 + doi 后缀')
-  // 已知键过滤：单引用兜底不误转 [TBD] / [t] / [width=...]
   assertEq(L.injectCitations('[TBD]', { knownKeys: ['a1'] }), '[TBD]', '已知键过滤：未知单键保留')
   assertEq(L.injectCitations('[t] and [a1]', { knownKeys: ['a1'] }), '[t] and \\cite{a1}', '[t] 不误转')
   assertEq(L.injectCitations('[width=\\textwidth]', { knownKeys: ['a1'] }), '[width=\\textwidth]', 'LaTeX 参数不误转')
   assertEq(L.injectCitations('[a1; b2]', { knownKeys: ['a1'] }), '\\cite{a1}', '分号多引用按已知键过滤')
-  // 无 knownKeys 时保持宽松兜底
   assertEq(L.injectCitations('[zzz]'), '\\cite{zzz}', '无 knownKeys 时未知单键仍转换')
 
   const bib = L.buildThebibliography([{ key: 'k1', text: 'A. Author, "T," V, 2024.' }])
@@ -156,7 +123,6 @@ console.log('\n[5] 引用三层转换与 bibliography')
   assertEq(L.buildThebibliography([]), '', '空 bibliography 返回空串')
 }
 
-/* ── 6. 公式注入 ──────────────────────────────────────────────────── */
 console.log('\n[6] 公式渲染与注入')
 {
   const eq = { equationId: 'eq-attention', equationType: 'attention', label: 'eq:attention' }
@@ -169,12 +135,10 @@ console.log('\n[6] 公式渲染与注入')
   const injected = L.injectEquationCode('see <<EQ:eq-attention>> here', [eq])
   assert(injected.includes('\\begin{equation}'), '占位符被替换')
   assertEq(L.injectEquationCode('x <<EQ:nope>> y', [eq]), 'x <<EQ:nope>> y', '未匹配占位符保留')
-  // 7 键：type 也应能命中
   assert(L.injectEquationCode('<<EQ:attention>>', [eq]).includes('\\begin{equation}'), 'type 键可命中')
   assertEq(L.injectEquationCode('no placeholders', []), 'no placeholders', '无公式时原样返回')
 }
 
-/* ── 7. 文档组装 ──────────────────────────────────────────────────── */
 console.log('\n[7] composeDocument')
 {
   const input = {
@@ -206,7 +170,6 @@ console.log('\n[7] composeDocument')
   assert(warn.warnings.length > 0, '未匹配公式占位符产生告警')
 }
 
-/* ── 7.5 Markdown 表格 → LaTeX（D 修复：正文管道表格转换）──────────── */
 console.log('\n[7.5] convertMarkdownTables')
 {
   const md = [
@@ -230,14 +193,12 @@ console.log('\n[7.5] convertMarkdownTables')
   assert(tex.includes('fact\\_update'), 'snake_case 单元格转义')
   assert(tex.includes('fact\\_update & 6 (2 abrupt'), '& 分隔符保留（未被净化转义）')
 
-  // 窄表（2 列短内容）→ 单栏 table + l/r 对齐
   const narrowTables = []
   const narrowSentinel = L.convertMarkdownTables('| a | b |\n|---|---|\n| 1 | 2 |', narrowTables)
   const narrow = L.restoreMarkdownTables(narrowSentinel, narrowTables)
   assert(narrow.includes('\\begin{table}[t]'), '窄表用单栏 table')
   assert(narrow.includes('{l l}') || narrow.includes('{l r}'), '窄列用 l/r 而非 p{...}')
 
-  // composeDocument 集成：管道里 markdown 表格自动转换且不破坏引用
   const composed = L.composeDocument({
     template: 'conference',
     title: 'T',
@@ -256,7 +217,6 @@ console.log('\n[7.5] convertMarkdownTables')
   assert(!/^\|/.test(composed.latex.split('\n').find((l) => l.startsWith('|')) ?? ''), '集成：无管道残留')
 }
 
-/* ── 8. 日志解析（含 D3 回归）────────────────────────────────────── */
 console.log('\n[8] parseCompileErrors')
 {
   const tectonicLog = 'error: main.tex:42: Missing $ inserted\nerror: halted on potentially-recoverable error as specified'
@@ -270,7 +230,6 @@ console.log('\n[8] parseCompileErrors')
   assertEq(e2.length, 1, 'TeX 经典格式解析')
   assertEq(e2[0].line, 17, 'TeX 格式行号来自 l.NN')
 
-  // D3 回归：warning 不得吞掉下一行的 error
   const mixed = 'warning: main.tex:5: Missing character: There is no X\nerror: main.tex:9: Too many }\'s'
   const e3 = C.parseCompileErrors(mixed)
   assert(e3.some((e) => e.line === 9), 'D3 回归：后续错误未被吞并')
@@ -282,7 +241,6 @@ console.log('\n[8] parseCompileErrors')
   assert(ctx.text.includes('→') && ctx.text.includes('c'), '错误上下文带标记')
 }
 
-/* ── 9. 确定性修复（含 D1 / D2 回归）─────────────────────────────── */
 console.log('\n[9] repairLatex')
 {
   const p = C.escapePercentOutsideMath('100% done and $x \\% y$')
@@ -291,19 +249,16 @@ console.log('\n[9] repairLatex')
   const sub = C.repairLatex('$g_(A_t) = x$', [{ line: 1, message: 'Double subscript', severity: 'error' }])
   assert(sub.fixedCount > 0 && !sub.latex.includes('g_('), 'double subscript 修复')
 
-  // D2 回归：不得产出 $$
   const cite = C.repairLatex('$\\alpha \\in \\cite{k}$', [
     { line: 1, message: 'Missing $ inserted (invalid in math mode)', severity: 'error' },
   ])
   assert(!cite.latex.includes('$$'), 'D2 回归：修复不产生 $$')
 
-  // 无行号错误进入 remaining
   const rem = C.repairLatex('x', [{ line: 0, message: 'unknown', severity: 'error' }])
   assertEq(rem.fixedCount, 0, '无行号不修')
   assertEq(rem.remaining.length, 1, '无行号进入 remaining')
 }
 
-/* ── 10. 语法扫描 ─────────────────────────────────────────────────── */
 console.log('\n[10] scanUnsafeTokens')
 {
   const scan = C.scanUnsafeTokens('\\documentclass{article}\\begin{document}\\usepackage{x}\\foo{}\n\\begin{align}x\\end{align}')
@@ -313,7 +268,6 @@ console.log('\n[10] scanUnsafeTokens')
   assertEq(scan.unknownEnvs.length, 0, '常见环境不报未知')
 }
 
-/* ── 11. 章节切分与参考文献解析 ──────────────────────────────────── */
 console.log('\n[11] buildComposeInput / parseBibEntries')
 {
   const md = [
@@ -344,7 +298,6 @@ console.log('\n[11] buildComposeInput / parseBibEntries')
   assertEq(parsed.entries[0].key, 'k1', '粗体包裹的 key 解析')
 }
 
-/* ── 12. 工具注册 ─────────────────────────────────────────────────── */
 console.log('\n[12] 工具层注册')
 {
   const toolList = T.defineResearchTools(() => '/tmp')
@@ -359,7 +312,6 @@ console.log('\n[12] 工具层注册')
   }
 }
 
-/* ── 13. tectonic 定位 ────────────────────────────────────────────── */
 console.log('\n[13] findTectonic')
 {
   const bin = C.findTectonic()
@@ -367,7 +319,6 @@ console.log('\n[13] findTectonic')
   assert(typeof bin === 'string' || bin === undefined, 'findTectonic 返回字符串或 undefined')
 }
 
-/* ── 14.（可选）真实编译 ──────────────────────────────────────────── */
 if (process.argv.includes('--live')) {
   console.log('\n[14] 真实 compose + compile（联网/较慢）')
   const ws = mkdtempSync(join(tmpdir(), 'convfusion-latex-live-'))
@@ -380,7 +331,6 @@ if (process.argv.includes('--live')) {
     const latexDir = join(ws, 'latex')
     const { mkdirSync, cpSync } = await import('node:fs')
     mkdirSync(latexDir, { recursive: true })
-    // 复刻 compose-paper.mjs 的最小后处理：xcolor（正文 \textcolor 红字）+ figures/
     let live = out.latex
     if (/\\textcolor/.test(live) && !/\\usepackage\{xcolor\}/.test(live)) {
       live = live.replace('\\documentclass{IEEEtran}', '\\documentclass{IEEEtran}\n\\usepackage{xcolor}')

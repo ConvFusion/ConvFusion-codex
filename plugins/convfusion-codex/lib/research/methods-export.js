@@ -1,42 +1,9 @@
-/**
- * ConvFusion 2.0 — 研究方法导出（`/research 导出研究方法`）
- *
- * ## 它做什么
- *
- * 把**全部研究方法（技能）及其提示词**拼成一个 Markdown 文件，按 `CxxPyy` 编号排序：
- *
- * ```text
- * ## C01 · 理解输入（Research Understanding）
- *
- * ### C01P01 · 理解输入 · 输入理解
- *
- * #### Purpose
- * …
- * ```
- *
- * ## 三个用途（设计目标）
- *
- * 1. **查阅 / 归档**：一个文件看完全部方法，且顺序符合研究进程（不是字母序）。
- * 2. **分享给他人**：专家可以照着这个格式写自己的方法集。
- * 3. **将来按编号合并（导入）**：`### CxxPyy` 是**唯一锚点**，合并时按编号对齐，
- *    因此编号必须稳定 —— 这也是 {@link skill-codes.ts} 把它当常量表维护的原因。
- *
- * ## 导出的是什么内容
- *
- * - 默认：**7 个可定制章节**（Purpose / When to Use / Prerequisites / Research Method /
- *   Reasoning Guidance / Evidence Requirements / Expected Output）的**生效版本** —— 用户定制过的部分会被标出来。
- *   这几节正是用户会编辑、会分享的部分，体量也适中（约 150–200 KB）。
- * - `full: true`：**完整生效正文**，含 `## Source Prompts`（逐字旧提示词，历史智能）。
- *   全部技能合计约 526 KB，所以默认不导。
- */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMethodSkill, listSystemSkills } from './skills.js';
 import { CATEGORY_CODES, categoryCodeInfo } from './skill-codes.js';
 import { CUSTOMIZABLE_SECTIONS, composeSkillContent, sectionBase, } from './skill-customization.js';
-/** 导出文件的默认落点（相对研究根）。 */
 export const METHODS_EXPORT_FILE = 'research/methods-export.md';
-/** 按编号表的类别顺序分组（未登记编号的类别放最后，不丢）。 */
 function groupByCategory(docs) {
     const groups = new Map();
     for (const doc of docs) {
@@ -53,26 +20,15 @@ function groupByCategory(docs) {
         }
         groups.get(key).skills.push(doc);
     }
-    // 按类别编号排序（`C01` < `C02` < …），C99 自然排最后
     return [...groups.values()].sort((a, b) => a.code.localeCompare(b.code));
 }
-/** 一个技能在导出文件里的标题行：`### C02P01 · 文献 · 文献检索`。 */
 function skillHeading(doc, categoryLabel) {
     const code = doc.code ?? doc.id;
-    // 中文名优先（`skill-codes.ts` 的表），回退英文名 —— 标题行按用户要求是「编号 · 类别 · 名称」
     const parts = [code, categoryLabel, doc.label ?? doc.name].filter(Boolean);
     return `### ${parts.join(' · ')}`;
 }
-/**
- * 渲染一个技能的正文。
- *
- * - 默认：逐个可定制章节输出；该章节有用户定制时，用引用块标出**用户补充**，
- *   这样导出文件既保留了基线方法，也保留了用户自己的东西。
- * - `full`：直接输出生效正文（去掉 `# Skill: X` 一级标题，避免与 `###` 层级冲突）。
- */
 function renderSkillBody(doc, opts) {
     if (opts.full) {
-        // 复用**运行时同一套合成**（`composeSkillContent`），保证导出 = 实际生效的方法
         const body = composeSkillContent(doc.body, opts.customizations[doc.id]);
         return `${body.trim()}\n`;
     }
@@ -80,7 +36,6 @@ function renderSkillBody(doc, opts) {
     for (const section of CUSTOMIZABLE_SECTIONS) {
         const base = sectionBase(doc, section).trim();
         const userText = (opts.customizations[doc.id]?.[section] ?? '').trim();
-        // 章节不存在且没有定制 → 跳过（不给导出文件塞空标题）
         if (!base && !userText)
             continue;
         parts.push(`#### ${section}`, '');
@@ -91,13 +46,8 @@ function renderSkillBody(doc, opts) {
     }
     return parts.length > 0 ? `${parts.join('\n').trim()}\n` : '';
 }
-/**
- * 生成导出 Markdown（纯函数：只读技能库与定制，不写盘）。
- */
 export function buildMethodsExport(opts = {}) {
     const full = opts.full === true;
-    // 已按 CxxPyy 排序；**只导出研究方法** —— 操作类技能（`kind: 'operation'`）不是方法，
-    // 混进导出文件会让研究者的"方法集"里多出一条插件操作说明。
     const docs = listSystemSkills().filter(isMethodSkill);
     const customizations = opts.store?.load() ?? {};
     const groups = groupByCategory(docs);
@@ -123,7 +73,6 @@ export function buildMethodsExport(opts = {}) {
         body.push(`## ${group.code} · ${group.label}（${group.labelEn}）`, '');
         for (const doc of group.skills) {
             body.push(skillHeading(doc, group.label), '');
-            // 中文标题行之外，保留 id 与英文名，便于跨语言检索与定位文件
             if (!full) {
                 const meta = [`技能 id：\`${doc.id}\``];
                 if (doc.code)
@@ -148,7 +97,6 @@ export function buildMethodsExport(opts = {}) {
         full,
     };
 }
-/** 写导出文件（默认 `research/methods-export.md`）。 */
 export function writeMethodsExport(workspace, opts = {}) {
     const result = buildMethodsExport(opts);
     const rel = opts.path?.trim() || METHODS_EXPORT_FILE;
@@ -159,7 +107,6 @@ export function writeMethodsExport(workspace, opts = {}) {
     writeFileSync(abs, result.markdown, 'utf8');
     return { ...result, path: rel };
 }
-/** 类别编号表（供设置页/命令输出展示）。 */
 export function categoryCodeTable() {
     return CATEGORY_CODES.map((c) => ({ code: c.code, label: c.label, labelEn: c.labelEn }));
 }

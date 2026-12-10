@@ -2,7 +2,6 @@ import { collectResearchContext, renderResearchContext, RESEARCH_GUIDE_TEXT } fr
 import { effectiveSkillContentById } from '../research/library.js';
 import { codexResearchWorkspace } from './workspace.js';
 import { decisionAssistGuidance } from './decision-assist-display.js';
-/** One context path for native hooks and explicit MCP refreshes, including effective methods. */
 export function codexResearchContext(root, input, store, config = {}) {
     const workspace = codexResearchWorkspace(root);
     if (!workspace)

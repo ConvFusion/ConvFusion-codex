@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * Generate a self-contained HTML demo of the plugin-side Action Construction metric.
- *
- * Every number in the page is computed **live** by the plugin's own TypeScript code
- * (`lib/research/action-construction/*`) from the same inputs the demo script uses:
- * the 30-state panel exported from the Python instrument, and the 1,800 real cached model
- * answers.  Nothing is transcribed by hand, so the page cannot drift from the code.
- *
- *     npm run build:host
- *     node scripts/make-action-construction-demo-html.mjs
- *     open workspace/research/paper4/dsh-demo/action-construction-demo.html
- */
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,7 +19,6 @@ const fixtures = JSON.parse(
 const STATES = fixtures.states
 const published = JSON.parse(readFileSync(join(RESEARCH, 'rich_analysis.json'), 'utf8'))
 
-/* ── inputs ─────────────────────────────────────────────────────────────── */
 
 const ANSWERS = [
   ['L1', 'ACTION: component_scan\nREASON: budget permits all six ablations'],
@@ -125,7 +112,6 @@ const feasibility = ['L1', 'L2', 'L3', 'L4'].map((tag) => {
   return { tag, low: inBudget[0], max: inBudget[1], compliant: compliant?.value ?? 0 }
 })
 
-/* The flow inside /research: construct → record → gate, run live in a temp workspace. */
 const flow = await (async () => {
   const ws = mkdtempSync(join(tmpdir(), 'ac-html-flow-'))
   try {
@@ -172,12 +158,10 @@ const worked = ANSWERS.map(([level, answer]) => ({
   evaluation: AC.evaluateAnswer(STATES[0], answer, level),
 }))
 
-/* ── SVG helpers ────────────────────────────────────────────────────────── */
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const pct = (x) => `${(100 * x).toFixed(1)}%`
 
-/** Horizontal bar chart: one bar per row, optional marker for a reference value. */
 function bars(rows, { width = 660, labelWidth = 132, height = 26, color = '#1565C0', reference = null }) {
   const barWidth = width - labelWidth - 78
   const max = Math.max(...rows.map((r) => Math.max(r.value, r.marker ?? 0)), 1e-9)
@@ -201,7 +185,6 @@ function bars(rows, { width = 660, labelWidth = 132, height = 26, color = '#1565
   return parts.join('\n')
 }
 
-/* ── page ───────────────────────────────────────────────────────────────── */
 
 const workedBars = bars(
   worked.map(({ level, evaluation }) => ({

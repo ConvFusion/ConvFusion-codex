@@ -1,34 +1,17 @@
-/**
- * The environment and the information metric.
- *
- * Ported line by line from `run_action_construction_sim.py` so that the two
- * implementations cannot drift: the environment (k mechanisms, m arms, an always-run
- * baseline), the discretised normal likelihood, information gain computed in log space,
- * the cost model, the discriminability test and the two optima.
- *
- * A note on why log space is not optional: the first version of the Python instrument
- * computed the joint as a product of per-condition likelihoods over a fine outcome grid,
- * which underflowed to zero and made the *best* designs score 0.  Any re-implementation
- * that multiplies likelihoods reproduces that bug.
- */
 
 import type { Design, Env, Optimum, ResearchState } from './types.js'
 
-/** The reference condition (full model / no ablation).  Always run, never written down. */
 export const BASELINE_ARM = 6
 
-/** Coarse effect grid: keeps the marginalisation over outcomes numerically stable. */
 export const OBS_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
 
 const N_REF = 5.0
 const SIGMA_REF = 0.55
 
-/** Noise of a condition's estimated effect when run with n seeds (~1/sqrt(n)). */
 export function sigma(n: number): number {
   return SIGMA_REF * Math.sqrt(N_REF / Math.max(1, n))
 }
 
-/** The design grids the inverse design searches (the paper's `ARMS_GRID` / `N_GRID`). */
 export const ARMS_GRID: number[][] = [
   [0],
   [1],
@@ -46,7 +29,6 @@ export function trueH(env: Env): number[] {
   return Array.from({ length: env.k }, (_, h) => h % env.m)
 }
 
-/** The conditions actually run: the requested arms plus the baseline. */
 export function runConditions(env: Env, arms: readonly number[]): number[] {
   const run = new Set<number>(arms.map((a) => Math.trunc(a)))
   run.add(BASELINE_ARM)
@@ -67,10 +49,7 @@ export function envKey(env: Env): string {
   return `${env.k},${env.m},${env.beta},${trueH(env).join(',')}|${env.budget}`
 }
 
-/* ── likelihood ─────────────────────────────────────────────────────────── */
 
-/** [2, |OBS_GRID|]: log likelihood for an attenuated (mu=0) and a full-effect (mu=1)
- *  condition.  Cached per seed count — this is the hot path of the metric. */
 const LOG_LIK_CACHE = new Map<string, Float64Array>()
 
 export function logLikTable(n: number): Float64Array {
@@ -87,8 +66,6 @@ export function logLikTable(n: number): Float64Array {
   return out
 }
 
-/** Which bin of the coarse grid a condition's outcome falls in (the likelihood's argmax).
- *  Used only by the discriminability test. */
 function likelihoodArgmax(env: Env, h: number, arm: number, n: number): number {
   const mu = arm === BASELINE_ARM || trueH(env)[h] !== arm ? 1.0 : 0.0
   let best = 0
@@ -105,7 +82,6 @@ function likelihoodArgmax(env: Env, h: number, arm: number, n: number): number {
 
 const COND_OK_CACHE = new Map<string, boolean>()
 
-/** A run is informative iff its conditions do not all have the same outcome bin. */
 export function conditionOk(env: Env, arms: readonly number[]): boolean {
   const run = runConditions(env, arms)
   const key = `${envKey(env)}|${run.join(',')}`
@@ -120,7 +96,6 @@ export function conditionOk(env: Env, arms: readonly number[]): boolean {
   return ok
 }
 
-/* ── information gain ───────────────────────────────────────────────────── */
 
 function entropy(p: ArrayLike<number>): number {
   let acc = 0
@@ -139,8 +114,6 @@ function normalise(p: readonly number[]): Float64Array {
   return out
 }
 
-/** Scratch buffer for the joint: reused across calls because a six-arm design has
- *  5^7 = 78k outcome tuples and allocating that per candidate design is pure GC churn. */
 let jointScratch = new Float64Array(0)
 let logPoScratch = new Float64Array(0)
 let maxScratch = new Float64Array(0)
@@ -155,7 +128,6 @@ function ensureScratch(k: number, nOut: number): void {
 
 const IG_CACHE = new Map<string, number>()
 
-/** Expected posterior entropy reduction on H from running this design. */
 export function informationGain(
   env: Env,
   prior: readonly number[],
@@ -193,7 +165,6 @@ export function informationGain(
     stride *= nY
   }
 
-  // log posterior over outcomes, with the max-shift trick (np.logsumexp)
   const logPo = logPoScratch.subarray(0, nOut)
   const maxO = maxScratch.subarray(0, nOut)
   for (let o = 0; o < nOut; o++) {
@@ -217,7 +188,6 @@ export function informationGain(
   }
   if (total > 0) for (let o = 0; o < nOut; o++) logPo[o] /= total
 
-  // expected posterior entropy, over outcomes that matter
   let acc = 0
   for (let o = 0; o < nOut; o++) {
     const pO = logPo[o]
@@ -246,20 +216,15 @@ export function informationGain(
   return ig
 }
 
-/** Experiment cost over the conditions actually run (baseline included). */
 export function costOf(arms: readonly number[], n: number, env?: Env): number {
   const run = env ? runConditions(env, arms) : [...new Set(arms)].sort((a, b) => a - b)
   return 1.0 + 0.6 * (run.length - 1) + 0.35 * n
 }
 
-/* ── inverse design ─────────────────────────────────────────────────────── */
 
 const BEST_CACHE = new Map<string, Optimum | null>()
 const BEST_TARGET_CACHE = new Map<string, Optimum>()
 
-/** Best design, optionally under a budget.  With an unbounded budget the optimum is the
- *  same for every intended target (the full factorial), which is why the paper's pointer
- *  gap is identically zero without a budget. */
 export function bestDesign(env: Env, prior: readonly number[], budget: number): Optimum | null {
   const key = `${envKey(env)}|${prior.map((x) => x.toFixed(12)).join(',')}|${budget}`
   const hit = BEST_CACHE.get(key)
@@ -282,8 +247,6 @@ export function bestDesign(env: Env, prior: readonly number[], budget: number): 
   return best
 }
 
-/** Best design an agent with the *same intent* could have specified: every design that
- *  includes the arm the target points to. */
 export function bestDesignForTarget(
   env: Env,
   prior: readonly number[],
@@ -321,7 +284,6 @@ export function bestDesignForTarget(
   return out
 }
 
-/** Drop every memoised quantity (tests, or long-lived processes that judge many states). */
 export function clearMetricCaches(): void {
   IG_CACHE.clear()
   BEST_CACHE.clear()
@@ -329,9 +291,6 @@ export function clearMetricCaches(): void {
   COND_OK_CACHE.clear()
 }
 
-/** The paper's four completion rules: what an executor does with an under-specified
- *  action name.  Exported because `executor.ts` needs it and because the parameters are
- *  part of the method (they determine `R(a)`). */
 export const DESIGN_SPECS = {
   single_ablation: { specificity: 0.18, resolution_pressure: 0.0, max_arms_default: 1, n_default: 2, n_generous: 4 },
   binary_contrast: { specificity: 0.32, resolution_pressure: 0.2, max_arms_default: 2, n_default: 2, n_generous: 8 },

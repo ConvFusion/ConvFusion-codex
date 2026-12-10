@@ -115,8 +115,6 @@ try {
   assert.match(refreshed.hookSpecificOutput.additionalContext, /DCRM decision assistance is disabled at this refresh/)
   assert.deepEqual(await snapshot(workspace), initialWorkspace, 'all consultation branches leave workspace contents untouched')
 
-  // The user's exact chat-only wording must prevent incidental hook writes,
-  // while the decision tool remains available to make a fresh request.
   const readonlyPrompt = '先做分析，不执行实验，也不往工作区写入任何内容，直接把建议输出到聊天界面'
   assert.equal(isReadOnlyRequest(readonlyPrompt), true)
   assert.equal(isReadOnlyRequest('不要向研究工作区保存内容'), true)
@@ -145,7 +143,6 @@ try {
   handleLifecycle({ ...input, hook_event_name: 'UserPromptSubmit', prompt: '允许改写工作区并保存研究成果' })
   handleLifecycle({ ...input, hook_event_name: 'PreToolUse', tool_name: 'research_context' })
   assert.equal(listPlanVersions(workspace, 'readonly-plan').length, 2, 'ordinary authorized research still preserves plan history')
-  // Exercise the distributed STDIO entrypoint, not just a callback in this process.
   config.decisionAssistEnabled = true
   await save()
   const preload = join(temp, 'offline-fetch.mjs')

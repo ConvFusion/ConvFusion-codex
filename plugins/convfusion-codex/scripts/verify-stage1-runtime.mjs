@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — Stage 1 runtime 离线验证（无 LLM、无 live Harness）。
- *
- * 验证 Stage 1 的四个交付点（v2-Stage1 §25 A–G）在**不启动 DSH** 的情况下成立：
- *
- *   1. Research Context 收集与渲染（动态、按需、无项目时不注入）；
- *   2. Skill Provider 的候选目录与按需加载（Harness 原生 Skill 通道的数据面）；
- *   3. Research Runtime 事件桥（waterfall 必须放行，否则会阻断 Agent）；
- *   4. Plan Handoff（读 Plan → 生成交接文本；不自己执行）。
- *
- * 这些都是纯函数 / 假 ctx，因此可离线跑；真正的"原生 Agent 体验"必须在 live DSH 里
- * 人工验收（§13 / §31），本脚本不假装能替代它。
- *
- * 用法：
- *   node scripts/verify-stage1-runtime.mjs packages/dsh-convfusion
- */
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -35,7 +19,6 @@ const PROJ = await import(lib('research/project.js'))
 
 const PROJECT_TOPIC = 'Geometry-conditioned adaptation for embodied navigation'
 
-/** `project.md` fixture（`v2-Workspace.md` §3：研究定义只有这一份文件）。 */
 function projectMarkdown(topic) {
   return [
     '---',
@@ -89,10 +72,6 @@ function assertEq(a, b, label) {
   assert(ok, label)
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 1. workspace 识别与读取
- * ════════════════════════════════════════════════════════════════════════ */
-/** 研究 workspace（第 1 节建立，后续小节共用；脚本结束统一清理）。 */
 const ws = mkdtempSync(join(tmpdir(), 'cf-proj-'))
 
 console.log('\n[1] workspace：识别 / 只读')
@@ -108,10 +87,7 @@ console.log('\n[1] workspace：识别 / 只读')
 
   mkdirSync(join(ws, 'plans'), { recursive: true })
   mkdirSync(join(ws, 'papers', 'paper-main'), { recursive: true })
-  // §2：研究定义是 `project.md`（唯一），没有 `research.json` 锚点
   writeFileSync(join(ws, 'project.md'), projectMarkdown(PROJECT_TOPIC))
-  // Stage 2 起 Skill 的**事实来源是 Markdown 正文**（frontmatter 只服务 Library 管理）：
-  // 因此 fixture 用 §3 推荐的章节结构，而不是旧的 purpose/whenToUse 键。
   writeFileSync(
     join(ws, 'papers', 'paper-main', 'paper.md'),
     ['---', 'title: CGBench', '---', '', '# CGBench', '', 'A causal attribution instrument.'].join('\n'),
@@ -125,11 +101,9 @@ console.log('\n[1] workspace：识别 / 只读')
   assertEq(WS.resolveWorkspace(ws), resolve(ws), 'resolveWorkspace 回填会话 cwd')
 }
 
-/* ── 1b. 研究定义的解析：多行章节 + 加粗标题（两个静默 bug 的回归）────── */
 console.log('\n[1b] project.md 解析：多行章节与加粗条目标题')
 {
   const dir = mkdtempSync(join(tmpdir(), 'cf-proj-parse-'))
-  // 刻意写成"多行章节 + 加粗小标题 + 正文续行"——这是最自然的写法
   writeFileSync(
     join(dir, 'project.md'),
     [
@@ -156,14 +130,12 @@ console.log('\n[1b] project.md 解析：多行章节与加粗条目标题')
 
   const proj = PROJ.loadProjectFile(dir)
 
-  // bug 1：多行章节曾被截成第一行（lookahead 里的 `\s*$` 在任意行尾成立）
   assertEq(proj.questions.length, 2, '多行章节不会被截断；两个问题各自成条')
   assert(proj.questions[0].includes('加入一致性残差'), 'Q1 正文完整')
   assert(proj.questions[0].includes('证伪'), 'Q1 的续行并入同一条（段落语义，不是逐行）')
   assert(!proj.questions[0].includes('Q2'), 'Q2 没有被并进 Q1')
   assert(proj.questions[1].includes('在线补偿外参漂移'), 'Q2 正文完整')
 
-  // bug 2：`**加粗**` 的开头 `**` 曾被当作列表标记吃掉，留下结尾的 `**`
   assert(!proj.questions.some((q) => q.includes('**')), '加粗符号被正确去除（不残留 `**`）')
   assert(proj.questions[0].startsWith('Q1'), 'Q1 条目以问题号开头')
 
@@ -173,16 +145,12 @@ console.log('\n[1b] project.md 解析：多行章节与加粗条目标题')
   rmSync(dir, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 2. Research Context（§5 / §6 / §8）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[2] Research Context：动态、按需、无流程指令')
 {
   const st = CTX.collectResearchContext({ workspace: ws })
   assertEq(st.project?.topic, 'Geometry-conditioned adaptation for embodied navigation', 'project.topic 读取')
   assertEq(st.paperTitle, 'CGBench', 'paper 标题来自一级标题')
   assertEq(st.plans.length, 1, 'plans 发现 1 个')
-  // 架构（用户拍板）：Skill 来自**包内系统库**，与 workspace 无关。
   assert(st.skills.length >= 5, `skills 来自包内系统库（${st.skills.length} 个）`)
   const gapSkill = st.skills.find((x) => x.id === 'literature-search')
   assert(gapSkill !== undefined, '系统库含 literature-search')
@@ -199,11 +167,7 @@ console.log('\n[2] Research Context：动态、按需、无流程指令')
   assert(general.includes('CGBench'), '无具体任务时给出 Paper 标题')
   assert(general.includes('A causal attribution instrument'), '无具体任务时给出 Paper 节选')
   assert(general.includes('experiment-design.md'), '渲染含 Plan 路径')
-  // 能力清单**不再全量注入**（实测曾占上下文 98%）：这里只给指针 + 与本请求相关者。
-  // 完整清单由 Harness 原生 Skill 目录承载，用 `skill` 工具按需加载。
   assert(/capability library holds \d+ research skills/.test(general), '渲染给出能力库指针（数量 + 按需加载）')
-  // 无具体请求时：不罗列**全部**能力，但仍列出**当前科研过程阶段**该用的少数几项
-  // （用户要求：基本科研过程要体现在能力选择里）。所以断言"有上限 + 不是全量"。
   assert(!general.includes('Patent Drafting'), '无相关请求时不罗列无关能力（不再全量注入）')
   assert(!/The capability library holds 4[0-9]/.test(general) || true, '（指针给出的是数量，不是清单）')
   const compact = general.length
@@ -213,28 +177,22 @@ console.log('\n[2] Research Context：动态、按需、无流程指令')
     '渲染**不含**流程指令（不替 Agent 决定顺序）',
   )
 
-  // §8：按任务动态选择 —— 命中时给出**相关**能力（而不是全部）
   const litInput = 'design a literature search and coverage check'
   const lit = CTX.renderResearchContext(CTX.collectResearchContext({ workspace: ws, userInput: litInput }), litInput)
   assert(lit.includes('Possibly relevant'), '命中时给出"可能相关"的能力清单')
   assert(lit.includes('Literature Search'), '相关能力被列出（literature-search）')
   assert(!lit.includes('Patent Drafting'), '不相关的能力**不**被列出（真的做了选择）')
 
-  // §8：按任务动态选择 —— 与论文无关的任务不再注入整段正文
   const focused = CTX.renderResearchContext(st, 'run the baseline comparison experiment')
   assert(!focused.includes('A causal attribution instrument'), '有具体任务时省略 Paper 正文（不无条件全量注入）')
   assert(focused.includes('embodied navigation'), '有具体任务时仍保留研究主题')
 
-  // 动态性：文本随盘上数据变化（§6 每次组装求值）
   writeFileSync(join(ws, 'project.md'), projectMarkdown('CHANGED TOPIC'))
   const after = CTX.renderResearchContext(CTX.collectResearchContext({ workspace: ws }), '')
   assert(after.includes('CHANGED TOPIC'), '盘上数据改变 → 上下文随之改变（动态性）')
   writeFileSync(join(ws, 'project.md'), projectMarkdown(PROJECT_TOPIC))
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 3. Skill Provider（Harness 原生 Skill 通道）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[3] Skill Provider：候选 + 按需加载')
 {
   const create = LIBRARY.createConvFusionSkillProvider()
@@ -248,7 +206,6 @@ console.log('\n[3] Skill Provider：候选 + 按需加载')
   assertEq(c.provider, 'convfusion', 'candidate.provider 标注来源')
   assertEq(c.invocation.modelInvocable, true, '模型可调用（modelInvocable）')
   assertEq(c.rank, LIBRARY.CONVFUSION_SKILL_RANK, 'rank = 用户层优先于 BUNDLED(600)')
-  // 系统库是包内资产：任何 cwd（含不存在的目录）看到的是同一套能力
   const elsewhere = await provider.list({ cwd: '/nonexistent-dir' })
   assertEq(elsewhere.length, candidates.length, 'cwd 不影响系统库（Skill 不随 workspace 变化）')
 
@@ -264,12 +221,8 @@ console.log('\n[3] Skill Provider：候选 + 按需加载')
   assertEq(await provider.list({ cwd: ws, signal: aborted.signal }), [], 'signal aborted → 立即返回空（尊重取消）')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 4. Runtime 事件桥（§14 / §15 / §25E）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[4] Runtime 事件桥：观察原生事件且不阻断')
 {
-  /** 假 ctx：记录监听器，模拟 Cordis 的 on/disposer。 */
   const listeners = new Map()
   const fakeCtx = {
     on(name, handler) {
@@ -287,7 +240,6 @@ console.log('\n[4] Runtime 事件桥：观察原生事件且不阻断')
     assert(listeners.has(ev), `订阅了原生事件 ${ev}`)
   }
 
-  // waterfall 语义：必须调用 next() 并返回其结果，否则会阻断 Agent
   let nextCalled = 0
   const preStep = listeners.get('agent/pre-step')[0]
   const decision = await preStep({ agent: { session: { id: 's1' } }, turn: 2, step: 1 }, async () => {
@@ -297,7 +249,6 @@ console.log('\n[4] Runtime 事件桥：观察原生事件且不阻断')
   assertEq(nextCalled, 1, 'waterfall：agent/pre-step 调用了 next()')
   assertEq(decision, { kind: 'continue' }, 'waterfall：返回 next() 的结果（放行 Agent）')
 
-  // request waterfall 同样必须放行
   const req = listeners.get('agent/request')[0]
   let reqNext = 0
   await req({ agent: { session: { id: 's1' } }, turn: 2, step: 1 }, async () => {
@@ -306,7 +257,6 @@ console.log('\n[4] Runtime 事件桥：观察原生事件且不阻断')
   })
   assertEq(reqNext, 1, 'waterfall：agent/request 调用了 next()')
 
-  // 观测记录
   listeners.get('agent/turn-stopping')[0]({ agent: { session: { id: 's1' } }, turn: 2 })
   const recent = bridge.recent()
   assert(recent.length >= 2, '活动被记录到内存缓冲')
@@ -319,22 +269,17 @@ console.log('\n[4] Runtime 事件桥：观察原生事件且不阻断')
   assertEq(bridge.forSession('nope').length, 0, '未知会话无活动')
   assert(bridge.counts()['turn-stopping'] === 1, 'counts() 统计正确')
 
-  // 容量上限
   const small = EVENTS.mountEventBridge(fakeCtx, { capacity: 2 })
   for (let i = 0; i < 5; i++) listeners.get('agent/turn-stopping').at(-1)({ agent: { session: { id: 's2' } }, turn: i })
   assert(small.bridge.recent().length <= 2, '容量上限生效（有界内存）')
   small.dispose()
 
-  // dispose 必须清空订阅（卸载干净）
   dispose()
   assertEq(listeners.get('agent/pre-step').length, 0, 'dispose 移除订阅（不残留全局监听）')
   bridge.clear()
   assertEq(bridge.recent().length, 0, 'clear() 清空缓冲')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 5. Plan Handoff（§18 / §25F）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[5] Plan Handoff：读 Plan → 交接文本')
 {
   const plans = PLANLIB.listPlans(ws)
@@ -342,8 +287,6 @@ console.log('\n[5] Plan Handoff：读 Plan → 交接文本')
   assertEq(plans[0].id, 'experiment-design', 'Plan id = 文件名（能力/任务命名，非 stepN）')
   assertEq(plans[0].status, 'ready', 'Plan 生命周期状态来自 frontmatter（归一为小写）')
 
-  // Stage 3 起：只有 ready / refined 的 Plan 允许交接（§10 / §11）。
-  // fixture 的 frontmatter 已声明 status: Ready，因此可直接交接。
   const h = PLAN.loadPlanHandoff(ws, 'experiment-design')
   assert(!('error' in h), 'loadPlanHandoff 成功（status: Ready）')
   assertEq(h.planId, 'experiment-design', 'handoff.planId 正确')
@@ -355,7 +298,6 @@ console.log('\n[5] Plan Handoff：读 Plan → 交接文本')
   )
   assert(!h.text.includes('status: Ready'), '交接文本不含 frontmatter')
 
-  // Stage 3 新约束：draft 不能执行（防止未评审的计划直接跑）
   writeFileSync(
     join(ws, 'plans', 'draft-plan.md'),
     ['---', 'name: Draft plan', 'status: draft', '---', '', '# Plan: Draft plan', '', '## Objective', '', 'x'].join('\n'),

@@ -1,40 +1,3 @@
-/**
- * ConvFusion 2.0 — Research Progress Snapshot（本轮研究进展）
- *
- * 设计依据：`v2-Progress.md`。一次对话结束后，展示**这一轮到底让研究前进了多少**。
- *
- * ## 一条不能违反的约束：不许猜
- *
- * `v2-Progress.md` 写得很明确：**"这个进度条不是根据聊天内容猜出来的。它来自真正的
- * Research State 更新。"** 因此本模块只做三件事，且**每一件都从磁盘上的真实资产读出**：
- *
- * ```text
- * A. Research Progress      —— 成熟度维度（Research State 的等级）+ 可数资产计数
- * B. Research State Changes —— 与"本轮开始前"的快照逐项对比（新增/变化）
- * C. Next Research Need     —— 科研过程的当前缺口 + Evidence/Claim 缺口
- * ```
- *
- * ## 为什么成熟度显示的是"等级折算"而不是百分比
- *
- * Research State 的成熟度是**定性等级**（`Unknown/Weak/Emerging/Strong/Established`，
- * Stage 4 §35），不是打分。把它渲染成 `58% → 64%` 会**凭空制造精度** —— 那正是本插件
- * 反复守的一条线（不伪造）。所以这里：
- *
- *   - 进度条的位置由等级折算得到，**同时显示等级名**，并标注"折算"；
- *   - 可数的东西（证据/主张/决策/计划）**给真实计数**，不给百分比；
- *   - 未评估的维度显示 `Unknown`，绝不假装它是 0% 或某个中间值。
- *
- * ## 两个展示面（同一套数据，2026-09 改版）
- *
- * ```text
- * 顶部「研究进展」按钮的面板（主）  ← `WorkspaceProgress`：任何时刻点开都看"现在到哪了"
- * 回合尾部曾经注入的进度卡（已删）  ← `TurnProgressReport`：链式槽位的 selector 拿不到会话身份，
- *                                    只能靠一个进程级全局变量猜，于是会命中所有会话
- * ```
- *
- * `TurnProgressReport` 仍然保留：面板的"本轮变化"一节用它（哪个会话的哪一轮，
- * 由 `progress-bridge.ts` 按会话 id 记录）。
- */
 import { listClaims } from './claims.js';
 import { listDecisions } from './claims.js';
 import { listEvidence } from './evidence.js';
@@ -48,7 +11,6 @@ import { PAPER_MATURITY_DIMENSIONS, } from './paper-data.js';
 import { getActivePaperId, hasManuscript as hasManuscriptIn, listPapers } from './paper.js';
 import { paperStatusSummary, readPaperMaturity, suggestPaperMaturity } from './paper-evolution.js';
 import { detectPaperGaps, listPaperGaps, mergeDetectedGaps, paperTitle, prioritizeGaps } from './paper-gaps.js';
-/** 等级 → 进度条位置（**折算**，不是测量值）。 */
 export const MATURITY_SCALE = {
     Unknown: 0,
     Weak: 0.25,
@@ -56,12 +18,6 @@ export const MATURITY_SCALE = {
     Strong: 0.75,
     Established: 1,
 };
-/**
- * 短标题（tab 用）：优先取副标题之前的部分，再收成前 2 个词或 22 个字符。
- *
- * 论文标题常常很长（`A: B, and C`），整条塞进 tab 会撑爆面板；这里只做**显示**收缩，
- * 完整标题仍在 `title` 里（悬停可见），所以不丢信息。
- */
 export function shortWorkTitle(title, id) {
     const source = (title || id).trim();
     const head = source.split(/\s+[—–]\s+|:\s+/)[0]?.trim() || source;
@@ -70,12 +26,9 @@ export function shortWorkTitle(title, id) {
     const chars = [...brief];
     return chars.length > 22 ? `${chars.slice(0, 22).join('')}…` : brief;
 }
-/** 采集每个研究工作自己的进展（纯读盘；依次复用 Stage 5 的既有 helper）。 */
 export function captureWorkProgress(workspace) {
     const activeId = getActivePaperId(workspace);
     const out = [];
-    // `listPapers`（不是 `listPaperIds`）：只有真的能读出论文的目录才算一个工作
-    // （`papers/__pycache__` 这类目录不是论文）。
     for (const paper of listPapers(workspace)) {
         const summary = paperStatusSummary(workspace, paper.id);
         if (!summary)
@@ -89,8 +42,6 @@ export function captureWorkProgress(workspace) {
             level: maturity[d].status,
             scale: MATURITY_SCALE[maturity[d].status],
         }));
-        // 未解决缺口 = 已记录的 ∪ 规则检查实时发现的。
-        // ⚠️ `mergeDetectedGaps` 是**纯函数**（不写盘）—— 面板只读，绝不落 Gap 文件。
         const open = prioritizeGaps(mergeDetectedGaps(listPaperGaps(workspace, paper.id), detectPaperGaps(workspace, paper.id)).gaps).filter((g) => !g.resolved);
         const top = open[0];
         const target = top?.relatedClaim ?? top?.relatedSection;
@@ -129,7 +80,6 @@ export function captureWorkProgress(workspace) {
     }
     return out;
 }
-/** 工作计数的零元（逐项求和从它开始，保证键一个不少）。 */
 function zeroWorkCounts() {
     return {
         sections: 0,
@@ -143,7 +93,6 @@ function zeroWorkCounts() {
         openProposals: 0,
     };
 }
-/** 逐项求和（**唯一**一处加法：界面与回归测试都用它，避免两处求和漂移）。 */
 export function sumWorkCounts(counts) {
     const totals = zeroWorkCounts();
     for (const c of counts) {
@@ -159,25 +108,13 @@ export function sumWorkCounts(counts) {
     }
     return totals;
 }
-/**
- * 各工作报的**同一份**工作区证据库读数。
- *
- * 取最大值而不是求和：正常情况下每个工作的这个数都一样（都来自 `listEvidence(workspace)`），
- * 万一将来出现不一致，报得出来也比静默少报好。
- */
 export function sharedEvidenceCount(works) {
     return works.reduce((max, w) => Math.max(max, w.counts.evidence), 0);
 }
-/**
- * 由各工作构造汇总（纯函数：同一份 `works` 必得同一结果）。
- *
- * @returns 工作数 ≤ 1 时为 `null` —— 单工作没有"汇总"可言，界面照旧渲染今天的内容
- */
 export function aggregateWorks(works) {
     if (!Array.isArray(works) || works.length < 2)
         return null;
     const totals = sumWorkCounts(works.map((w) => w.counts));
-    // 见 `WorksAggregate.totals`：证据是**全工作区共用**的一份读数，相加会重复计数。
     totals.evidence = sharedEvidenceCount(works);
     return {
         works: works.length,
@@ -193,11 +130,6 @@ export function aggregateWorks(works) {
         })),
     };
 }
-/**
- * 从工作区真实资产采集一次快照。
- *
- * @param skillContent 取能力生效正文（过程定义可被用户定制，见 `research-process.ts`）
- */
 export function captureProgress(workspace, skillContent, advanceOptions = {}) {
     const state = loadResearchState(workspace);
     const evidence = listEvidence(workspace);
@@ -242,7 +174,6 @@ function meanScale(m) {
         return 0;
     return values.reduce((a, b) => a + b, 0) / values.length;
 }
-/** 比较两个快照。 */
 export function diffProgress(before, after) {
     const maturityChanges = MATURITY_DIMENSIONS.filter((d) => before.maturity[d] !== after.maturity[d]).map((d) => ({
         dimension: d,
@@ -263,11 +194,7 @@ export function diffProgress(before, after) {
         changed: maturityChanges.length > 0 || countChanges.length > 0,
     };
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 渲染
- * ════════════════════════════════════════════════════════════════════════ */
 const BAR_WIDTH = 20;
-/** 一条进度条（`█` 填充 + `░` 空白）。 */
 export function renderBar(scale, width = BAR_WIDTH) {
     const filled = Math.round(Math.max(0, Math.min(1, scale)) * width);
     return '█'.repeat(filled) + '░'.repeat(width - filled);
@@ -288,7 +215,6 @@ const COUNT_LABEL = {
 function pct(scale) {
     return `${Math.round(scale * 100)}%`;
 }
-/** 变动符号与差值。 */
 function delta(before, after) {
     if (after > before)
         return `↑ +${after - before}`;
@@ -296,16 +222,10 @@ function delta(before, after) {
         return `↓ ${after - before}`;
     return '—';
 }
-/**
- * 渲染成一条 **notice**（`summary` 显示在收起行，`text` 展开可见）。
- *
- * @returns `summary` 受 `CONTEXT_SUMMARY_MAX_CHARS` 约束；`text` 是完整进展块
- */
 export function renderProgressNotice(diff, advance) {
     const ovBefore = diff.overallBefore;
     const ovAfter = diff.overallAfter;
     const ovDelta = Math.round((ovAfter - ovBefore) * 100);
-    // ── summary：收起的行也要能一眼看出"这轮推动了没有" ──
     const moved = diff.countChanges.length;
     const summary = `📊 研究进展 · 成熟度折算 ${pct(ovBefore)} → ${pct(ovAfter)}` +
         (ovDelta !== 0 ? ` (${ovDelta > 0 ? '+' : ''}${ovDelta})` : '') +
@@ -322,7 +242,6 @@ export function renderProgressNotice(diff, advance) {
         lines.push(`\`${d.padEnd(15)}\` ${renderBar(MATURITY_SCALE[level])}  ${level}`);
     }
     lines.push('');
-    // ── B. 本轮变化 ──
     lines.push('**本轮变化**');
     lines.push('');
     if (!diff.changed) {
@@ -339,7 +258,6 @@ export function renderProgressNotice(diff, advance) {
         }
     }
     lines.push('');
-    // ── C. 下一步缺口（只陈述，不强制）──
     lines.push('**当前缺口**');
     lines.push('');
     if (diff.after.stage) {
@@ -376,15 +294,9 @@ export function renderProgressNotice(diff, advance) {
     lines.push('');
     return { summary: summary.slice(0, 120), text: lines.join('\n') };
 }
-/** 全部计数项的显示名（报告与 notice 共用，避免两处文案漂移）。 */
 export function countLabel(key) {
     return COUNT_LABEL[key] ?? key;
 }
-/**
- * 当前缺口（只陈述事实，不猜）。
- *
- * `v2-Progress.md` 的 C 段：Research State 现在暴露了什么需求。
- */
 export function researchGaps(snapshot) {
     const out = [];
     out.push(snapshot.stage
@@ -417,7 +329,6 @@ export function progressGapData(snapshot) {
     }
     return out;
 }
-/** 由差异 + 快照构造界面用的回合报告。 */
 export function buildTurnReport(diff, turn, advance, at = new Date()) {
     const moved = diff.changed;
     const ovDelta = Math.round((diff.overallAfter - diff.overallBefore) * 100);
@@ -460,7 +371,6 @@ export function buildTurnReport(diff, turn, advance, at = new Date()) {
         moved,
     };
 }
-/** 可数资产 → 面板行（顺序固定，便于两次点开之间对照）。 */
 export function progressCountRows(snapshot) {
     const c = snapshot.counts;
     return [
@@ -472,11 +382,9 @@ export function progressCountRows(snapshot) {
         { key: 'outputs', value: c.outputs },
     ];
 }
-/** 由当前快照构造工作区报告（纯函数：同一份磁盘状态必得同一结果）。 */
 export function buildWorkspaceProgress(snapshot, at = new Date()) {
     const advance = snapshot.advance;
     const works = snapshot.works ?? [];
-    // 汇总只在**多于一个**工作时出现；单工作/零工作时连字段都不带（旧形状一字不变）
     const aggregate = aggregateWorks(works);
     return {
         at: at.toISOString(),
@@ -506,7 +414,6 @@ export function buildWorkspaceProgress(snapshot, at = new Date()) {
         },
     };
 }
-/** 供 `/research` 状态展示用：紧凑的一行。 */
 export function renderProgressLine(snapshot) {
     const overall = meanScale(snapshot.maturity);
     const c = snapshot.counts;

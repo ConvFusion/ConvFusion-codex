@@ -1713,9 +1713,7 @@ export declare const dictionaries: {
         readonly 'taxonomy.skill.pre-submission-review': "Pre-submission Review";
     };
 };
-/** English fallback for pure helpers and offline tests that run without DSH. */
 export declare const translateEnglish: Translate;
-/** DSH returns the key itself when a namespace has no matching entry. */
 export declare function translateOr(t: Translate, key: string, fallback: string): string;
 export declare function categoryText(t: Translate, categoryId: string, fallback: string): string;
 export declare function skillText(t: Translate, skillId: string, fallback: string): string;

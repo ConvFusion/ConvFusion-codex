@@ -1,31 +1,3 @@
-/**
- * ConvFusion 2.0 — Claim 与 Decision（Stage 4）
- *
- * ## 为什么 Claim 要成为研究对象（§11）
- *
- * Paper 的核心论断**不应该**是"Agent 生成的一段话"，而应该是：
- *
- * ```text
- * Claim C1
- *   ↓ 由哪些 Evidence 支持
- * E012 E015 E019
- * ```
- *
- * 这样 Paper 里的每一句关键论断都能追溯到证据，而不是追溯到某次对话。
- * 第一版**不建**复杂逻辑推理系统（§10）：只需要
- * `Evidence --supports--> Claim` 与 `Evidence --contradicts--> Claim`。
- *
- * ## 为什么 Decision 要落盘（§23）
- *
- * "用数据集 A / 否定方法 B / 放弃假设 H2"这些判断**不应该只存在聊天记录里**。
- * 它们要能回答"这个 Paper 在当时为什么做出这个决定？"（§22）。
- *
- * ## 双向一致性
- *
- * Evidence 侧存 `supports: [C001]`，Claim 侧存 `evidence: [E012]` —— 两份引用必须一致。
- * 本模块提供 {@link reconcileClaimEvidence} 做**只读校验**并报告不一致，
- * 避免"证据说支持 C1，但 C1 不认领这条证据"这种漂移。
- */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLAIMS_DIR, CLAIM_STATUSES, DECISIONS_DIR, makeResearchId, parseResearchId, } from './research-data.js';
@@ -51,14 +23,10 @@ function nextIdIn(workspace, dir, kind) {
         .filter((n) => n > 0);
     return makeResearchId(kind, (nums.length ? Math.max(...nums) : 0) + 1);
 }
-/* ════════════════════════════════════════════════════════════════════════
- * Claim（§11 / §40-C）
- * ════════════════════════════════════════════════════════════════════════ */
 function normalizeClaimStatus(raw) {
     const v = (raw ?? '').trim().toLowerCase();
     return CLAIM_STATUSES.includes(v) ? v : 'unverified';
 }
-/** 解析一个 Claim Markdown。 */
 export function parseClaimDocument(absPath, relPath) {
     let source;
     try {
@@ -89,7 +57,6 @@ export function parseClaimDocument(absPath, relPath) {
         relPath,
     };
 }
-/** 序列化一个 Claim。 */
 export function serializeClaimDocument(input) {
     const sections = input.sections ??
         [
@@ -116,7 +83,6 @@ export function serializeClaimDocument(input) {
     });
     return `${front}\n\n${renderSections(`Claim: ${input.id}`, sections)}`;
 }
-/** 列出全部 Claim。 */
 export function listClaims(workspace) {
     const dir = join(workspace, CLAIMS_DIR);
     const out = [];
@@ -127,12 +93,10 @@ export function listClaims(workspace) {
     }
     return out.sort((a, b) => a.id.localeCompare(b.id));
 }
-/** 读一个 Claim。 */
 export function readClaim(workspace, id) {
     const norm = id.trim().toUpperCase();
     return listClaims(workspace).find((c) => c.id === norm);
 }
-/** 创建 Claim（§40-C）。 */
 export function createClaim(workspace, input) {
     const statement = input.statement.trim();
     if (!statement)
@@ -175,23 +139,12 @@ function writeClaim(workspace, doc, patch) {
     }), 'utf8');
     return parseClaimDocument(doc.path, doc.relPath) ?? { error: '写入后解析失败。' };
 }
-/** 设置 Claim 状态（§11 `Status`）。 */
 export function setClaimStatus(workspace, id, status) {
     const doc = readClaim(workspace, id);
     if (!doc)
         return { error: `找不到 Claim \`${id}\`。` };
     return writeClaim(workspace, doc, { status });
 }
-/**
- * 从 Evidence 侧**重算** Claim 的状态与证据列表（§18 结构化索引的用途之一）。
- *
- * 规则（保守，不越权做科学判断）：
- *   - 有 `verified` 证据且无矛盾证据 → `verified`
- *   - 有 `supported`/`verified` 证据但存在矛盾证据 → `unverified`（有争议，需人判断）
- *   - 全部证据都是 `rejected` → `rejected`
- *   - 有 `superseded` 证据则忽略之（§8/§9：已被取代的证据不再作为依据）
- *   - 无有效证据 → 保持 `unverified`
- */
 export function reconcileClaimEvidence(workspace, id) {
     const doc = readClaim(workspace, id);
     if (!doc)
@@ -215,9 +168,6 @@ export function reconcileClaimEvidence(workspace, id) {
         contradictions: against.map((e) => e.id),
     });
 }
-/**
- * 只读一致性校验（不自动修复 —— 修复涉及科学判断，交给人或显式 `reconcile`）。
- */
 export function checkClaimEvidenceConsistency(workspace, claimId) {
     const claim = readClaim(workspace, claimId);
     if (!claim) {
@@ -235,7 +185,6 @@ export function checkClaimEvidenceConsistency(workspace, claimId) {
         consistent: missingFromClaim.length === 0 && missingFromEvidence.length === 0,
     };
 }
-/** 删除 Claim（同时从相关 Evidence 上解除引用）。 */
 export function deleteClaim(workspace, id) {
     const doc = readClaim(workspace, id);
     if (!doc)
@@ -248,10 +197,6 @@ export function deleteClaim(workspace, id) {
     }
     return { ok: true, id: doc.id };
 }
-/* ════════════════════════════════════════════════════════════════════════
- * Decision（§23 / §40-D）
- * ════════════════════════════════════════════════════════════════════════ */
-/** 解析一个 Decision Markdown。 */
 export function parseDecisionDocument(absPath, relPath) {
     let source;
     try {
@@ -279,7 +224,6 @@ export function parseDecisionDocument(absPath, relPath) {
         relPath,
     };
 }
-/** 序列化一个 Decision（§23 的推荐结构）。 */
 export function serializeDecisionDocument(input) {
     const front = renderFrontmatter({
         name: input.name?.trim() || deriveShortName(input.decision),
@@ -301,7 +245,6 @@ export function serializeDecisionDocument(input) {
     ];
     return `${front}\n\n${renderSections(`Decision: ${input.id}`, sections)}`;
 }
-/** 列出全部 Decision。 */
 export function listDecisions(workspace) {
     const dir = join(workspace, DECISIONS_DIR);
     const out = [];
@@ -312,16 +255,10 @@ export function listDecisions(workspace) {
     }
     return out.sort((a, b) => a.id.localeCompare(b.id));
 }
-/** 读一个 Decision。 */
 export function readDecision(workspace, id) {
     const norm = id.trim().toUpperCase();
     return listDecisions(workspace).find((d) => d.id === norm);
 }
-/** 创建 Decision。
- *
- * ⚠️ 研究决策应当**有依据**：若既没有 evidence 也没有 reason，我们仍然允许创建
- * （有时决定就是"先试试"），但会在 reason 里留下提示，避免它悄悄变成无据判断。
- */
 export function createDecision(workspace, input) {
     const decision = input.decision.trim();
     if (!decision)
@@ -353,7 +290,6 @@ export function createDecision(workspace, input) {
     }), 'utf8');
     return parseDecisionDocument(file, `${DECISIONS_DIR}/${id}.md`) ?? { error: '创建后解析失败。' };
 }
-/** 更新 Decision 状态（`decided` → `revisiting` → `reversed` 等）。 */
 export function setDecisionStatus(workspace, id, status) {
     const doc = readDecision(workspace, id);
     if (!doc)
@@ -372,7 +308,6 @@ export function setDecisionStatus(workspace, id, status) {
     void sections;
     return parseDecisionDocument(doc.path, doc.relPath) ?? { error: '写入后解析失败。' };
 }
-/** 删除 Decision。 */
 export function deleteDecision(workspace, id) {
     const doc = readDecision(workspace, id);
     if (!doc)
@@ -385,11 +320,6 @@ export function deleteDecision(workspace, id) {
     }
     return { ok: true, id: doc.id };
 }
-/**
- * 从一条 Evidence 开始向上追溯（Evidence → Plan/Session/Artifact 与 → Claim）。
- *
- * 这是**只读**遍历：链上的资料都在各自文件里，本函数只做引用拼接，不复制内容。
- */
 export function traceEvidenceProvenance(workspace, evidenceId) {
     const evidence = listEvidence(workspace).find((e) => e.id === evidenceId.trim().toUpperCase());
     if (!evidence)
@@ -422,7 +352,6 @@ export function traceEvidenceProvenance(workspace, evidenceId) {
     };
 }
 const PLAN_REF_PREFIX = 'plans/';
-/** 从 Claim 开始向下汇总（Claim → Evidence → raw artifacts）。 */
 export function traceClaimProvenance(workspace, claimId) {
     const claim = readClaim(workspace, claimId);
     if (!claim)

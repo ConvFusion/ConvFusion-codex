@@ -1,31 +1,3 @@
-/**
- * ConvFusion 2.0 — Paper Evolution 与 Maturity（Stage 5 核心）
- *
- * ## Paper Evolution 是什么（§10）
- *
- * 不是"修改论文"，而是一条**受控的演化链**：
- *
- * ```text
- * Research Change（新 Evidence / Claim / Research State / 用户要求）
- *       ↓
- * Paper Impact Analysis（哪些 Claim / 章节受影响）
- *       ↓
- * Revision Proposal（§11）
- *       ↓
- * User Review（Accept / Edit / Reject）
- *       ↓
- * Paper Revision
- *       ↓
- * Paper Version（§12 不删除性覆盖）
- * ```
- *
- * ## 两条硬约束
- *
- * 1. **修订必须经提案**（§11 / §32）：Agent 不直接改论文。这不是流程洁癖 ——
- *    §32 的理由是"Agent 生成的内容不能自动成为事实"，因此改正文前必须有人看过。
- * 2. **修订保留历史**（§12）：每次应用提案都先归档当前正文，并记录一条
- *    Evolution Event（§29），所以 `why did the conclusion change?` 永远可答。
- */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PAPER_FILES, PAPER_MATURITY_DIMENSIONS, } from './paper-data.js';
@@ -35,13 +7,9 @@ import { findSection, parseFrontmatter, parseSections, renderFrontmatter, stripF
 import { listClaims } from './claims.js';
 import { listEvidence } from './evidence.js';
 import { loadResearchState } from './research-state.js';
-/* ════════════════════════════════════════════════════════════════════════
- * Revision Proposal（§11 / Task 7）
- * ════════════════════════════════════════════════════════════════════════ */
 function proposalsDir(workspace, paperId) {
     return join(paperDir(workspace, paperId), PAPER_FILES.proposalsDir);
 }
-/** 提案序列化（Markdown；§11 的结构）。 */
 export function serializeProposal(p) {
     const front = renderFrontmatter({
         id: p.id,
@@ -96,7 +64,6 @@ export function serializeProposal(p) {
     ];
     return parts.join('\n').trim() + '\n';
 }
-/** 解析一个提案文件。 */
 export function parseProposal(source, fallbackId) {
     const fm = parseFrontmatter(source);
     const sections = parseSections(stripFrontmatter(source)).sections;
@@ -121,7 +88,6 @@ export function parseProposal(source, fallbackId) {
         createdAt: fm.created_at ?? new Date().toISOString(),
     };
 }
-/** 列出全部提案。 */
 export function listProposals(workspace, paperId) {
     const dir = proposalsDir(workspace, paperId);
     let files;
@@ -139,16 +105,13 @@ export function listProposals(workspace, paperId) {
                 out.push(p);
         }
         catch {
-            /* 跳过损坏文件 */
         }
     }
     return out;
 }
-/** 读一个提案。 */
 export function readProposal(workspace, paperId, proposalId) {
     return listProposals(workspace, paperId).find((p) => p.id === proposalId);
 }
-/** 下一个提案编号。 */
 export function nextProposalId(existing) {
     const max = existing.reduce((n, p) => Math.max(n, Number(p.id.replace(/^RP?/, '')) || 0), 0);
     return `R${String(max + 1).padStart(3, '0')}`;
@@ -159,12 +122,6 @@ function writeProposal(workspace, paperId, p) {
     writeFileSync(file, serializeProposal(p), 'utf8');
     return `${paperRelDir(paperId)}/${PAPER_FILES.proposalsDir}/${p.id}.md`;
 }
-/**
- * 提出一次修订（Task 7 `create`）。
- *
- * §32：**Agent 生成的内容不能自动成为事实** —— 因此这里只落成提案，
- * 正文不变，等用户处置。
- */
 export function proposeRevision(workspace, paperId, input) {
     const paper = readPaper(workspace, paperId);
     if (!paper)
@@ -193,12 +150,6 @@ export function proposeRevision(workspace, paperId, input) {
     writeProposal(workspace, paperId, proposal);
     return proposal;
 }
-/**
- * 分析"新增证据/状态变化"会影响论文哪里（§24 / §10）。
- *
- * 纯只读分析：不改任何东西，输出的是"哪些 Claim 与章节会受影响"，
- * 交给 {@link proposeRevision} 形成提案。
- */
 export function analyzeEvidenceImpact(workspace, paperId, evidenceId) {
     const evidence = listEvidence(workspace).find((e) => e.id === evidenceId.trim().toUpperCase());
     if (!evidence)
@@ -231,7 +182,6 @@ export function analyzeEvidenceImpact(workspace, paperId, evidenceId) {
             : `Evidence ${evidence.id} ${relation} ${touched.map((c) => c.id).join(', ')}. Re-read the affected sections and propose a revision where the text no longer matches the evidence.`,
     };
 }
-/** 分析"某个 Claim 状态变化"的影响。 */
 export function analyzeClaimImpact(workspace, paperId, claimId) {
     const norm = claimId.trim().toUpperCase();
     const researchClaim = listClaims(workspace).find((c) => c.id === norm);
@@ -257,18 +207,6 @@ export function analyzeClaimImpact(workspace, paperId, claimId) {
             : `Claim ${norm} is now \`${researchClaim.status}\` (evidence: ${researchClaim.evidence.join(', ') || 'none'}). The text in ${sections.join(', ')} should be checked against that status.`,
     };
 }
-/**
- * 应用一次修订（Accept / Edit）。
- *
- * 顺序（重要，保证 §12 不删除性覆盖）：
- *   1. 归档当前正文到 `history/v<from>.md`
- *   2. 递增版本
- *   3. 写回修订后的正文
- *   4. 记录 Evolution Event（§29）
- *   5. 提案置为 accepted/edited 并保留处置记录
- *
- * @param finalText 最终正文（`accept` 时用 `proposedChanges`，`edit` 时用用户改过的文本）
- */
 export function applyRevision(workspace, paperId, proposalId, options = {
     action: 'accepted',
 }) {
@@ -283,18 +221,14 @@ export function applyRevision(workspace, paperId, proposalId, options = {
     }
     const fromVersion = paper.metadata.version;
     const finalText = options.finalText ?? (proposal.proposedChanges.trim() ? wrapProposalText(paper.manuscript, proposal) : paper.manuscript);
-    // 1) 归档当前版本（原因 = 提案 id + 理由摘要）
     archivePaperVersion(workspace, paperId, {
         reason: `${proposal.id}: ${proposal.reason.slice(0, 80)}`,
     });
-    // 2) 写回正文（保持 Markdown-first；不加任何隐藏格式）
     const saved = saveManuscript(workspace, paperId, finalText);
     if ('error' in saved)
         return saved;
-    // 3) 版本推进（saveManuscript 不改版本，这里显式推进）
     const toVersion = bumpPaperVersion(fromVersion);
     writeMetadataVersion(workspace, paperId, toVersion);
-    // 4) 记录演化事件
     recordEvolutionEvent(workspace, paperId, {
         fromVersion,
         toVersion,
@@ -307,7 +241,6 @@ export function applyRevision(workspace, paperId, proposalId, options = {
         author: options.by ?? 'user',
         summary: `${proposal.id} ${options.action}: ${proposal.reason.slice(0, 160)}`,
     });
-    // 5) 提案处置记录
     const resolved = {
         ...proposal,
         status: options.action,
@@ -327,13 +260,6 @@ export function applyRevision(workspace, paperId, proposalId, options = {
         changed: finalText.trim() !== paper.manuscript.trim(),
     };
 }
-/**
- * 把提案的改动**追加**到正文（不覆盖既有内容）。
- *
- * 为什么不是替换：§32 —— Agent 写的文本不能自动成为事实，
- * 因此默认行为是"追加到对应章节之后由人重写"，而不是静默替换用户的正文。
- * 需要精确替换时，调用方用 `applyRevision(..., { finalText })` 显式给出最终正文。
- */
 function wrapProposalText(manuscript, proposal) {
     const section = proposal.affectedSections[0];
     const block = [
@@ -350,7 +276,6 @@ function wrapProposalText(manuscript, proposal) {
     for (let i = 0; i < lines.length; i++) {
         const m = lines[i].match(/^##\s+(.+?)\s*$/);
         if (m && m[1].toLowerCase().includes(want)) {
-            // 插到该章节末尾（下一个 ## 之前）
             insertAt = lines.length;
             for (let j = i + 1; j < lines.length; j++) {
                 if (/^##\s+/.test(lines[j])) {
@@ -365,7 +290,6 @@ function wrapProposalText(manuscript, proposal) {
         return `${manuscript.trimEnd()}\n${block}`;
     return [...lines.slice(0, insertAt), block, ...lines.slice(insertAt)].join('\n');
 }
-/** 直接写 metadata 的版本号（避免与 updatePaperMetadata 的 import 环）。 */
 function writeMetadataVersion(workspace, paperId, version) {
     const metaPath = join(paperDir(workspace, paperId), PAPER_FILES.metadata);
     let source = '';
@@ -393,7 +317,6 @@ function writeMetadataVersion(workspace, paperId, version) {
     });
     writeFileSync(metaPath, `${front}\n\n${body.trim()}\n`, 'utf8');
 }
-/** 拒绝一次提案（§11 reject）。 */
 export function rejectRevision(workspace, paperId, proposalId, note) {
     const paper = readPaper(workspace, paperId);
     if (!paper)
@@ -415,7 +338,6 @@ export function rejectRevision(workspace, paperId, proposalId, note) {
         },
     };
     writeProposal(workspace, paperId, resolved);
-    // §21 精神：即使被拒也留痕（但不推进版本，因为正文没变）
     recordEvolutionEvent(workspace, paperId, {
         fromVersion: paper.metadata.version,
         toVersion: paper.metadata.version,
@@ -429,27 +351,16 @@ export function rejectRevision(workspace, paperId, proposalId, note) {
     });
     return resolved;
 }
-/* ════════════════════════════════════════════════════════════════════════
- * Paper Maturity（§16 / Task 11）
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 成熟度文件（`maturity.md` 的 frontmatter 存结构化值）。
- *
- * §16 明确：成熟度**不是**进度百分比，也不是"跑到哪一步"，
- * 而是"这篇论文当前研究成熟到什么程度"。
- */
 const MATURITY_FILE = 'maturity.md';
 function maturityPath(workspace, paperId) {
     return join(paperDir(workspace, paperId), MATURITY_FILE);
 }
-/** 读成熟度（不存在 → 全部 Unknown 并给出原因）。 */
 export function readPaperMaturity(workspace, paperId) {
     let source = null;
     try {
         source = readFileSync(maturityPath(workspace, paperId), 'utf8');
     }
     catch {
-        /* 未评估过 */
     }
     const fm = source ? parseFrontmatter(source) : {};
     const body = source ? stripFrontmatter(source) : '';
@@ -467,7 +378,6 @@ export function readPaperMaturity(workspace, paperId) {
     }
     return out;
 }
-/** 写成熟度。 */
 export function writePaperMaturity(workspace, paperId, maturity) {
     const fields = {};
     for (const d of PAPER_MATURITY_DIMENSIONS) {
@@ -488,12 +398,6 @@ export function writePaperMaturity(workspace, paperId, maturity) {
     writeFileSync(maturityPath(workspace, paperId), parts.join('\n').trim() + '\n', 'utf8');
     return `${paperRelDir(paperId)}/${MATURITY_FILE}`;
 }
-/**
- * 从实际资产**推导**成熟度建议（§16 / Task 11）。
- *
- * ⚠️ 判据全部可核查（章节是否有实质内容、Claim 是否有证据、Gap 数量与优先级），
- * **不用百分比假装精度**。返回值是**建议**，由用户/Agent 决定是否写入。
- */
 export function suggestPaperMaturity(workspace, paperId) {
     const paper = readPaper(workspace, paperId);
     const claims = readClaimMap(workspace, paperId);
@@ -504,7 +408,6 @@ export function suggestPaperMaturity(workspace, paperId) {
     const hasSection = (re) => (paper?.sections ?? []).some((s) => re.test(s.title) && s.body.replace(/<!--[\s\S]*?-->/g, '').trim().length > 60);
     const level = (n) => ['Unknown', 'Weak', 'Emerging', 'Strong', 'Established'][Math.min(4, n)];
     const out = {};
-    // Problem —— 取决于 Research State 是否立住了问题
     {
         const hasProblem = Boolean(state?.dimensions['Problem']?.trim());
         const hasQuestions = Boolean(state?.dimensions['Research Questions']?.trim());
@@ -518,7 +421,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: [],
         };
     }
-    // Literature —— Related Work 章节 + 文献证据
     {
         const litEvidence = evidence.filter((e) => e.sourceKind === 'literature');
         const hasRelated = hasSection(/related work|background/i);
@@ -528,7 +430,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: litEvidence.slice(0, 5).map((e) => e.id),
         };
     }
-    // Innovation —— Innovation 维度 + 贡献是否在正文出现
     {
         const hasInnovation = Boolean(state?.dimensions.Innovation?.trim());
         const inText = /contribut|novel|our approach|we propose/i.test(paper?.manuscript ?? '');
@@ -538,7 +439,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: [],
         };
     }
-    // Method
     {
         const hasMethod = hasSection(/method|approach/i);
         const methodEvidence = evidence.filter((e) => e.sourceKind === 'implementation' || e.sourceKind === 'computation');
@@ -552,7 +452,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: methodEvidence.slice(0, 5).map((e) => e.id),
         };
     }
-    // Experiment
     {
         const expEvidence = evidence.filter((e) => e.sourceKind === 'experiment');
         const hasExperiments = hasSection(/experiment|result/i);
@@ -562,7 +461,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: expEvidence.slice(0, 5).map((e) => e.id),
         };
     }
-    // Evidence
     {
         const verified = evidence.filter((e) => e.status === 'verified').length;
         const withoutArtifact = gaps.filter((g) => g.type === 'evidence-without-artifact').length;
@@ -572,7 +470,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: evidence.slice(0, 5).map((e) => e.id),
         };
     }
-    // Claims
     {
         const supported = claims.filter((c) => c.evidence.length > 0).length;
         const unsupported = claims.filter((c) => c.evidence.length === 0).length;
@@ -582,7 +479,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: claims.flatMap((c) => c.evidence).slice(0, 5),
         };
     }
-    // Writing —— 章节覆盖度
     {
         const substantive = (paper?.sections ?? []).filter((s) => s.body.replace(/<!--[\s\S]*?-->/g, '').trim().length > 60);
         const total = paper?.sections.length ?? 0;
@@ -593,7 +489,6 @@ export function suggestPaperMaturity(workspace, paperId) {
             evidence: [],
         };
     }
-    // Reproducibility
     {
         const reproGaps = gaps.filter((g) => g.type === 'reproducibility' || g.type === 'evidence-without-artifact').length;
         const artifacts = evidence.filter((e) => e.provenance.rawArtifacts.length > 0).length;
@@ -606,7 +501,6 @@ export function suggestPaperMaturity(workspace, paperId) {
     void evidenceMap;
     return out;
 }
-/** 供状态摘要使用的成熟度总览。 */
 export function maturityOverview(maturity) {
     const established = [];
     const emerging = [];
@@ -622,7 +516,6 @@ export function maturityOverview(maturity) {
     }
     return { established, emerging, missing };
 }
-/** 汇总 Paper 状态（纯只读）。 */
 export function paperStatusSummary(workspace, paperId) {
     const paper = readPaper(workspace, paperId);
     if (!paper)
@@ -652,7 +545,6 @@ export function paperStatusSummary(workspace, paperId) {
         maturity: maturityOverview(maturity),
     };
 }
-/** 清理一个提案（用于测试/误建）。 */
 export function deleteProposal(workspace, paperId, proposalId) {
     const file = join(proposalsDir(workspace, paperId), `${proposalId}.md`);
     if (!existsSync(file))

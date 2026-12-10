@@ -1,4 +1,3 @@
-/** English is the canonical key set for the ConvFusion browser UI. */
 export const en = {
   'workbench.settings.title': 'Settings',
   'gpu.title': 'GPU hosts',
@@ -196,7 +195,6 @@ export const en = {
 
   'community.title': 'ConvFusion.com',
   'community.entry.label': 'ConvFusion.com',
-  // Tooltip of the top brand entry (icon + label); entry name and settings-page title stay separate keys
   'community.button.title': 'Open ConvFusion.com (account · research network)',
   'community.notice.published': '{title} · state v{version}',
   'community.notice.tokens': '{tokens} Token',
@@ -204,8 +202,6 @@ export const en = {
   'community.notice.oversize': '{count} too large to upload',
   'community.notice.renameFailed': '⚠️ Name or price not updated: {reason}',
   'community.publish.title': 'Publish {title}',
-  // The dialog head carries the **name being published** (the work's own name); when it
-  // differs from the local workspace name, say which workspace this is.
   'community.publish.workspaceHint': 'Local workspace: {workspace}',
   'community.publish.cost': 'Costs {tokens} Token : ConvFusion.com',
   'community.publish.costUnknown': 'Cost unknown',
@@ -269,16 +265,11 @@ export const en = {
   'upload.reason.large-files': 'Single files ≥10 MB: not uploaded by default; select if genuinely useful',
   'upload.reason.others': 'Unclassified files: not uploaded by default',
   'community.action.seekMentor': 'Find an online mentor',
-  // ── Topic mode (v0.6.0): the publish entry collapses to ONE button per role ──
-  // researcher → "Find an online mentor"; mentor → "Find top students" (+ the other
-  // direction in the dropdown); published → "Update research". A work belongs to exactly
-  // one direction, so there is never more than one publish entry per row.
   'community.action.seekStudent': 'Find top students',
   'community.tip.morePublish': 'More publishing options (the other direction)',
   'community.tip.republish': 'Update this work in the network (direction unchanged: a work posted to find a mentor).',
   'community.tip.republishTopic': 'Update this topic in the network (direction unchanged: a topic posted to recruit students).',
   'community.tip.publishTopic': 'Publish this topic to ConvFusion.com so students can discover it and bid to join. Research methods are never uploaded.',
-  // Student-side actions (rows in "Joinable")
   'community.action.bid': 'Bid',
   'community.action.viewStudent': 'Student',
   'community.tip.bid': 'Bid on this topic (free; the deposit is only frozen if the mentor accepts)',
@@ -294,15 +285,11 @@ export const en = {
   'community.tab.account': 'Account',
   'community.tab.signIn': 'Sign in',
   'community.tab.server': 'Server',
-  // The account card is collapsed by default: it keeps only "who + how many Tokens left".
-  // The chevron is the only hint, so the tooltip says what expanding gives you.
   'community.tip.expand': 'Show account and server settings',
   'community.tip.collapse': 'Hide account and server settings',
-  // Dashboard tiles on the Account tab (Token / storage / projects)
   'community.dash.token': 'Token balance',
   'community.dash.tokenFrozen': '{frozen} frozen',
   'community.dash.tokenTotal': '{total} in total',
-  // v0.6.3: the two pools are reported separately — only the funded pool can pay a mentor
   'community.dash.tokenPools': 'Funded\u00a0{funded} · Grant\u00a0{grant}',
   'community.dash.tokenPoolsFrozen': 'Funded\u00a0{funded} · Grant\u00a0{grant} · Frozen\u00a0{frozen}',
   'community.dash.storage': 'Storage',
@@ -327,20 +314,16 @@ export const en = {
   'community.storagePurchase.startNew': "Start a new purchase",
   'community.dash.projects': 'Published projects',
   'community.dash.projectsSub': 'Tier {tier} · next publish {cost} Token',
-  // Unavailable is stated as "unknown": 0 asserts "indeed none", which is not the same thing
   'community.dash.unknown': 'Unknown',
   'community.work.title': 'Research work',
   'community.work.byAuthor': 'by {name}',
   'community.tab.mine': 'Mine',
   'community.tab.mentor': 'Can mentor',
-  // "Joinable" = topics published by mentors (student view). A researcher only sees
-  // Mine / Joinable / Mentorship; a mentor sees all four.
   'community.tab.joinable': 'Joinable',
   'community.tab.mentorship': 'Mentorship',
   'community.login.keyLabel': 'Sign in with API key',
   'community.server.address': 'Server address',
   'community.server.title': 'Leave empty to follow the environment config (this environment defaults to {url}); addresses containing /api or /docs are normalized automatically.',
-  // The shortcut icon buttons next to the address field (tooltip = "<label> · <url>")
   'community.server.presetDev': 'Dev server',
   'community.server.presetProd': 'Internet server',
   'community.server.inviteCode': 'Invitation code',
@@ -359,12 +342,8 @@ export const en = {
   'community.badge.registryUnavailable': 'Registry unavailable',
   'community.badge.signInRequired': 'Sign-in required',
   'community.badge.addressChanged': 'Address not saved',
-  // Two disclosure levels, named for what the reader is doing:
-  //   Overview = topic + work note, free, to judge relevance;
-  //   Details  = motivation / core idea / hypothesis / method / evidence / open problems, 1 Token.
   'community.action.summary': 'Overview',
   'community.action.collapse': 'Collapse',
-  // The button carries only the action; price/state goes in the badge after it
   'community.action.brief': 'Details',
   'community.briefState.cost': '1 Token',
   'community.briefState.paid': 'Paid',
@@ -390,26 +369,17 @@ export const en = {
   'community.tip.briefDisabled': 'Sign in to read the details',
   'community.tip.briefCost': 'Go deeper: motivation / core idea / hypothesis / method / evidence / open problems (1 Token on first read; you can offer mentorship afterwards)',
   'community.tip.briefUnlocked': 'Unlocked: re-reading this one is free, and you can offer mentorship',
-  // ── Mentorship (third tab) ─────────────────────────────────────────
-  // Proposal dialog (mentor side; offering is free, the dialog is the confirmation)
   'community.mentor.proposeTitle': 'Offer mentorship',
   'community.mentor.proposeFree': 'Free to offer',
   'community.mentor.proposeDone': 'Offered; waiting for their response.',
-  // The student side of the same dialog (bid on a mentor-published topic): same logic,
-  // but it must say plainly that the deposit frozen on acceptance is **theirs**.
   'community.mentor.bidTitle': 'Bid to join',
   'community.mentor.bidNote':
     'A {percent}% deposit ({deposit} Token) is frozen from your account when the mentor accepts, both sides confirm the success condition, and the remaining {success} Token is paid once the outcome is verified.',
   'community.mentor.bidDone': 'Bid placed; waiting for the mentor’s response.',
-  // The mentor only sets the total: the deposit ratio is platform policy
   'community.mentor.feeTotal': 'Total fee',
   'community.mentor.feeNote':
     'A {percent}% deposit ({deposit} Token) is frozen on acceptance, the other side confirms the success condition, and the remaining {success} Token is paid once the outcome is verified.',
   'community.mentor.feeInvalid': 'Enter a positive integer for the total fee.',
-  // Success condition + paper level (v0.6.3: the level IS the price).
-  // The condition is chosen in the dialog; a publication condition must name a level
-  // (the server answers 400 without one), and the level → amount mapping lives on the
-  // server (fee-suggestion) — the client only forwards the level.
   'community.mentor.conditionLabel': 'Success condition',
   'community.mentor.levelLabel': 'Paper level',
   'community.mentor.levelNone': 'Select level',
@@ -421,8 +391,6 @@ export const en = {
   'community.tip.propose': 'Offer to mentor this work (free; the deposit is only frozen if they accept)',
   'community.tip.proposed': 'Already offered: this request is awaiting their response',
   'community.mentor.profileTitle': 'Mentor profile',
-  // In the mentor-topic direction the person being judged is the **mentor**, and the
-  // party they look at is the bidding student — same structure, different wording.
   'community.mentor.profileTitleResearcher': 'Student profile',
   'community.mentor.profileEmpty': 'This mentor has not filled in a research profile yet.',
   'community.mentor.profileEmptyResearcher': 'This student has not filled in a research profile yet.',
@@ -437,12 +405,10 @@ export const en = {
   'community.mentor.untitledProject': 'Untitled project',
   'community.mentor.mentorIs': 'Mentor: {name}',
   'community.mentor.researcherIs': 'Student: {name}',
-  // The Mentorship tab keeps only status + fee numbers
   'community.work.askingPrice': 'Asking {tokens}',
   'community.work.budget': 'Budget {tokens}',
   'community.mentor.askingVsOffer': 'Asking {asking} / offer {offer} Tokens',
   'community.mentor.feeText': '{total} Token (deposit {deposit} · success {success})',
-  // After acceptance, mentors see their own guidance progress in both directions.
   'community.mentor.progress.awaitingMentor': 'Awaiting guidance',
   'community.mentor.progress.mentorGuided': 'Mentor has given guidance',
   'community.mentor.progress.iToGuide': 'Guidance pending',
@@ -451,8 +417,6 @@ export const en = {
   'community.mentor.progress.iDelivered': 'I have delivered',
   'community.mentor.progress.awaitingStudent': 'Waiting for the student to deliver',
   'community.mentor.progress.studentDelivered': 'Student has delivered',
-  // The watermark is on the **owner** side, so only the party that downloads that side
-  // (the non-owner) sees these — hence "the other side", not "the student".
   'community.mentor.peerNeverDownloaded': 'This workspace has not been downloaded yet — download it first.',
   'community.mentor.peerUpdated': 'The other side updated files — re-download.',
   'community.mentor.peerDeleted': 'The other side deleted files — re-download.',
@@ -470,8 +434,6 @@ export const en = {
   'community.mentor.badgeDone': 'Done',
   'community.mentor.badgeFailed': 'Failed',
   'community.mentor.acceptDone': 'Mentorship accepted; {deposit} Token deposit frozen.',
-  // Direction B: the acceptor is the mentor and the deposit frozen is the **student's**
-  // (neither the receipt nor the 402 may read as "your balance is too low").
   'community.mentor.acceptDoneOther': 'Accepted; the student’s {deposit} Token deposit is frozen.',
   'community.mentor.acceptNoTokens':
     'Fewer than {deposit} Tokens in the funded pool (grant Tokens cannot pay a mentor). Please contact an administrator to issue Tokens during the trial phase.',
@@ -486,12 +448,8 @@ export const en = {
   'community.mentor.acceptFreezeNote': 'Accepting freezes a {deposit} Token deposit (still yours, just unavailable).',
   'community.mentor.acceptFreezeNoteOther': 'Accepting freezes a {deposit} Token deposit from the student’s account; it fails if the student’s funded pool is short.',
   'community.mentor.acceptBalance': 'Available balance: {balance} Token',
-  // The deposit can only be frozen from the **funded** pool; when that is known, report
-  // only it instead of a total that would mislead.
   'community.mentor.acceptPools': 'Funded {funded} Token · grant {grant} Token (grant cannot pay a mentor)',
   'community.mentor.acceptFundedOnly': 'Funded {funded} Token',
-  // Blocked before the confirm click, with the actionable next step (self-service top-up
-  // is not open yet, so an administrator has to issue Tokens).
   'community.mentor.acceptNoFunded':
     'The funded pool holds only {funded} Token, short of the {deposit} Token deposit (the {grant} grant Token cannot pay a mentor). Please contact an administrator to issue Tokens during the trial phase.',
   'community.exchange.downloadTitle': 'Download into a workspace',
@@ -503,7 +461,6 @@ export const en = {
   'community.exchange.noWorkspaces': 'No DSH workspace available (create one in DSH first).',
   'community.exchange.downloadDone': 'Saved {name} into {dir}.',
 
-  // Download target validation (protocol 23): is this workspace **the same research**?
   'community.exchange.matchingDestinations': 'Matching research workspaces',
   'community.exchange.noMatchingDestination': 'No confirmed match. Choose where to save the download.',
   'community.exchange.otherDestinations': 'Choose another save location',
@@ -531,10 +488,6 @@ export const en = {
   'community.exchange.ws.conflictWarn': '⚠️ The in-workspace marker and the local record contradict each other, so sameness is unconfirmed. The merge prompt makes DSH survey read-only, state a judgement, and wait for your confirmation.',
   'community.exchange.ws.unverifiableWarn': '⚠️ The server provided no research identity, so sameness cannot be verified. The merge prompt makes DSH survey read-only, state a judgement, and wait for your confirmation.',
   'community.exchange.ws.missingWarn': '⚠️ This workspace directory is not present right now (e.g. an unmounted volume); downloading will create it.',
-  // After downloading: the plugin **only builds the prompt**; the agent follows it.
-  // new → extract as a new root · **same → merge** · **other → back up the existing root (move, never
-  // delete), then extract as a new one**. Unreadable / missing identity → survey, state a judgement,
-  // wait for confirmation, then act on the matching branch. Two steps either way.
   'community.merge.title': 'Sync command',
   'community.merge.hint': 'Just send it: the agent loads the sync skill first — step 1 is a read-only survey whose report it stops at, and only after your confirmation does it touch files. Same research → merge (new files from both sides, never overwrite); another research → back up the existing root first, then extract the new one.',
   'community.merge.fill': 'Fill the input box',
@@ -550,7 +503,6 @@ export const en = {
   'community.merge.plan.other': 'This workspace currently holds another research (identity differs): step 2 first backs up the whole existing research root (moves it, never deletes) and then extracts the download as a new research root. The backup stays in place — nothing is lost.',
   'community.merge.plan.unknown': 'This workspace has research but its identity cannot be read, so sameness cannot be decided automatically: in the survey, compare both sides\' project.md / research-state.md topics and questions, state whether they are the same research and why, and wait for my confirmation before acting on either branch.',
   'community.merge.plan.unverifiable': 'The server provided no research identity, so sameness cannot be decided automatically: in the survey, compare both sides\' project.md / research-state.md topics and questions, state your judgement and its basis, and wait for my confirmation before acting on either branch.',
-  // Upload = hand back *my copy of the workspace* (the mentor kept working inside the student's workspace/)
   'community.exchange.uploadTitle': 'Upload research progress',
   'community.exchange.workspaceLabel': 'Workspace',
   'community.exchange.workspacePlaceholder': 'Choose a workspace to hand back…',
@@ -572,7 +524,6 @@ export const en = {
   'community.hint.mentorEmpty': 'No mentorship requests yet — offer one under Can mentor, or bid under Joinable.',
   'community.error.readMentor': 'Failed to load mentorship requests.',
 
-  // Charged-action confirmation: clicking Brief only opens this dialog; the request (and the charge) happens on confirm
   'community.briefConfirm.title': 'Reading the details costs Tokens',
   'community.briefConfirm.scope': 'Includes: motivation / core idea / hypothesis / method overview / key evidence / open problems',
   'community.briefConfirm.cost': 'First read costs 1 Token (free for your own research)',
@@ -581,10 +532,6 @@ export const en = {
   'community.briefConfirm.idempotent': 'Re-opening the same research does not charge again',
   'community.briefConfirm.confirm': 'Confirm',
   'community.tip.balance': 'Click to view the balance and renewal',
-  // ── Token balance dialog + recharge application (2026-09 user request) ──
-  // v0.6.3: the balance has **two pools** — only the funded pool can pay a mentor or be
-  // withdrawn; grant Tokens only buy platform-hosted services. Reporting a single
-  // "available" number would send users into a 402 they cannot explain.
   'community.token.dialogTitle': 'Token balance',
   'community.token.available': 'Available',
   'community.token.frozen': 'Frozen',
@@ -625,8 +572,6 @@ export const en = {
   'community.hint.mismatchProduction': 'This is the production environment but the address points at localhost — you are most likely connected to a development server on this machine.',
   'community.hint.mismatchDevelopment': 'This is the development environment but the address points at the live server — acting on live data from a development machine is risky; please confirm this is intended.',
   'community.hint.sampleFootnote': 'Sample data; sign in to browse and act on research work from the network.',
-  // "Can mentor" is hidden entirely without the mentor role (v0.6.0), so the
-  // "mentor role required" note and its badge are gone with it.
   'community.hint.noJoinable': 'No mentor-published topics yet.',
   'community.hint.registryUnavailable': 'This DSH instance does not provide the workspace registry.',
   'community.hint.loading': 'Loading…',
@@ -709,7 +654,6 @@ export const en = {
   'workbench.connection.loading': 'Connecting to ConvFusion…',
   'workbench.connection.failed': 'Could not open ConvFusion',
   'workbench.connection.retry': 'Reopen ConvFusion in Codex or use the local link returned by the tool.',
-  // Session-tab copy: carry the percentage when one is known
   'progress.tab.label': 'Progress {percent}',
   'progress.summary': 'Maturity conversion {percent}',
   'progress.currentStage': ' · Current stage: {stage}',
@@ -788,10 +732,8 @@ export const en = {
   'progress.count.settled': '{count} confirmed',
   'progress.count.supported': '{count} supported by evidence',
   'progress.count.ready': '{count} executable',
-  // 多研究工作：工作区同时跑多篇论文时，面板顶部用 tab 切换（一个工作 = 一篇论文）
   'progress.works.overview': 'Overview',
   'progress.works.active': 'active paper',
-  // 总览 tab 的多工作汇总（v2）：逐工作一行 + 合计；括号里的子集含义放悬停提示
   'progress.works.section.aggregate': 'All research works',
   'progress.works.col.work': 'Work',
   'progress.works.col.maturity': 'Maturity',
@@ -841,7 +783,6 @@ export const en = {
   'maturity.level.Emerging': 'Emerging',
   'maturity.level.Strong': 'Strong',
   'maturity.level.Established': 'Established',
-  // 论文成熟度维度（每个研究工作自己的 9 个维度，与 Research State 的 6 个不同）
   'maturity.paper.Problem': 'Problem',
   'maturity.paper.Literature': 'Literature',
   'maturity.paper.Innovation': 'Innovation',

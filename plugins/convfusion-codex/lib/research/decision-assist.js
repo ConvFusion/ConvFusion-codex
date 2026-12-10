@@ -12,7 +12,6 @@ export const DECISION_TYPES = [
 ];
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const skipped = (reason) => ({ ok: true, status: 'skipped', reason, instruction: 'Continue the existing workflow without decision assistance.' });
-/** Preserve text verbatim up to a fixed budget, reporting every omitted field. */
 export function decisionState(workspace) {
     const state = loadResearchState(workspace);
     const d = state?.dimensions ?? {};
@@ -60,7 +59,6 @@ function parsePrediction(raw, type, options) {
     if (Math.abs(sum - 1) > 1e-6 || p.predicted_label !== order[0].label || p.predicted_text !== order[0].text
         || JSON.stringify(p.top3_labels) !== JSON.stringify(order.slice(0, 3).map(row => row.label)))
         throw new Error('Inconsistent ranking');
-    // Select fields explicitly so arbitrary upstream data cannot enter records/tool output.
     return {
         ...(typeof p.assist_id === 'string' && p.assist_id.trim() ? { assist_id: p.assist_id.trim() } : {}),
         status: 'used', decision_type: type, predicted_label: p.predicted_label, predicted_text: p.predicted_text,
@@ -69,7 +67,6 @@ function parsePrediction(raw, type, options) {
         probability_kind: p.probability_kind,
     };
 }
-/** Read-only consultation: each MCP host caches in memory, never writes workspace files. */
 export function createDecisionAssistant(getConfig, env = process.env, net = {}) {
     const cache = new Map();
     const pending = new Map();
@@ -111,14 +108,11 @@ export function createDecisionAssistant(getConfig, env = process.env, net = {}) 
         }
         const run = (async () => {
             try {
-                // Notify only after all gates/cache checks, immediately before a new request.
-                // Presentation failures must not change inference or fallback behavior.
                 try {
                     onRequest?.();
                 }
-                catch { /* optional observer */ }
+                catch { }
                 const prediction = parsePrediction(await fetchDecisionAssist(base, apiKey, body, net), String(type), body.candidate_options);
-                // A toggle or account switch while the network call was in flight takes effect immediately.
                 const current = getConfig();
                 if (current.decisionAssistEnabled === false || resolveConvFusionApiKey(current, env) !== apiKey
                     || resolveServerUrl(current, env).url !== base)

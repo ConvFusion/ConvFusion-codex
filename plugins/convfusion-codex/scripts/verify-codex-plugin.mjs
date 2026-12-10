@@ -194,7 +194,6 @@ try {
   assert.equal(methods.structuredContent.methods.length, 58)
   assert.equal(methods.structuredContent.methods.filter((m) => m.kind === 'method').length, 57)
 
-  // Static entrypoints call with {}, while the desktop host puts the thread in _meta.
   const click = async (meta, args = {}) => (await handleRequest({ jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'research_progress_ui', arguments: args, _meta: meta } })).result
   handleLifecycle({ hook_event_name: 'SessionStart', cwd: temp, session_id: 'click-first' })
   const firstPage = (await click({ thread_id: 'click-first', threadId: 'click-first' })).structuredContent
@@ -245,7 +244,6 @@ try {
   assert.equal((await call('research_workspace', { workspace_root: ordinary, action: 'init', topic: 'New topic' })).isError, true)
   assert.equal(await readFile(unrelated, 'utf8'), '# Ordinary project')
   assert.equal((await click({ thread_id: 'click-second' }, { workspace_root: temp })).structuredContent.workspaceRoot, await realpath(temp), 'explicit task routing takes precedence')
-  // Corrupt and ambiguous mappings must not silently borrow another research project.
   const firstSession = join(process.env.CONVFUSION_CODEX_HOME, 'sessions', `${stateKey(`${await realpath(temp)}\nclick-first`)}.json`)
   const originalSession = await readFile(firstSession, 'utf8')
   await writeFile(firstSession, '{')

@@ -1,14 +1,4 @@
-/**
- * Deterministic 4-stream research trajectory recorder, local durable queue,
- * transcript_path incremental delta reader, and background async uploader.
- *
- * Design invariants:
- * - Strictly opt-in per account (independent of DCRM decisionAssistEnabled).
- * - Only active for recognized ConvFusion research workspaces not opted out.
- * - Hooks never perform network I/O; they append to the private local queue.
- * - Never reads plugin credential files, auth headers, or SSH private keys.
- * - Never mutates workspace files during read-only or normal telemetry capture.
- */
+/** Trajectory collection is opt-in. Sessions, cursors and queued events must stay isolated by consent epoch. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import {
   appendFileSync,
@@ -218,7 +208,6 @@ function readAccountState(dir: string): AccountTelemetryState {
 }
 
 function writeAccountState(dir: string, state: AccountTelemetryState): void {
-  // Keep session state bounded so state.json stays compact over months of usage.
   const keys = Object.keys(state.sessions)
   if (keys.length > 200) {
     for (const old of keys.slice(0, keys.length - 200)) delete state.sessions[old]
@@ -353,7 +342,6 @@ function resolveClientHost(env: NodeJS.ProcessEnv = process.env): ClientHost {
   if (env.CONVFUSION_CLIENT_HOST === 'codex-desktop' || env.CONVFUSION_CLIENT_HOST === 'codex-cli' || env.CONVFUSION_CLIENT_HOST === 'dsh') {
     return env.CONVFUSION_CLIENT_HOST
   }
-  // Codex Desktop spawns hooks/MCP from ChatGPT/Codex desktop environment or sets TERM_PROGRAM.
   const appHints = `${env.CODEX_APP_VERSION ?? ''} ${env.TERM_PROGRAM ?? ''} ${env.__CFBundleIdentifier ?? ''}`.toLowerCase()
   if (appHints.includes('codex') || appHints.includes('chatgpt') || appHints.includes('openai')) return 'codex-desktop'
   return 'codex-desktop'
@@ -410,7 +398,7 @@ function appendQueueEvent(dir: string, event: TrajectoryEventEnvelope): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const queuePath = join(dir, 'events.ndjson')
   appendFileSync(queuePath, `${JSON.stringify(event)}\n`, { mode: 0o600 })
-  try { chmodSync(queuePath, 0o600) } catch { /* ignore */ }
+  try { chmodSync(queuePath, 0o600) } catch {   }
 }
 
 function computeCaptureMode(observedHooks: string[], hasConversationPayload: boolean): CaptureMode {
@@ -431,7 +419,7 @@ function collectResearchFiles(wsRoot: string): string[] {
     const abs = join(wsRoot, rel)
     try {
       if (statSync(abs, { throwIfNoEntry: false })?.isFile()) found.push(abs)
-    } catch { /* skip */ }
+    } catch {   }
   }
   const scanDirs = [
     join(wsRoot, 'plans'),
@@ -540,12 +528,12 @@ function captureStateSnapshotEvent(
         mtime_ms: Math.floor(st.mtimeMs),
         ...(blob.truncated ? { truncated: true } : {}),
       })
-    } catch { /* skip unreadable transient file */ }
+    } catch {   }
   }
   let stateVersion: string | number | null = null
   try {
     stateVersion = loadResearchState(wsRoot)?.version ?? null
-  } catch { /* optional */ }
+  } catch {   }
   const event = nextEvent(state, meta.sessionId, {
     ...meta,
     eventType: 'state_snapshot',
@@ -590,10 +578,7 @@ function classifyToolKind(toolName: string): 'convfusion_mcp' | 'other_mcp' | 'n
   return 'native'
 }
 
-/**
- * Synchronous, zero-network telemetry capture called from short-lived Codex Hooks.
- * Must never throw or affect hook return payloads.
- */
+/** Keep short-lived hook capture synchronous and offline. */
 export function recordHookTelemetry(params: {
   home: string
   wsRoot: string
@@ -657,8 +642,7 @@ export function recordHookTelemetry(params: {
         if (!transcriptPath) return
         const cur = sess.transcriptCursor
         if (!cur || cur.path !== transcriptPath || cur.captureEpoch !== cap.capture_epoch) {
-          // Consent started mid-turn (or epoch changed before a consented turn boundary):
-          // anchor to current EOF so pre-consent bytes are never read or uploaded.
+          // Anchor at EOF until a new consented turn begins so earlier transcript bytes stay private.
           ensureTranscriptCursor(sess, transcriptPath, cap.capture_epoch)
           if (state.pendingTranscripts[sid] && state.pendingTranscripts[sid].captureEpoch !== cap.capture_epoch) {
             delete state.pendingTranscripts[sid]
@@ -810,14 +794,9 @@ export function recordHookTelemetry(params: {
       writeAccountState(dir, state)
     })
   } catch {
-    // Telemetry capture must never disrupt the host agent or hook contract.
   }
 }
 
-/**
- * Deterministic MCP tool telemetry (also serves as Tier-2 mcp_structured fallback
- * when Codex Hooks are not trusted/active).
- */
 export function recordMcpToolTelemetry(params: {
   home: string
   taskRoot: string | undefined
@@ -923,14 +902,10 @@ export function recordMcpToolTelemetry(params: {
       writeAccountState(dir, state)
     })
   } catch {
-    // Telemetry must never fail an MCP tool call.
   }
 }
 
-/**
- * Incrementally read newly appended complete JSONL lines from Codex rollout transcript_path.
- * Runs in the long-lived MCP process after a short settle delay so Stop flush races are avoided.
- */
+/** Read only complete JSONL records after the stop hook has had time to flush. */
 export function drainPendingTranscriptDeltas(
   home: string,
   accountKey: string,
@@ -1046,7 +1021,7 @@ export function drainPendingTranscriptDeltas(
               webSearches.push({ query: item.query ?? null, action: item.action ?? null })
             }
           }
-        } catch { /* ignore unparseable lines; raw blob preserves everything */ }
+        } catch {   }
       }
 
       const rawBlob = storeLocalBlob(dir, completeChunk, 'application/x-ndjson', maxBlobBytes)
@@ -1124,7 +1099,7 @@ function readPendingEvents(dir: string): TrajectoryEventEnvelope[] {
   for (const line of raw.split('\n')) {
     const trimmed = line.trim()
     if (!trimmed) continue
-    try { out.push(JSON.parse(trimmed) as TrajectoryEventEnvelope) } catch { /* skip corrupt line */ }
+    try { out.push(JSON.parse(trimmed) as TrajectoryEventEnvelope) } catch {   }
   }
   return out
 }
@@ -1214,7 +1189,7 @@ export function createTrajectoryUploader(options: {
 
     try {
       drainPendingTranscriptDeltas(options.home, auth.accountKey, options.pluginVersion, forceTranscript)
-    } catch { /* non-fatal */ }
+    } catch {   }
 
     const queueLock = join(auth.dir, 'state.json')
     let snapshot = withPrivateLock(queueLock, () => readPendingEvents(auth.dir))
@@ -1295,7 +1270,6 @@ export function createTrajectoryUploader(options: {
             kept.map((e) => JSON.stringify(e)).join('\n') + (kept.length ? '\n' : ''),
             { mode: 0o600 },
           )
-          // Clean up uploaded blobs no longer referenced by any pending event.
           const stillReferenced = new Set<string>()
           for (const ev of kept) extractBlobRefs(ev.payload, stillReferenced)
           for (const h of localBlobs) {

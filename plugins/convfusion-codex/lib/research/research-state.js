@@ -1,57 +1,24 @@
-/**
- * ConvFusion 2.0 — Research State（Stage 4 核心）
- *
- * ## Research State 是什么（§12 / §13）
- *
- * > **当前整个研究对象的可持续、可更新状态表示。**
- *
- * 它是**状态空间**（Problem / Knowledge / Innovation / Method / Experiment / Evidence …），
- * **不是** Workflow State Machine —— 维度可以一直存在、反复变化、被否定重提。
- * 因此本模块的类型里**没有** `currentStage` / `next` / `progress` 之类字段。
- *
- * ## 三条硬约束
- *
- * 1. **允许不完整**（§14）：科研不是线性完成。未涉及的维度**不出现**即可，
- *    绝不为了让文档"看起来完整"而编造内容。
- * 2. **不是 Harness Session 的聊天总结**（§16）：Session 记的是"一次 Agent 交互"，
- *    Research State 记的是"研究项目当前的科研理解"。两者只通过 provenance 引用相连。
- * 3. **不删除性覆盖**（§22 / §42 Historical Integrity）：每次 Apply 都先归档旧版本到
- *    `research/state-history/`，历史可回答"当时为什么这样判断"。
- *
- * ## State Update 的痕迹链（§21）
- *
- * 状态改动以 {@link StateUpdateProposal} 记录，再由 `apply` 应用（原样接受，或带
- * 成熟度覆盖）。每次都留下 **who / when / based on what** 与处置结果（§21），
- * 旧版本同时归档到 `research/state-history/`，因此"当时为什么这样判断"仍可回答。
- */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MATURITY_DIMENSIONS, MATURITY_LEVELS, RESEARCH_DIR, RESEARCH_STATE_FILE, STATE_DIMENSIONS, STATE_HISTORY_DIR, PROPOSALS_DIR, } from './research-data.js';
 import { findSection, parseListItems, parseFrontmatter, parseSections, renderFrontmatter, renderSections, stripFrontmatter } from './markdown.js';
 import { listEvidence } from './evidence.js';
 import { listClaims } from './claims.js';
-/* ════════════════════════════════════════════════════════════════════════
- * 解析 / 序列化
- * ════════════════════════════════════════════════════════════════════════ */
 function normalizeMaturity(raw) {
     const v = (raw ?? '').trim();
     const hit = MATURITY_LEVELS.find((l) => l.toLowerCase() === v.toLowerCase());
     return hit ?? 'Unknown';
 }
-/** 从正文提取各维度（按 §17 的 `## <Dimension>` 结构）。 */
 function extractDimensions(sections) {
     const out = {};
     for (const d of STATE_DIMENSIONS) {
         const body = findSection(sections, d);
-        // ⚠️ 只收**有实质内容**的维度：空章节 / 占位注释不算"已建立"，
-        // 否则 §14「允许不完整」会被一堆空标题伪装成"完整"。
         const cleaned = body.replace(/<!--[\s\S]*?-->/g, '').trim();
         if (cleaned)
             out[d] = cleaned;
     }
     return out;
 }
-/** 解析 Research State（不存在 → null）。 */
 export function parseResearchState(absPath, relPath) {
     let source;
     try {
@@ -78,7 +45,6 @@ export function parseResearchState(absPath, relPath) {
         relPath,
     };
 }
-/** 序列化 Research State。 */
 export function serializeResearchState(input) {
     const maturityFields = {};
     for (const m of MATURITY_DIMENSIONS) {
@@ -92,7 +58,6 @@ export function serializeResearchState(input) {
         created_at: input.createdAt,
         updated_at: input.updatedAt ?? new Date().toISOString(),
     });
-    // 只渲染**有内容**的维度 —— 不制造空章节（§14）
     const sections = [];
     for (const d of STATE_DIMENSIONS) {
         const body = input.dimensions[d];
@@ -106,31 +71,18 @@ export function serializeResearchState(input) {
 export function isStateWriteError(v) {
     return typeof v === 'object' && v !== null && 'error' in v;
 }
-/**
- * Research State 文件绝对路径（`./research-state.md`，工作区根目录）。
- *
- * §2：Research State 属于 Research Definition 层，与 `project.md` 并列；
- * 不放 `research/`（那是结构化资产：evidence / claims / decisions）。
- */
 export function statePath(workspace) {
     return join(workspace, RESEARCH_STATE_FILE);
 }
-/** 读 Research State（不存在 → null）。 */
 export function loadResearchState(workspace) {
     return parseResearchState(statePath(workspace), RESEARCH_STATE_FILE);
 }
-/** 空成熟度（全部 `Unknown`）。 */
 export function emptyMaturity() {
     const out = {};
     for (const m of MATURITY_DIMENSIONS)
         out[m] = 'Unknown';
     return out;
 }
-/**
- * 创建 Research State（§40-A Create）。
- *
- * §14：**初始状态允许几乎是空的** —— 这是正常的，不是一个待填的表格。
- */
 export function createResearchState(workspace, input = {}) {
     const file = statePath(workspace);
     if (existsSync(file))
@@ -141,11 +93,9 @@ export function createResearchState(workspace, input = {}) {
     writeFileSync(file, serializeResearchState({ version: '1', dimensions, maturity, createdAt: now, updatedAt: now }), 'utf8');
     return parseResearchState(file, RESEARCH_STATE_FILE) ?? { error: '创建后解析失败。' };
 }
-/** 确保 Research State 存在（不存在则创建空状态）。 */
 export function ensureResearchState(workspace) {
     return loadResearchState(workspace) ?? createResearchState(workspace);
 }
-/** 归档当前版本到 `research/state-history/`（不删除性覆盖）。 */
 export function archiveStateVersion(workspace, doc, note) {
     if (!existsSync(doc.path))
         return undefined;
@@ -168,7 +118,6 @@ export function archiveStateVersion(workspace, doc, note) {
     writeFileSync(file, header + current, 'utf8');
     return `${STATE_HISTORY_DIR}/v${doc.version.replace(/^v/i, '')}.md`;
 }
-/** 列出历史版本。 */
 export function listStateVersions(workspace) {
     const dir = join(workspace, STATE_HISTORY_DIR);
     try {
@@ -181,7 +130,6 @@ export function listStateVersions(workspace) {
         return [];
     }
 }
-/** 读某个历史版本。 */
 export function readStateVersion(workspace, version) {
     try {
         return readFileSync(join(workspace, STATE_HISTORY_DIR, `v${version.replace(/^v/i, '')}.md`), 'utf8');
@@ -190,15 +138,6 @@ export function readStateVersion(workspace, version) {
         return undefined;
     }
 }
-/* ════════════════════════════════════════════════════════════════════════
- * State Update Proposal（§20 / §21 / §40-F）
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 下一个提案编号。
- *
- * ⚠️ 只统计 **S\d+.json** 形式的提案文件：目录里还有 `applied.json`（处置记录），
- * 早先按 `.json` 计数会把处置记录也算成提案，导致编号跳号。
- */
 function nextProposalId(workspace) {
     const dir = join(workspace, PROPOSALS_DIR);
     let max = 0;
@@ -214,11 +153,6 @@ function nextProposalId(workspace) {
     }
     return `S${String(max + 1).padStart(3, '0')}`;
 }
-/**
- * 提出一次状态更新（§21：提案先落盘，`apply` 才改写 Research State）。
- *
- * 提案是**数据**（JSON），不是文件改动 —— 只有 Apply 才会写 Research State。
- */
 export function proposeStateUpdate(workspace, input) {
     const proposal = {
         id: input.id ?? nextProposalId(workspace),
@@ -239,14 +173,7 @@ export function proposeStateUpdate(workspace, input) {
     writeFileSync(join(dir, `${proposal.id}.json`), JSON.stringify(proposal, null, 2) + '\n', 'utf8');
     return proposal;
 }
-/** 处置记录的固定文件名（与提案同目录，必须排除在提案之外）。 */
 const APPLIED_LOG_FILE = 'applied.json';
-/**
- * 列出**待处置**的提案。
- *
- * ⚠️ 必须排除 `applied.json`（处置记录，内容是数组）—— 早先按 `.json` 通配会把它
- * 当成一个提案，导致"已处置"的提案永远数不完。
- */
 export function listStateProposals(workspace) {
     const dir = join(workspace, PROPOSALS_DIR);
     let files;
@@ -264,18 +191,14 @@ export function listStateProposals(workspace) {
             out.push(JSON.parse(readFileSync(join(dir, f), 'utf8')));
         }
         catch {
-            /* 损坏的提案跳过 */
         }
     }
     return out;
 }
-/** 读一个提案。 */
 export function readStateProposal(workspace, id) {
     return listStateProposals(workspace).find((p) => p.id === id);
 }
-/** 处置记录目录（`research/state-proposals/applied.json`）。 */
 const UPDATE_LOG = `${PROPOSALS_DIR}/${APPLIED_LOG_FILE}`;
-/** 读取处置历史（who / when / based on what）。 */
 export function listStateUpdateLog(workspace) {
     try {
         const raw = JSON.parse(readFileSync(join(workspace, UPDATE_LOG), 'utf8'));
@@ -285,11 +208,6 @@ export function listStateUpdateLog(workspace) {
         return [];
     }
 }
-/**
- * 追加一条状态处置记录（`research/state-proposals/applied.json`）。
- *
- * 导出给 `state-sync.ts` 用：自动同步也必须留痕 —— "状态为什么变了"永远只有一个地方要查。
- */
 export function appendStateUpdateRecord(workspace, record) {
     appendUpdateLog(workspace, record);
 }
@@ -299,31 +217,22 @@ function appendUpdateLog(workspace, record) {
     mkdirSync(join(workspace, PROPOSALS_DIR), { recursive: true });
     writeFileSync(join(workspace, UPDATE_LOG), JSON.stringify(log, null, 2) + '\n', 'utf8');
 }
-/** 版本递增（整数语义：v1 → v2）。 */
 export function bumpStateVersion(version) {
     const n = Number(version.replace(/^v/i, ''));
     return String(Number.isFinite(n) && n > 0 ? n + 1 : 1);
 }
-/** 处置过的提案文件移出待处置队列（处置痕迹已写入 `applied.json`）。 */
 function discardProposalFile(workspace, id) {
     try {
         rmSync(join(workspace, PROPOSALS_DIR, `${id}.json`));
     }
     catch {
-        /* 不存在也无妨 */
     }
 }
-/**
- * 应用一次状态更新（§21 `Execution → Proposal → User Review → Apply`）。
- *
- * @param action `accepted`（原样应用）/ `edited`（应用用户改过的 changes）/ `rejected`（不应用）
- */
 export function applyStateUpdate(workspace, proposal, options) {
     const current = ensureResearchState(workspace);
     if (isStateWriteError(current))
         return current;
     const fromVersion = current.version;
-    // rejected：不改状态，但**仍然记录**（§21 要求保留处置痕迹）
     if (options.action === 'rejected') {
         appendUpdateLog(workspace, {
             proposalId: proposal.id,
@@ -333,12 +242,9 @@ export function applyStateUpdate(workspace, proposal, options) {
             toVersion: fromVersion,
             by: options.by ?? 'user',
         });
-        // 处置过就必须移出待处置队列，否则被拒的提案永远算 pending、每次 list 都重新出现
-        // （先前这里直接 return，跳过了函数末尾的清理）。
         discardProposalFile(workspace, proposal.id);
         return current;
     }
-    // 归档旧版本（不删除性覆盖）
     archiveStateVersion(workspace, current, `${options.action} ${proposal.id}`);
     const changes = options.action === 'edited' ? (options.editedChanges ?? proposal.changes) : proposal.changes;
     const dimensions = { ...current.dimensions };
@@ -366,12 +272,10 @@ export function applyStateUpdate(workspace, proposal, options) {
         by: options.by ?? 'user',
         ...(options.action === 'edited' ? { appliedChanges: changes } : {}),
     });
-    // 待处置的提案文件移除（处置记录已在 applied.json）
     discardProposalFile(workspace, proposal.id);
     const next = loadResearchState(workspace);
     return next ?? { error: '应用后解析失败。' };
 }
-/** 推导六个维度的成熟度建议。 */
 export function suggestMaturity(workspace) {
     const state = loadResearchState(workspace);
     const dims = state?.dimensions ?? {};
@@ -380,7 +284,6 @@ export function suggestMaturity(workspace) {
     const has = (d) => Boolean(dims[d]?.trim());
     const established = (ids, pick) => evidence.filter((e) => pick(e) && ids.includes(e.id)).length;
     const out = [];
-    // Problem
     {
         const q = has('Research Questions');
         const p = has('Problem');
@@ -390,7 +293,6 @@ export function suggestMaturity(workspace) {
             basis: p ? (q ? 'Problem 与 Research Questions 都已写明' : '只有 Problem，尚无明确研究问题') : 'Problem 维度为空',
         });
     }
-    // Knowledge
     {
         const k = has('Current Knowledge');
         const l = has('Literature');
@@ -400,7 +302,6 @@ export function suggestMaturity(workspace) {
             basis: `Current Knowledge=${k ? '有' : '无'}，Literature=${l ? '有' : '无'}`,
         });
     }
-    // Innovation
     {
         const i = has('Innovation');
         const h = has('Hypotheses');
@@ -410,7 +311,6 @@ export function suggestMaturity(workspace) {
             basis: i ? (h ? 'Innovation 与 Hypotheses 都已写明' : '有 Innovation，尚无 Hypotheses') : 'Innovation 维度为空',
         });
     }
-    // Method
     {
         const m = has('Method');
         const verifiedMethod = evidence.filter((e) => e.sourceKind === 'implementation' || e.sourceKind === 'computation');
@@ -424,7 +324,6 @@ export function suggestMaturity(workspace) {
                 : 'Method 维度为空',
         });
     }
-    // Experiment
     {
         const x = has('Experiments');
         const expEvidence = evidence.filter((e) => e.sourceKind === 'experiment');
@@ -437,7 +336,6 @@ export function suggestMaturity(workspace) {
                 : `${expEvidence.length} 条实验证据${anyVerified ? '，其中已验证' : '，尚未验证'}`,
         });
     }
-    // Evidence
     {
         const verified = evidence.filter((e) => e.status === 'verified').length;
         const supported = evidence.filter((e) => e.status === 'supported').length;
@@ -460,7 +358,6 @@ export function suggestMaturity(workspace) {
     void established;
     return out;
 }
-/** 把成熟度建议写回 Research State（需显式调用 —— 不自动应用）。 */
 export function applyMaturitySuggestions(workspace, suggestions) {
     const current = ensureResearchState(workspace);
     if (isStateWriteError(current))
@@ -478,10 +375,6 @@ export function applyMaturitySuggestions(workspace, suggestions) {
     }), 'utf8');
     return loadResearchState(workspace) ?? { error: '写入后解析失败。' };
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 供 Research Context / 推荐消费（§25 / §26 / §40-G）
- * ════════════════════════════════════════════════════════════════════════ */
-/** Open Questions（§24 / §40-G）—— 后续 Skill / Plan 推荐的重要输入。 */
 export function openQuestions(workspace) {
     const state = loadResearchState(workspace);
     const raw = state?.dimensions['Open Questions'];
@@ -489,7 +382,6 @@ export function openQuestions(workspace) {
         return [];
     return parseListItems(raw);
 }
-/** Risks（§13 维度之一）。 */
 export function risks(workspace) {
     const state = loadResearchState(workspace);
     const raw = state?.dimensions['Risks'];
@@ -497,7 +389,6 @@ export function risks(workspace) {
         return [];
     return parseListItems(raw);
 }
-/** 构建索引（纯计算）。 */
 export function buildResearchIndex(workspace) {
     const state = loadResearchState(workspace);
     const evidence = listEvidence(workspace);
@@ -531,7 +422,6 @@ export function buildResearchIndex(workspace) {
             .map((e) => e.id),
     };
 }
-/** 把索引写到 `research/index.json`（派生视图，可随时重建）。 */
 export function writeResearchIndex(workspace) {
     const index = buildResearchIndex(workspace);
     const dir = join(workspace, RESEARCH_DIR);

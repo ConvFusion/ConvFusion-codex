@@ -1,26 +1,3 @@
-/**
- * ConvFusion 2.0 — browser half（设置页 + 顶部品牌入口 + 两个会话 Tab）
- *
- * 这个文件只做装配：
- *
- * ```text
- * settings.section                       ← 【设置】-【ConvFusion】（本体在 ./settings.js）
- * conversation.session.header.utilities  ← 顶部「图标 + 科V社区」（order -1，本体在 ./community-panel.js）
- * conversation.view                      ← 会话 Tab「研究进展」（order 19，本体在 ./progress-panel.js）
- *                                        ← 会话 Tab「科V社区」（order 20，本体在 ./community-view.js）
- *
- * 会话 Tab 是**条件注册**的（只在研究工作区出现），闸门在 ./convfusion-tab.js。
- * 顶部入口是**品牌入口**（任何会话都有，2026-10 用户要求恢复，位置在「…」之前）。
- * ```
- *
- * ## 两个容易踩的坑（重建时必看，来自 v0.1.5 的实测记录）
- *
- * 1. `inject` 里的**每一个**服务都必须真实存在。任一缺失，整个客户端条目会停在
- *    `pending (waiting for service: X)` —— 界面不出现，且不会被当成错误报出来。
- *    数据面走同源 `fetch`，因此这里只需要渲染用的两个服务。
- * 2. `slots` / `configForms` 由 DSH 的客户端包提供，不 value-import 它们 ——
- *    它们本来就是 bundle 的 external，import 值只会在运行期炸。
- */
 import logoUrl from '../../assets/favicon.svg';
 import { type Translate } from './i18n/index.js';
 import { loadSettingsState } from './settings.js';
@@ -29,46 +6,21 @@ import { COMMUNITY_BUTTON_ORDER, ConvFusionComButton } from './community-panel.j
 import { CommunityView } from './community-view.js';
 import { COMMUNITY_VIEW_ID, COMMUNITY_VIEW_ORDER, CONVFUSION_VIEW_SLOT, PROGRESS_VIEW_ID, PROGRESS_VIEW_ORDER, convfusionTabSpecs, currentMainSessionId, installConvFusionTabs, percentText } from './convfusion-tab.js';
 import { ResearchProgressPanel, ResearchProgressView, readProgressValue, shortenPath } from './progress-panel.js';
-/** 供离线测试直接调用（bundle 的 `apply`/`inject` 之外再导出这些）。 */
 export { loadSettingsState, applyNavIcon, installNavIcon, logoUrl };
 export { preferredCategory, preferredSection, preferredSkill } from './settings.js';
-/** 【ConvFusion.com】这一页的正文：设置页与会话 Tab 两处共用同一份（离线验证也要能拿到）。 */
 export { CommunityTab, DownloadDialog } from './settings.js';
-/**
- * 两个**没有 hook** 的对话框（状态都在 `CommunityTab` 里）——导出给离线自检**真的渲染**
- * 一遍：资金池不够时按钮是否禁用、余额弹窗是否真的分列两池，这些只有遍历产出的树才算数。
- */
 export { AcceptConfirmDialog, TokenDialog } from './settings.js';
-/**
- * 上传清单的**目录树**：纯逻辑 + 纯渲染，导出给离线自检（`verify-settings-page.mjs`
- * 直接构建树、并渲染第一层/展开后的行 —— "目录整枝勾选"这条交互只有遍历产出的树才算数）。
- */
-/**
- * 【指导中】的"能不能下载"与"下载哪一侧"：**同一份**判据，导出给离线自检跑真值表
- * （v0.6.7 的 bug 就是提示与按钮各算一套 —— 现在两者必须指向同一个函数）。
- */
-/**
- * 导师出题的**挂牌价**行（纯视图）：离线自检直接渲染，断言"档位来自服务器 / 默认入门档 /
- * 自定义可填 / 非法时把原因说清"这些只有遍历产出的树才算数。
- */
 export { PriceGuideRow, askingFeeText, PublishDialog as PublishDialogView } from './settings.js';
 export { defaultPriceOf, priceOptionsOf, normalizePrice, validatePrice, formatTokenYuan } from './price-guide.js';
 export { canDownloadProposal, downloadSideCount } from './settings.js';
 export { CategoryFileTreeView } from './settings.js';
 export { buildUploadTree, folderState, nodeFilePaths, treeFilePaths } from './upload-tree.js';
 export { readProgressValue, shortenPath };
-/** 顶部品牌入口（本体单独导出：离线验证直接渲染它，不必穿透整页容器）。 */
 export { COMMUNITY_BUTTON_ORDER, ConvFusionComButton };
-/** 两个会话 Tab 的正文（面板本体单独导出：离线验证直接渲染它，不必穿透整页容器）。 */
 export { ResearchProgressPanel };
 export { ResearchProgressView };
 export { CommunityView };
-/**
- * 「整合提示词」的构建（**纯函数**）：离线自检直接调它断言模板与占位符，
- * 不必去渲染整个对话框。
- */
 export { syncCommandLine } from './sync-command.js';
-/** 闸门（按会话条件注册 / 注销）与它的常量。 */
 export { COMMUNITY_VIEW_ID, COMMUNITY_VIEW_ORDER, CONVFUSION_VIEW_SLOT, PROGRESS_VIEW_ID, PROGRESS_VIEW_ORDER, convfusionTabSpecs, currentMainSessionId, installConvFusionTabs, percentText, };
 interface ScopeSnapshot {
     status: 'loading' | 'ready' | 'unavailable';
@@ -81,7 +33,6 @@ interface ScopeSnapshot {
 interface SettingsScopeLike {
     getSnapshot(): ScopeSnapshot;
     subscribe(listener: () => void): () => void;
-    /** 0.2.0 起写操作返回"宿主是否接受"，不再是无返回值的 `void`。 */
     set(field: string, value: unknown): Promise<boolean>;
     unset(field: string): Promise<boolean>;
 }
@@ -93,15 +44,6 @@ interface SlotRegisterOptions {
     locale?: string;
     inject?: () => Record<string, unknown>;
     priority?: number;
-    /**
-     * chain 型槽位（如 `conversation.chat.turnTail`）的选择器：
-     * 按升序尝试，**首个返回非 null** 的条目渲染，全为 null 则回落到拥有者的默认。
-     *
-     * ⚠️ **不要用它做"按会话判定"**：selector 只拿得到 owner props（例如 turnTail 的
-     * `{turn, seq, openFile}`），**不含会话身份**；用它路由就得引入进程级全局变量，
-     * 结果会命中所有会话（2026-09 实测故障，见 `progress-panel.tsx` 文件头）。
-     * 按会话的显隐请用 **session 作用域的 list 槽位**（组件能拿到 `sessionId`）。
-     */
     select?: (owner: unknown) => unknown | null;
 }
 interface SlotsService {
@@ -110,17 +52,6 @@ interface SlotsService {
 }
 interface ClientContext {
     slots: SlotsService;
-    /**
-     * DSH 0.2.0 的设置服务。
-     *
-     * ⚠️ **旧 `settingsScope.bind({ namespace })` 已被整体删除**：0.2.0 里客户端
-     * 服务名与形状都变了，换成 `configForms.get(entryId)`（`entryId` = **profile 条目
-     * id**，与宿主 `SettingsForms.update` 的 `ns` 是同一个值）。
-     *
-     * ⚠️ 服务名写错的后果**不是报错**：cordis 的 fiber 会因为 inject 的服务缺失而
-     * 永久停在 `INACTIVE`，`apply` 从不执行 —— 整页（设置页 + 进展面板）静默消失。
-     * 所以这里的名字必须与新宿主一致。
-     */
     configForms: {
         get(entryId: string): SettingsScopeLike;
     };
@@ -129,39 +60,12 @@ interface ClientContext {
         bind(namespace: string): Translate;
     };
     effect(callback: () => void | (() => void), label?: string): void;
-    /**
-     * 读一个服务而**不**声明依赖。
-     *
-     * ⚠️ cordis 的这个方法默认 `strict = true`：提供者 fiber 不是 ACTIVE 时返回
-     * `undefined`（源码 `_getImpl`）。所以**不能**用它做"启动时读一次"的判定 ——
-     * 2026-10 实测：闸门这样读 `sessions`，冷启动时读不到，两个 tab 静默消失
-     * （HMR 重载时其它插件已 ACTIVE，所以只在那里正常）。要用的服务请写进 `inject`。
-     *
-     * ⚠️ 也**不要**写成 `ctx.X`：Cordis 的 get 代理会把「未 inject 的属性访问」抛成
-     * `cannot get property "X" without inject`，而客户端条目 apply 抛错 = 整页加载失败
-     * （2026-09-12 实际发生：DSH 里报 `Failed to load plugins / dsh-convfusion`）。
-     */
     get(name: string): unknown;
-    /**
-     * cordis 的**作用域注入**：等服务到位（ACTIVE）后在子作用域里回调。
-     *
-     * 本插件用它兜住"服务还没就绪"的窗口 —— 而不是读一次就放弃。失败只影响这个回调，
-     * 不像 `inject` 数组那样会把整个客户端条目卡在 `pending`。
-     */
     inject(deps: string[], callback: (scope: ClientContext) => void): unknown;
-    /** 可选日志（诊断用；缺省静默）。 */
     logger?: {
         warn?(message: unknown): void;
     } | undefined;
 }
-/**
- * 硬依赖。
- *
- * ⚠️ `sessions` 是**必须**列在这里的（2026-10 实测踩过）：cordis 的 `ctx.get(name)`
- * 默认 `strict = true` —— 提供者 fiber 不是 ACTIVE 时返回 `undefined`。全新启动时
- * 我们的 apply 可能早于会话控制器激活，于是"读一次就放弃"会让两个 tab **静默消失**
- * （HMR 重载时其它插件早已 ACTIVE，所以那时是好的）。声明成依赖 = 等它就绪。
- * 这也是 DSH 自己的写法：`dsh-client-ui-workspace` 的 inject 里就有 `"sessions"`。
- */
+/** 将 sessions 声明为硬依赖，确保插件读取它时提供者已激活。 */
 export declare const inject: string[];
 export declare function apply(ctx: ClientContext): void;

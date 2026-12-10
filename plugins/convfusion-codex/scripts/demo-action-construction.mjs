@@ -1,28 +1,4 @@
 #!/usr/bin/env node
-/**
- * Live demo of the Action Construction implementation that now ships in the plugin.
- *
- * Run it to see the metric work end to end with the plugin's own TypeScript code:
- *
- *     npm run build:host
- *     node scripts/demo-action-construction.mjs                 # full demo
- *     node scripts/demo-action-construction.mjs --quick         # no cache replay (fast)
- *
- * What it shows
- * -------------
- * 1. **The mechanism on one state.**  Four ways of writing the same decision (a bare
- *    action name, an intent, a design, a design plus a prediction) scored by the same
- *    executor and metric — the "8.4% vs 62%" effect, plus the feasibility failure.
- * 2. **The published panel reproduced.**  It re-evaluates the *real* cached model answers
- *    (`results/main_cache_*.jsonl`, 1,800 answers from two model families) through the
- *    TypeScript code and compares the per-level means with the numbers the paper
- *    published from the Python instrument.  A mismatch beyond tolerance fails the run,
- *    so this file is a demo *and* a regression test.
- * 3. **The third failure mode.**  How many schema-level designs the stated budget cannot
- *    pay for, and what the compliant scale says about the same answers.
- * 4. **The tool.**  The registered `research_action_construction` tool, called exactly as
- *    the agent calls it.
- */
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,7 +32,6 @@ function rule(title) {
   console.log(`\n${'─'.repeat(78)}\n${title}\n${'─'.repeat(78)}`)
 }
 
-/* ── 1. the mechanism on one state ──────────────────────────────────────── */
 
 rule('1. 同一个决策，四种写法（状态 0，来自论文的 30 状态面板）')
 const state = STATES[0]
@@ -101,7 +76,6 @@ console.log(
     `在合规口径下记 0 —— 信息量买到了，可执行性没有。`,
 )
 
-/* ── 2. the published panel, re-evaluated by the plugin's code ──────────── */
 
 rule('2. 用插件的代码重算论文的真实数据（两个模型族 × 4 个层级 × 30 状态）')
 
@@ -122,14 +96,6 @@ function readCache(path) {
   return rows
 }
 
-/**
- * Mean over states of the per-state mean over repeats — the paper's unit of analysis.
- *
- * `convention` matters and is not cosmetic: the main matrix reports means over
- * **parseable** answers (a failed parse is counted in the ITT column, not in the primary
- * mean).  Averaging every answer instead shifts a condition by up to 2.4e-3, which is
- * exactly the difference between the two conventions.
- */
 function aggregate(rows, model, effort, tag, field, convention = 'parseable') {
   const perState = new Map()
   let seen = 0
@@ -219,7 +185,6 @@ if (!QUICK && cacheRows) {
   }
 }
 
-/* ── 3. the third failure mode, recomputed from the same answers ────────── */
 
 if (!QUICK && cacheRows) {
   rule('3. 第三种失效模式：写出的设计，预算付不起')
@@ -251,7 +216,6 @@ if (!QUICK && cacheRows) {
   )
 }
 
-/* ── 4. the tool the agent calls ────────────────────────────────────────── */
 
 rule('4. 插件工具 research_action_construction（agent 调用路径）')
 const registered = TOOLS.defineResearchTools(() => join(ROOT, 'workspace'))
@@ -271,7 +235,6 @@ if (!tool) {
   console.log(prompt.prompt.split('\n').slice(0, 3).map((l) => `  ${l}`).join('\n'))
 }
 
-/* ── 5. the flow inside /research: construct → record → gate ────────────── */
 
 rule('5. 在 /research 里怎么用：实验前的动作构造闸门（在临时工作区里真跑一遍）')
 {
@@ -307,7 +270,6 @@ rule('5. 在 /research 里怎么用：实验前的动作构造闸门（在临时
   }
 }
 
-/* ── 6. construct objects for actions that already exist ────────────────── */
 
 rule('6. 没有 Paper 1 也能用：从已知 Action 自动构建 Action Object')
 {

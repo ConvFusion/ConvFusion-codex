@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Exercise the shipped component's hooks/effects with an offline transport. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -170,7 +169,6 @@ try {
   assert.equal(starts, 1)
   assert.equal(dialog().props.busy, true, 'reopening discovers an existing transfer')
 
-  // A delayed response from a closed dialog cannot corrupt a reopened one.
   holdStatus = true
   await tick()
   assert.ok(resolveStatus)

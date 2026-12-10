@@ -1,25 +1,3 @@
-/**
- * ConvFusion 2.0 — Skill Library 视图与 Harness 集成
- *
- * ## 架构（用户拍板）
- *
- * ```text
- * 系统 Skill Library（包内资产，只读，我们维护）
- *        +
- * 用户定制（【本地研究方法】→ 独立文件，拼接覆盖）
- *        ↓
- * 模型看到的 Skill = composeSkillContent(基线正文, 用户覆盖)
- * ```
- *
- * **用户定制不写进 Skill 库** —— 库本身恒定不变，个性化只发生在合成时。
- * 因此本模块没有"创建 / Fork / 删除 Skill"这类操作；改方法请改设置里的定制文本。
- *
- * ## 本模块负责
- *
- * - **视图**：把系统库 × 用户覆盖合成成"当前实际生效的 Skill"；
- * - **发现**：Search / Category 过滤 / 收藏 / 使用记录；
- * - **Harness 集成**：`ctx.skills.registerProvider()` 暴露给原生 Skill 通道。
- */
 
 import type { Context } from '@deepseek-ai/cordis'
 import { dirname } from 'node:path'
@@ -30,31 +8,17 @@ import { composeSkillContent, createMemoryCustomizationStore } from './skill-cus
 import type { SkillDocument, SkillType } from './skills.js'
 import { filterSkills, isMethodSkill, listSystemSkills, skillMethod, skillPurpose, skillWhenToUse } from './skills.js'
 
-/* ════════════════════════════════════════════════════════════════════════
- * 视图
- * ════════════════════════════════════════════════════════════════════════ */
 
-/* 这里**没有** Library 外部状态文件。
- *
- * 早期版本把收藏 / 使用记录写在 `<workspace>/skill-library.json` —— 那既违反
- * `v2-Workspace.md` §16 边界一（Skill 属系统能力层，不进工作区），也与后来的架构决定
- * 冲突（系统库只读、用户定制只经设置流入 `$DSH_HOME/convfusion/`）。
- * Library 因此是**纯投影**：完全由 `skills/` 资产 + 用户覆盖层算出，不落任何状态文件。
- */
-/** Library 视图中的一个 Skill。 */
 export interface SkillEntry {
   document: SkillDocument
   purpose: string
   whenToUse: string
   categoryName: string
   group?: string
-  /** 用户对该 Skill 的覆盖章节数（0 = 完全使用基线）。 */
   customizedSections: number
-  /** 实际生效的正文（基线 + 用户覆盖拼接）。 */
   effectiveContent: string
 }
 
-/** Library 视图。 */
 export interface SkillLibraryView {
   workspace: string
   entries: SkillEntry[]
@@ -63,14 +27,6 @@ export interface SkillLibraryView {
   counts: { system: number; user: number; derived: number; total: number; customized: number }
 }
 
-/**
- * 按 id 取某个能力的**生效正文**（基线 + 用户覆盖的合成结果）。
- *
- * 用途：过程定义（`research-process`）本身是一个能力，用户可以在设置里覆盖它 ——
- * 因此读取它的正文必须走**合成后**的内容，而不是基线文件。
- *
- * @returns 生效正文；能力不存在时返回 `undefined`
- */
 export function effectiveSkillContentById(
   id: string,
   store?: SkillCustomizationStore,
@@ -80,23 +36,12 @@ export function effectiveSkillContentById(
   return effectiveSkillContent(doc, store?.load() ?? {})
 }
 
-/** 合成某 Skill 的实际生效正文（基线 + 用户覆盖）。 */
 export function effectiveSkillContent(doc: SkillDocument, customizations: SkillCustomizations): string {
   return composeSkillContent(doc.body, customizations[doc.id])
 }
 
-/**
- * 构建 Library 视图（读盘 + 合成；纯投影，无副作用）。
- *
- * @param store 用户定制来源；缺省为空（只看基线）
- */
 export function loadSkillLibrary(workspace: string, store?: SkillCustomizationStore): SkillLibraryView {
   const customizations = store?.load() ?? {}
-  /*
-   * 只列**研究方法**：操作类技能（`kind: 'operation'`，如把下载的快照同步进来的 `sync`）
-   * 不是研究方法 —— 设置页不该让用户去"定制"它，命令行也不需要它出现在方法选择器里。
-   * 它仍然会在**技能通道**里（`createConvFusionSkillProvider`）供 agent 按需加载。
-   */
   const docs = listSystemSkills().filter(isMethodSkill)
 
   const entries: SkillEntry[] = docs.map((document) => {
@@ -128,9 +73,6 @@ export function loadSkillLibrary(workspace: string, store?: SkillCustomizationSt
   }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 发现（§18）
- * ════════════════════════════════════════════════════════════════════════ */
 
 export interface DiscoverRequest {
   search?: string
@@ -139,7 +81,6 @@ export interface DiscoverRequest {
   limit?: number
 }
 
-/** 统一的 Skill 发现入口（Search / Category）。 */
 export function discoverSkills(
   workspace: string,
   request: DiscoverRequest = {},
@@ -163,11 +104,6 @@ export function discoverSkills(
   return entries
 }
 
-/**
- * 轻量建议（§17）。
- *
- * ⚠️ 只给"可能相关的能力"，**不**给"下一步该做什么" —— 后者是 Agent 的判断（Stage 1 §10）。
- */
 export function recommendSkills(
   workspace: string,
   context: { topic?: string; keywords?: readonly string[] },
@@ -193,11 +129,7 @@ export function recommendSkills(
     .map((x) => x.e)
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Research Context 用的摘要
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** Skill 摘要（注入 Research Context 用）。 */
 export interface SkillSummary {
   id: string
   name: string
@@ -208,7 +140,6 @@ export interface SkillSummary {
   path: string
 }
 
-/** 生成 Skill 摘要列表（只用基线信息；定制不影响"何时该用"的判断依据）。 */
 export function skillSummaries(_workspace: string): SkillSummary[] {
   return listSystemSkills()
     .filter((d) => d.status === 'active')
@@ -223,22 +154,16 @@ export function skillSummaries(_workspace: string): SkillSummary[] {
     }))
 }
 
-/** Skill 的方法论主体（基线）。 */
 export function skillMethodBody(_workspace: string, id: string): string | undefined {
   const doc = listSystemSkills().find((d) => d.id === id)
   return doc ? skillMethod(doc) : undefined
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Harness 原生 Skill Provider
- * ════════════════════════════════════════════════════════════════════════ */
 
 export const SKILL_PROVIDER_NAME = 'convfusion'
 
-/** ConvFusion skill 优先级（小于 BUNDLED_SKILL_RANK=600，同名时我们的能力优先）。 */
 export const CONVFUSION_SKILL_RANK = 500
 
-/** 结构化镜像 `@deepseek-ai/dsh-skill` 的 provider 契约（避免依赖未安装的包）。 */
 interface SkillInvocationPolicy {
   readonly modelInvocable: boolean
   readonly userInvocable: boolean
@@ -269,14 +194,6 @@ export interface ConvFusionSkillProvider {
   readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>
 }
 
-/**
- * 把系统 Skill Library 暴露为 Harness Skill 候选。
- *
- * ⚠️ **不使用 cwd 定位 Skill**：系统库是包内资产，任何 workspace 都看到同一套能力。
- * 用户定制在 `get()` 时实时读取并拼接，因此设置端改完立刻生效。
- *
- * @param store 用户定制来源（可选）
- */
 export function createConvFusionSkillProvider(
   store?: SkillCustomizationStore,
 ): (control: { signal: AbortSignal; invalidate: () => void }) => ConvFusionSkillProvider {
@@ -304,7 +221,6 @@ export function createConvFusionSkillProvider(
         if (options.signal?.aborted) return undefined
         const doc = listSystemSkills().find((d) => d.id === candidate.name)
         if (!doc) return undefined
-        // 每次加载都重新读定制：设置里改完即可生效（刻意不缓存）
         const customizations = store?.load() ?? {}
         const overrides = customizations[doc.id] ?? {}
         return {
@@ -329,29 +245,23 @@ export function createConvFusionSkillProvider(
   }
 }
 
-/** 注册进 Harness 的 Skill Registry（缺失服务时静默降级）。 */
-/** `ctx.skills` 的最小结构化视图（`dsh-skill` 未作为依赖安装，见本文件 provider 契约注释）。 */
 interface SkillRegistryView {
   registerProvider(create: (control: { signal: AbortSignal; invalidate: () => void }) => ConvFusionSkillProvider): () => void
 }
 
 export function mountSkillProvider(ctx: Context, store?: SkillCustomizationStore): () => void {
-  // `skills` 已在插件 inject 列表里声明（未声明时属性访问会抛错，见 index.ts 注释）。
   const skills = (ctx as unknown as { skills: SkillRegistryView }).skills
   return skills.registerProvider(createConvFusionSkillProvider(store))
 }
 
-/** 便捷：把可选 store 归一（未配置时用内存空实现）。 */
 export function orEmptyStore(store?: SkillCustomizationStore): SkillCustomizationStore {
   return store ?? createMemoryCustomizationStore()
 }
 
-/** 供测试/UI：Skill 总数。 */
 export function skillCounts(): { total: number } {
   return { total: listSystemSkills().length }
 }
 
-/** 供测试/UI：某个 Skill 的分类名。 */
 export function skillCategoryName(doc: SkillDocument): string {
   return categoryName(doc.category, [])
 }

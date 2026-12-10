@@ -1,4 +1,3 @@
-/** Durable downloads shared by Codex's concurrent/replacement MCP hosts. */
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
@@ -57,7 +56,7 @@ export function createDownloadJobs(home: string) {
   const clean = (job: Record) => {
     // Only remove a temporary file recorded by the worker, never a finished ZIP.
     if (job.part && dirname(job.part) === job.directory && /^\.convfusion-.*\.zip\.part$/.test(basename(job.part))) {
-      try { unlinkSync(job.part) } catch { /* already cleaned */ }
+      try { unlinkSync(job.part) } catch {   }
     }
   }
   const recover = (file: string): Record | null => {
@@ -152,11 +151,10 @@ export function createDownloadJobs(home: string) {
       let result: Result
       try { result = await execute(control) }
       catch { result = { ok: false, error: { code: 'download-failed', message: '下载未完成，请重试。' } } }
-      // The archive and its manifest must describe one stable remote version.
-      // If files changed during transfer, keep the ZIP but do not reuse it for a later intent.
+      // Reuse a ZIP only if its remote manifest stayed stable throughout the transfer.
       let settledRevision: string | null = null
       if (result.ok) {
-        try { settledRevision = await verifyRevision() } catch { /* unknown revision is never reusable */ }
+        try { settledRevision = await verifyRevision() } catch {   }
       }
       change((job) => {
         job.received = latestReceived
@@ -178,8 +176,7 @@ export function createDownloadJobs(home: string) {
       const job = recover(file)
       if (!job || (id ? job.id !== id : !intent || !job.intents.includes(intent))) {
         if (id || !intent) return null
-        // Cancel can arrive while start is still reading the remote manifest.
-        // Serialize this tombstone with start so a late request cannot launch a transfer.
+        // Serialize cancellation with start so a delayed start cannot launch a canceled transfer.
         writePrivateJson(cancellationFile(scope, intent), { cancelled: true })
         return view(cancelledIntent(scope, intent)!)
       }

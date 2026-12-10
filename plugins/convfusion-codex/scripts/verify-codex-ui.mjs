@@ -158,7 +158,6 @@ try {
   const globalCall = (endpoint, payload = {}, root) => host.dispatchSession(global.uiSession, root, endpoint, payload)
   assert.equal((await globalCall('state')).ok, true, 'settings are usable before choosing a directory')
   assert.equal((await globalCall('account/gpu-hosts')).error.code, 'not-configured')
-  // Reset scopes must survive the Codex transport and persistence boundary.
   const custom = async (endpoint, payload) => {
     const result = await globalCall(`customization/${endpoint}`, payload)
     assert.equal(result.ok, true)

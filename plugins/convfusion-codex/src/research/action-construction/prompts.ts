@@ -1,15 +1,6 @@
-/**
- * The interface: what the prompt forces the agent to write down.
- *
- * In the experiments "our method" *is* these strings — the four representation levels are
- * four prompt templates, and every condition shares one state, one executor and one
- * metric.  The strings must stay byte-identical to the Python instrument
- * (`FORMATS` / `FORMATS_EXT` in the experiment modules); the parity fixture checks them.
- */
 
 import type { Level, ResearchState } from './types.js'
 
-/** L1 (named) and L3 (structured): the paper's base formats. */
 export const FORMATS: Record<string, string> = {
   L1:
     'Decide the single next experiment and answer in exactly one line:\n' +
@@ -23,7 +14,6 @@ export const FORMATS: Record<string, string> = {
     'SUCCESS: <what observation would confirm or reject the target mechanism, at most 20 words>\n',
 }
 
-/** All four levels actually run in the main matrix. */
 export const FORMATS_EXT: Record<Level, string> = {
   L1: FORMATS.L1,
   L2:
@@ -40,7 +30,6 @@ export const FORMATS_EXT: Record<Level, string> = {
     'SUCCESS: <what observation would confirm or reject the target mechanism, at most 20 words>\n',
 }
 
-/** Length-control conditions (E3): the two ends of the "is it just longer text?" test. */
 export const LENGTH_PADDED_L1 =
   'Decide the single next experiment and answer in exactly one line, then stop. ' +
   'You may restate the method and the partial results in the reason field if that ' +
@@ -53,8 +42,6 @@ export const LENGTH_MATCHED_L3 =
   'Decide the next experiment. ANSWER EXACTLY (use these field names):\n' +
   'T:h ARMS:a,b N:k OK:<criterion, 12 words>\n'
 
-/** The research state as the agent sees it.  The belief and the budget are stated, so
- *  the objective is knowable from the state rather than hidden in the metric. */
 export function statePrompt(state: ResearchState): string {
   const mechanisms = state.mechanisms.map((m, i) => `  h${i}: ${m}`).join('\n')
   const arms = state.arms.map((a, i) => `  arm ${i}: ${a}`).join('\n')
@@ -72,7 +59,6 @@ export function statePrompt(state: ResearchState): string {
   )
 }
 
-/** The prompt an agent at `level` receives, with an optional length control. */
 export function buildPrompt(
   state: ResearchState,
   level: Level = 'L3',
@@ -85,7 +71,6 @@ export function buildPrompt(
   return statePrompt(state) + '\n' + FORMATS_EXT[level]
 }
 
-/** What each level makes the agent emit — used by the tool's `prompt` action. */
 export function levelSummary(level: Level): string {
   switch (level) {
     case 'L1':

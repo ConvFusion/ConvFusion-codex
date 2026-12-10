@@ -1,17 +1,3 @@
-/**
- * ConvFusion — Diagram SVG 渲染（v0.5.5 / C08P07）
- *
- * 这是整条链路里**唯一**把几何变成图形的地方，也是唯一碰 SVG 的地方。
- * Agent 永远不写 SVG（dev-note §2 / §33）。
- *
- * 三条硬约束：
- *
- * 1. **确定性**：同一个 IR 渲染 N 次得到逐字节相同的 SVG。没有时间戳、没有随机数、
- *    没有 Map 迭代顺序依赖（只用数组与按声明顺序插入的 Map）、所有数字 `r3` 取整。
- * 2. **自包含**：不引用外部字体文件、图片或 CSS。字体用系统字体栈，样式用展示属性
- *    （presentation attributes）而不是 `<style>` —— 后者在部分 SVG→PDF 转换器里会被丢。
- * 3. **不改输入**：`layoutDiagram` 的结果只读使用；渲染不产生隐藏状态。
- */
 
 import { EDGE_TYPES, type DiagramEdgeType } from './types.js'
 import type { LayoutResult, PlacedCard, PlacedNode, RoutedEdge } from './layout.js'
@@ -25,7 +11,6 @@ export interface RenderResult {
   layout: LayoutResult
 }
 
-/** 渲染成 SVG 字符串。 */
 export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): string {
   const parts: string[] = []
   const usedEdgeTypes = new Set<DiagramEdgeType>(layout.edges.map((e) => e.type))
@@ -40,7 +25,6 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
     `<desc>${escapeXml(`${diagram.type} diagram with ${layout.nodes.length} nodes and ${layout.edges.length} edges (Diagram IR v${diagram.version}).`)}</desc>`,
   )
 
-  /* ── 箭头 marker：只为真正用到的边类型生成 ─────────────────────── */
   const markers: string[] = []
   for (const type of EDGE_TYPES) {
     if (!usedEdgeTypes.has(type)) continue
@@ -55,7 +39,6 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
   }
   if (markers.length > 0) parts.push(`<defs>${markers.join('')}</defs>`)
 
-  /* ── 生命线（时序图；在节点与边之下）───────────────────────────── */
   for (const lifeline of layout.lifelines ?? []) {
     parts.push(
       `<line class="cf-lifeline" data-cf-id="${escapeXml(lifeline.nodeId)}" x1="${r3(lifeline.x)}" y1="${r3(lifeline.y0)}" ` +
@@ -63,7 +46,6 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
     )
   }
 
-  /* ── 状态机的初始态标记（`input` 节点左侧的实心圆 + 短箭头）──────── */
   if (diagram.type === 'lifecycle') {
     for (const node of layout.nodes) {
       if (node.type !== 'input') continue
@@ -78,7 +60,6 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
     }
     for (const node of layout.nodes) {
       if (node.type !== 'output') continue
-      // 终态：外圈一个细环（UML 记法）
       parts.push(
         `<circle class="cf-final-state" data-cf-id="${escapeXml(node.id)}" cx="${r3(node.rect.x + node.rect.w / 2)}" ` +
           `cy="${r3(node.rect.y + node.rect.h / 2)}" r="${r3(Math.min(node.rect.w, node.rect.h) / 2 + 5)}" fill="none" stroke="#1A202C" stroke-width="1.2"/>`,
@@ -86,7 +67,6 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
     }
   }
 
-  /* ── group 容器（在节点与边之下）───────────────────────────────── */
   for (const group of layout.groups) {
     const st = nodeStyle(group.style)
     parts.push(
@@ -100,22 +80,18 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
     )
   }
 
-  /* ── 边 ────────────────────────────────────────────────────────── */
   for (const edge of layout.edges) {
     parts.push(renderEdge(edge))
   }
 
-  /* ── 节点 ──────────────────────────────────────────────────────── */
   for (const node of layout.nodes) {
     parts.push(renderNode(node, diagram.type === 'lifecycle'))
   }
 
-  /* ── 卡片栏（流程之外）─────────────────────────────────────────── */
   for (const card of layout.cards) {
     parts.push(renderCard(card))
   }
 
-  /* ── 独立 label ────────────────────────────────────────────────── */
   for (const label of layout.labels) {
     parts.push(
       `<text class="cf-label" data-cf-id="${escapeXml(label.id)}" x="${r3(label.x)}" y="${r3(label.y)}" ` +
@@ -124,7 +100,6 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
     )
   }
 
-  /* ── 标题 ──────────────────────────────────────────────────────── */
   if (layout.title !== undefined) {
     parts.push(
       `<text class="cf-title" x="${r3(layout.titleX)}" y="${r3(layout.titleY)}" font-family="${FONT_FAMILY}" ` +
@@ -136,13 +111,9 @@ export function renderSvg(diagram: NormalizedDiagram, layout: LayoutResult): str
   return `${parts.join('\n')}\n`
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 单个元素
- * ════════════════════════════════════════════════════════════════════════ */
 
 function renderNode(node: PlacedNode, lifeCycle = false): string {
   const st = nodeStyle(node.style)
-  // 状态机的"状态"用更圆的圆角，与流程图的"步骤"在观感上区分开
   const rx = lifeCycle ? Math.min(node.rect.h / 2, 14) : st.rx
   const cx = node.rect.x + node.rect.w / 2
   const lineH = FONT_SIZE.nodeLabel * 1.32
@@ -159,9 +130,6 @@ function renderNode(node: PlacedNode, lifeCycle = false): string {
     if (runs.every((r) => r.kind === 'text')) {
       spans.push(`<tspan x="${r3(cx)}" y="${r3(baseline)}">${escapeXml(line)}</tspan>`)
     } else {
-      // 混合行：逐 run 定位（父元素是居中对齐，这里显式改回 start + 绝对 x）。
-      // 上下标不用 `baseline-shift`（PyMuPDF 支持不稳），而是显式错位 y + 缩小字号 —— 两条
-      // 渲染路径（浏览器预览 / svg2pdf 出 PDF）都稳。
       let x = cx - measureRuns(runs, FONT_SIZE.nodeLabel) / 2
       for (const r of runs) {
         const small = r.kind === 'sub' || r.kind === 'sup'
@@ -211,10 +179,6 @@ function renderNode(node: PlacedNode, lifeCycle = false): string {
   )
 }
 
-/**
- * 卡片：流程之外的一段文字（标题 / 正文 / 引用）。
- * 见 `DiagramCard` —— 想多表达观点时加卡片，而不是加边。
- */
 function renderCard(card: PlacedCard): string {
   const x = card.rect.x
   const y = card.rect.y
@@ -270,12 +234,6 @@ function renderEdge(edge: RoutedEdge): string {
   return `<g class="cf-edge-group">${parts.join('')}</g>`
 }
 
-/**
- * 边标签 + 一块底色。
- *
- * 为什么必须加底色：论文图里最容易出的视觉缺陷就是"箭头/线条从文字中间穿过去"。
- * 一块与画布同色的底把线段挡住，比让读者去猜那行字是什么要好得多。
- */
 function renderEdgeLabel(text: string, pos: Point, anchor: 'middle' | 'start'): string {
   const width = measureText(text, FONT_SIZE.edgeLabel)
   const x0 = anchor === 'middle' ? pos.x - width / 2 : pos.x
@@ -286,7 +244,6 @@ function renderEdgeLabel(text: string, pos: Point, anchor: 'middle' | 'start'): 
   return `${bg}${label}`
 }
 
-/** 供工具层做 PNG/PDF 导出时复用的几何（第一阶段不导出，仅暴露给测试）。 */
 export function edgePathBounds(edge: RoutedEdge): { minX: number; minY: number; maxX: number; maxY: number } {
   const xs = edge.points.map((p) => p.x)
   const ys = edge.points.map((p) => p.y)

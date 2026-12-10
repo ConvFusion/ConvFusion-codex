@@ -1,26 +1,3 @@
-/**
- * 迁移映射表（分段）：paper
- *
- * 由模块负责人填写；`gen-skill-library.mjs` 会把所有分段合并后生成 Skill Library。
- * 字段说明见 `skill-migration-map.mjs` 顶部。
- *
- * ## 本分段的判断依据（Paper 模块，61 个提示词常量）
- *
- * 旧 Paper 模块的提示词是**按章节**切分的：8 个章节各一份「写这一节」的提示词，
- * 外加 storyline / quality_check / reference / polishing / latex / figure / venue。
- * 按章节切分不是**能力**切分——"写 Method" 和 "写 Abstract" 是同一种能力的两个实例。
- * 因此本表把 8 个章节 writer 合并为一个能力，把 storyline + contribution + related_work
- * 合并为"论证与定位"，把 latex + reference 合并为"提交格式化与编译修复"。
- *
- * **未**列入任何 Skill 的：各 `prompts/common_prompt.py`（LANGUAGE_MANDATE /
- * OUTPUT_RULE_BASE / CITATION_RULE / LENGTH_RULE / TONE_BASE）是跨章节共享的样板，
- * 不是能力；`paper_module_prompt.py` / `paper_dialogue_prompt.py` 是模块级与进度播报
- * 文本，同样不是能力。
- *
- * 分类学里没有用到的叶子：`academic-writing/response-to-reviewers` —— 旧 Paper 模块
- * 不存在任何审稿意见回复提示词（只有内部 quality_check 迭代），凭空造一个 Skill 会
- * 违反"sources 必须是真实提示词文件"的约束。
- */
 
 export const SKILLS = [
   {

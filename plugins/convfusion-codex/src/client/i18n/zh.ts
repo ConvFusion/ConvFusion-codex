@@ -1,6 +1,5 @@
 import type { en } from './en.js'
 
-/** Simplified Chinese dictionary; the type rejects missing and extra keys. */
 export const zh = {
   'workbench.settings.title': '设置',
   'gpu.title': 'GPU 主机',
@@ -198,7 +197,6 @@ export const zh = {
 
   'community.title': 'ConvFusion.com',
   'community.entry.label': '科V社区',
-  // 顶部品牌入口（图标 + 科V社区）的悬浮说明：入口名与设置页标题**故意分开**
   'community.button.title': '打开科V社区（账号 · 研究网络）',
   'community.notice.published': '{title} · 研究状态 v{version}',
   'community.notice.tokens': '{tokens} Token',
@@ -206,7 +204,6 @@ export const zh = {
   'community.notice.oversize': '{count} 个超大未传',
   'community.notice.renameFailed': '⚠️ 名称或价格未更新：{reason}',
   'community.publish.title': '发布 {title}',
-  // 对话框标题里是**要发布的名字**（这项工作自己的名字）；与本机工作区名不同时指认一下
   'community.publish.workspaceHint': '本机工作区：{workspace}',
   'community.publish.cost': '花费 {tokens} Token : ConvFusion.com',
   'community.publish.costUnknown': '成本未知',
@@ -239,7 +236,6 @@ export const zh = {
   'community.action.cancel': '取消',
   'community.action.close': '关闭',
   'community.action.viewMentor': '导师',
-  // 列表行的标签压到最短：一行要塞下"导师 + 接受 + ▾"，字长了会把左侧信息挤掉
   'community.action.accept': '接受',
   'community.action.propose': '发起指导',
   'community.action.download': '下载',
@@ -271,16 +267,11 @@ export const zh = {
   'upload.reason.large-files': '单个文件 ≥10 MB：默认不上传，确认有用再勾选',
   'upload.reason.others': '未归类的文件：默认不上传',
   'community.action.seekMentor': '寻找线上导师',
-  // ── 出题模式（v0.6.0）：发布入口**按角色收敛成一个按钮** ──────────────
-  // 研究者 → 寻找线上导师；导师 → 寻找优秀学生（+ 下拉里的"另一个方向"）；
-  // 已发布 → 更新研究工作。一个研究工作只属于一个方向，所以永远只有一个发布入口。
-  // 三个按钮的中文都取 6 个字，宽度另有固定常量保证一致（settings.tsx）。
   'community.action.seekStudent': '寻找优秀学生',
   'community.tip.morePublish': '更多发布方式（另一个方向）',
   'community.tip.republish': '更新这项工作在网络里的研究进展（研究方向不变：学生发布工作 → 找导师）。',
   'community.tip.republishTopic': '更新这项选题在网络里的内容（研究方向不变：导师出题 → 招学生）。',
   'community.tip.publishTopic': '把这项选题发布到 ConvFusion.com，让学生能发现并出价加入。研究方法不会被上传。',
-  // 学生侧的动作（【可加入】列表行）
   'community.action.bid': '出价',
   'community.action.viewStudent': '学生',
   'community.tip.bid': '向这个选题出价（免费，导师接受后才冻结押金）',
@@ -296,15 +287,11 @@ export const zh = {
   'community.tab.account': '账号',
   'community.tab.signIn': '登录',
   'community.tab.server': '服务器设置',
-  // 用户信息卡**默认折叠**：折叠时只留"是谁 + 还剩多少 Token"（2026-10 用户要求），
-  // 展开才是账号 / 服务器设置。箭头是唯一提示，所以悬浮说明要写清"点开有什么"。
   'community.tip.expand': '展开账号与服务器设置',
   'community.tip.collapse': '收起账号与服务器设置',
-  // 【账号】的仪表板小图（Token / 存储 / 项目）—— 三块同规格，标题都取短词
   'community.dash.token': 'Token 余额',
   'community.dash.tokenFrozen': '冻结 {frozen}',
   'community.dash.tokenTotal': '合计 {total}',
-  // v0.6.3：两池分开报 —— 只有资金池能付给导师（赠送额度只能买平台自营服务）
   'community.dash.tokenPools': '资金池\u00a0{funded} · 赠送\u00a0{grant}',
   'community.dash.tokenPoolsFrozen': '资金池\u00a0{funded} · 赠送\u00a0{grant} · 冻结\u00a0{frozen}',
   'community.dash.storage': '存储空间',
@@ -329,25 +316,19 @@ export const zh = {
   'community.storagePurchase.startNew': "发起新购买",
   'community.dash.projects': '已发布项目',
   'community.dash.projectsSub': '等级 {tier} · 下次发布 {cost} Token',
-  // 读不到就照实说"未知"：0 是断言"确实没有"，与"还没读到 / 服务器没答"不是一回事
   'community.dash.unknown': '未知',
   'community.work.title': '研究工作',
-  // 【可指导】列表行上的作者（服务器 owner 投影；旧服务器无此字段则不显示）
   'community.work.byAuthor': '作者 {name}',
   'community.tab.mine': '我的',
   'community.tab.mentor': '可指导',
-  // 【可加入】= 导师发布的选题（学生视角）。研究者只看得到 我的/可加入/指导中，
-  // 导师四个都看得到（2026-10 用户拍板）。
   'community.tab.joinable': '可加入',
   'community.tab.mentorship': '指导中',
   'community.login.keyLabel': 'API Key 登录',
   'community.server.address': '服务器地址',
   'community.server.title': '留空 = 跟随环境配置（本环境默认 {url}）；带 /api 或 /docs 的地址会自动归一。',
-  // 地址框右边的快捷图标按钮（悬停提示 = "<名称> · <完整地址>"）
   'community.server.presetDev': '开发服务器',
   'community.server.presetProd': '互联网服务器',
   'community.server.inviteCode': '邀请码',
-  // 快捷按钮的连通性探测（颜色是答案，文字只在悬浮提示里出现）
   'community.server.probing': '正在测试连接…',
   'community.server.probeOk': '连接正常',
   'community.server.probeFail': '连接失败',
@@ -363,13 +344,8 @@ export const zh = {
   'community.badge.registryUnavailable': '注册表不可用',
   'community.badge.signInRequired': '需要登录',
   'community.badge.addressChanged': '地址未保存',
-  // 两级披露的界面术语（对齐业务：先免费判断相关性，再付费深入了解）：
-  //   概览 = 研究主题 + 工作说明，任何人都能看，用来判断"跟不跟我相关"；
-  //   详情 = 动机 / 核心想法 / 假设 / 方法概览 / 关键证据 / 待解问题，1 Token。
-  //   注意：面板里的字段标签仍是 `community.detail.summary`（那是接口字段名，不跟着改）。
   'community.action.summary': '概览',
   'community.action.collapse': '收起',
-  // 按钮只写动作名，价格/状态交给后面的角标（两种状态要一样宽）
   'community.action.brief': '详情',
   'community.briefState.cost': '1 Token',
   'community.briefState.paid': '已支付',
@@ -393,31 +369,19 @@ export const zh = {
   'community.action.applyInviteTip': '在浏览器打开服务器首页，向管理员申请邀请码',
   'community.tip.summary': '免费：研究主题与工作说明，先看是否与你相关',
   'community.tip.briefDisabled': '登录后可查看详情',
-  // 详情按钮的 tooltip 顺带说明"读后可发起指导"：发起按钮在读过详情之后才出现，
-  // 不说一句的话这个入口就没人找得到（零版面成本的提示位）。
   'community.tip.briefCost': '深入了解：动机 / 核心想法 / 假设 / 方法 / 证据 / 待解问题（首次读取 1 Token；读后可发起指导）',
   'community.tip.briefUnlocked': '已解锁：这一项重读不再扣费，可直接发起指导',
-  // ── 指导关系（第三个 Tab「指导中」）────────────────────────────────
-  // 商业闭环：导师发起提案 → 研究者接受（**冻结押金**）→ 建立研究关系 → 导师可读完整状态。
-  // 发起提案对话框（导师视角；发起免费，对话框即确认）
   'community.mentor.proposeTitle': '发起指导申请',
   'community.mentor.proposeFree': '发起免费',
   'community.mentor.proposeDone': '已发起，等待对方响应。',
-  // 学生侧的同一个对话框（【可加入】点【出价】）—— 逻辑一样，只是要写清
-  // "冻结的是**你**的押金"：两个方向都是学生出钱，但出价的人不同。
   'community.mentor.bidTitle': '出价加入',
   'community.mentor.bidNote':
     '押金 {percent}%（{deposit} Token）将在导师接受时从你的账户冻结，成功条件由双方确认，其余 {success} Token 于成果验证后支付。',
   'community.mentor.bidDone': '已出价，等待导师响应。',
-  // 导师侧只填总费用：押金比例由平台定（界面按平台建议算比例，不写死 20%）
   'community.mentor.feeTotal': '总费用',
-  // 一段话说完"钱怎么分 + 成功条件谁定"：分两行会让对话框多一行高（2026-09 用户微调）
   'community.mentor.feeNote':
     '押金 {percent}%（{deposit} Token）接受时冻结，成功条件由对方确认，其余 {success} Token 成果验证后支付。',
   'community.mentor.feeInvalid': '总费用请填正整数。',
-  // ── 成功条件 + 论文等级（v0.6.3：价格 = 等级）────────────────────────
-  // 条件由用户在对话框里选；论文类两种条件**必须**选等级（服务器缺等级直接 400），
-  // 等级 → 金额由服务器算（fee-suggestion），界面只传等级、不抄价目表。
   'community.mentor.conditionLabel': '成功条件',
   'community.mentor.levelLabel': '论文等级',
   'community.mentor.levelNone': '选择等级',
@@ -428,9 +392,7 @@ export const zh = {
   'community.mentor.levelRequired': '论文类条件必须选等级：等级就是价格。',
   'community.tip.propose': '向这项工作发起指导申请（免费，对方接受后才冻结押金）',
   'community.tip.proposed': '已经发起过：这条申请正在等待对方响应',
-  // 导师信息（Profile）：接受之前总得知道要跟谁合作
   'community.mentor.profileTitle': '导师信息',
-  // 方向 B（导师出题）里要判断人的是**导师**，看的是出价学生 —— 同一套结构、换个说法
   'community.mentor.profileTitleResearcher': '学生信息',
   'community.mentor.profileEmpty': '该导师尚未填写研究简介。',
   'community.mentor.profileEmptyResearcher': '该学生尚未填写研究简介。',
@@ -444,14 +406,11 @@ export const zh = {
   'community.hint.detachedWork': '本机当前未打开这项工作（切回它的研究目录后才能更新）',
   'community.mentor.untitledProject': '未命名项目',
   'community.mentor.mentorIs': '导师：{name}',
-  // 方向 B 里要判断/确认的对象是出价的学生
   'community.mentor.researcherIs': '学生：{name}',
-  // 「指导中」只留状态 + 费用数字：描述性文字（指导范围 / 成功条件 / 简介 / 机构）全部去掉
   'community.work.askingPrice': '导师开价 {tokens}',
   'community.work.budget': '预算 {tokens}',
   'community.mentor.askingVsOffer': '开价 {asking} / 出价 {offer} Token',
   'community.mentor.feeText': '{total} Token（押金 {deposit} · 成功 {success}）',
-  // 关系建立后，两个方向的导师都看到自己的指导进展。
   'community.mentor.progress.awaitingMentor': '等待指导意见',
   'community.mentor.progress.mentorGuided': '导师已指导',
   'community.mentor.progress.iToGuide': '待我指导',
@@ -460,8 +419,6 @@ export const zh = {
   'community.mentor.progress.iDelivered': '我已交付',
   'community.mentor.progress.awaitingStudent': '等待学生交付',
   'community.mentor.progress.studentDelivered': '学生已交付',
-  // 「对方更新了 → 重新下载」的两态（判据：时间戳变大 / 文件数变，见 sync-watermarks.ts）。
-  // 水位记的是 **owner 侧**，所以只有"下载 owner 侧"的一方（= 非 owner）看得到：措辞用"对方"。
   'community.mentor.peerNeverDownloaded': '还没下载过这份工作区，先下载一次',
   'community.mentor.peerUpdated': '对方更新了文件，需要重新下载',
   'community.mentor.peerDeleted': '对方删除了文件，需要重新下载',
@@ -479,14 +436,12 @@ export const zh = {
   'community.mentor.badgeDone': '已处理',
   'community.mentor.badgeFailed': '未完成',
   'community.mentor.acceptDone': '已接受指导，冻结押金 {deposit} Token。',
-  // 方向 B：接受的人是导师，冻的是**学生**的押金（回执与 402 都不能写成"你的余额不足"）
   'community.mentor.acceptDoneOther': '已接受，冻结学生的押金 {deposit} Token。',
   'community.mentor.acceptNoTokens':
     '资金池不足 {deposit} Token（赠送额度不能付给导师）。测试阶段请联系管理员发放 Token。',
   'community.mentor.acceptNoTokensOther':
     '学生的资金池不足 {deposit} Token，无法接受；请学生联系管理员发放 Token。',
   'community.mentor.rejectDone': '已拒绝这次申请。',
-  // 接受指导的确认框（押金冻结 = 真正动 Token，不能点击即生效）
   'community.mentor.acceptConfirmTitle': '接受指导会冻结押金',
   'community.mentor.acceptConfirmTitleOther': '接受会冻结学生的押金',
   'community.mentor.acceptConfirmBadge': '冻结 {deposit} Token',
@@ -495,15 +450,10 @@ export const zh = {
   'community.mentor.acceptFreezeNote': '接受后冻结押金 {deposit} Token（仍是你的，只是暂不可用）。',
   'community.mentor.acceptFreezeNoteOther': '接受后从学生的账户冻结押金 {deposit} Token；学生的资金池不足时会失败。',
   'community.mentor.acceptBalance': '当前可用余额：{balance} Token',
-  // 押金只能从**资金池**冻结（赠送额度不能付给导师）：有资金池就只报它，别报总数误导
   'community.mentor.acceptPools': '资金池 {funded} Token · 赠送 {grant} Token（赠送不能付给导师）',
   'community.mentor.acceptFundedOnly': '资金池 {funded} Token',
-  // 资金池不够 → 点【确认接受】**之前**就拦住，并给出可行动作（自助付费尚未开通）
   'community.mentor.acceptNoFunded':
     '资金池只有 {funded} Token，不够冻结押金 {deposit}（赠送额度 {grant} 不能付给导师）。测试阶段请联系管理员发放 Token。',
-  // 指导闭环的文件交换（关系建立之后）
-  // 下载 = 把服务器上的工作区快照 **只当成一个 ZIP 存下来**，写进用户选的 DSH 工作区
-  // （不走浏览器默认下载，也不输地址；解压与整理交给用户自己处理）
   'community.exchange.downloadTitle': '下载到工作区',
   'community.exchange.matchingDestinations': '与这项研究匹配的工作区',
   'community.exchange.noMatchingDestination': '没有已确认匹配的工作区，请选择保存位置。',
@@ -515,15 +465,11 @@ export const zh = {
   'community.exchange.sizeBadge': '{files} 个文件 · {size}',
   'community.exchange.zipOnly': '只将 ZIP 保存到所选文件夹，不会自动解压。',
   'community.exchange.destHint': '预计保存到：{dest}',
-  // 下载中：分母是**解压后**的合计（服务器发的是压缩 ZIP），所以写「≈」
   'community.exchange.downloading': '已下载 {done} / ≈{total}',
   'community.exchange.downloadingBtn': '下载中…',
   'community.exchange.noWorkspaces': '没有可用的 DSH 工作区（先在 DSH 里建一个）。',
   'community.exchange.downloadDone': '已保存 {name} 到 {dir}。',
 
-  // ── 【下载】的目标工作区校验（协议 23）：这个工作区是不是**同一项研究** ──────────
-  // 判据是服务器给的 workspace_id（全局唯一、跨项目生命周期不变）；本地这一半见
-  // research/work-identity.ts。没有状态徽章的旧宿主 = 不显示这一块（不假装校验过）。
   'community.exchange.ws.new': '新工作区',
   'community.exchange.ws.newHint': '还没有研究工作区；下载后按新建处理',
   'community.exchange.ws.same': '同一项研究',
@@ -544,11 +490,6 @@ export const zh = {
   'community.exchange.ws.conflictWarn': '⚠️ 这个工作区里的标记与本地记录互相矛盾，无法确认是不是同一项研究。整合提示词会让 DSH 先只读盘查、给出判断，等你确认后才动文件。',
   'community.exchange.ws.unverifiableWarn': '⚠️ 服务器没有提供研究标识，无法校验是不是同一项研究。整合提示词会让 DSH 先只读盘查、给出判断，等你确认后才动文件。',
   'community.exchange.ws.missingWarn': '⚠️ 这个工作区的目录现在不在（例如挂载盘没挂上）；下载会把目录建出来。',
-  // ── 下载之后的「整合提示词」：插件**只构建提示词**，具体怎么做由 agent 按提示词执行 ──
-  // 三种情形：还没有研究根 → 解压成新根；**同一项研究 → 融合**；
-  // **另一项研究 → 先备份现有研究根（移动，不删），再解压成新的研究根**。
-  // 标识读不到 / 服务器不给 → 先盘查、给出判断，等我确认后按对应的一支执行。
-  // 两步走：第 1 步只读盘查并报告 → 我确认 → 第 2 步才动文件。
   'community.merge.title': '同步命令',
   'community.merge.hint': '发送后，agent 会先加载 sync 技能：第 1 步仅做只读盘查并报告，等待你确认后才修改文件。同一项研究将融合两侧内容（不直接覆盖）；另一项研究将先整体备份现有研究根，再解压为新的研究根。',
   'community.merge.fill': '填入输入框',
@@ -564,8 +505,6 @@ export const zh = {
   'community.merge.plan.other': '本工作区当前是另一项研究（标识不一致）：第 2 步将先把现有研究根整体备份（移动而非删除），再把下载内容解压为新的研究根。',
   'community.merge.plan.unknown': '本工作区已有研究内容，但无法读取标识，不能自动判断是否同一项：请在盘查时对照两侧 project.md 与 research-state.md 的研究主题与问题，给出判断与依据，待确认后再执行。',
   'community.merge.plan.unverifiable': '服务器未提供研究工作标识，无法自动判断是否同一项：请在盘查时对照两侧 project.md 与 research-state.md 的研究主题与问题，给出判断与依据，待确认后再执行。',
-  // 上传 = **回传我这一份工作区**（导师是在学生的 workspace/ 里继续推进研究的）：
-  // 选工作区 → 勾文件 → 只说清"传什么、多少"，不解释背景
   'community.exchange.uploadTitle': '上传研究进展',
   'community.exchange.workspaceLabel': '工作区',
   'community.exchange.workspacePlaceholder': '选择要回传的工作区…',
@@ -574,7 +513,6 @@ export const zh = {
   'community.exchange.fromHint': '要回传的是：{root}',
   'community.exchange.selectWorkspaceFirst': '先选一个工作区，再勾选要回传的文件。',
   'community.exchange.noUploadFiles': '这个工作区里没有可回传的文件。',
-  // 被剔掉的机器产物也要说一句：否则导师会以为"漏了"
   'community.exchange.skippedMachine': '已跳过 {count} 个机器生成文件（缓存 / 依赖 / 构建产物 / 备份）。',
   'community.exchange.oversizeWarning': '{count} 个文件超过服务器单文件上限（100 MB），会被跳过。',
   'community.exchange.uploadSummary': '已选 {files} 个文件 · {size} · {batches} 批',
@@ -588,7 +526,6 @@ export const zh = {
   'community.hint.mentorEmpty': '还没有指导申请 —— 在【可指导】里发起，或在【可加入】里出价。',
   'community.error.readMentor': '读取指导申请失败。',
 
-  // 扣费确认：点【详情】先弹这个对话框，点「确认读取」才真的发请求、才扣费
   'community.briefConfirm.title': '查看详情会消耗 Token',
   'community.briefConfirm.scope': '包含：动机 / 核心想法 / 假设 / 方法概览 / 关键证据 / 待解问题',
   'community.briefConfirm.cost': '首次读取消耗 1 Token（自己的研究免费）',
@@ -597,9 +534,6 @@ export const zh = {
   'community.briefConfirm.idempotent': '同一项研究不会重复扣费',
   'community.briefConfirm.confirm': '确认读取',
   'community.tip.balance': '点击查看余额与续费',
-  // ── Token 余额弹窗 + 续费申请（2026-09 用户要求）──
-  // v0.6.3：余额分**两池** —— 只有资金池能付给导师、能提现；赠送额度只能买平台自营服务。
-  // 混成一个"可用余额"会让人在点【接受指导】时撞上 402 而完全不明白为什么（数字明明够）。
   'community.token.dialogTitle': 'Token 余额',
   'community.token.available': '可用',
   'community.token.frozen': '冻结',
@@ -626,7 +560,6 @@ export const zh = {
     '资金池 {funded} · 赠送 {grant}（赠送只能买平台自营服务，不能付给导师）；点击查看余额与续费',
   'community.tip.keyPrivacy': '凭据只保存在本机（DSH 设置），不会回传浏览器，也不会写进对话内容。',
   'community.tip.envKey': '凭据来自环境变量，请修改环境变量后重启 DSH',
-  // 只留最短标记：完整解释在 community.tip.balanceDetail 里（悬浮可见）
   'community.balance.frozenNote': '（冻 {count}）',
   'community.detail.researchQuestion': '研究问题',
   'community.detail.summary': '摘要',
@@ -641,8 +574,6 @@ export const zh = {
   'community.hint.mismatchProduction': '当前是生产环境，但地址指向本机 —— 你多半连的是自己电脑上的开发服务器。',
   'community.hint.mismatchDevelopment': '当前是开发环境，但地址指向线上服务器 —— 在开发机上操作线上数据有风险，请确认这是你想要的。',
   'community.hint.sampleFootnote': '示例数据，登录后可浏览并操作网络上的研究工作。',
-  // 【可指导】没有导师角色时**不再显示这个 Tab**（v0.6.0 用户要求），所以
-  // "需要导师角色"那条说明连同它的徽章一起删掉 —— 留着就是没人用的死文案。
   'community.hint.noJoinable': '还没有导师发布选题。',
   'community.hint.registryUnavailable': '这台 DSH 没有提供工作区注册表。',
   'community.hint.loading': '正在读取…',
@@ -725,7 +656,6 @@ export const zh = {
   'workbench.connection.loading': '正在连接 ConvFusion…',
   'workbench.connection.failed': '无法打开 ConvFusion',
   'workbench.connection.retry': '请在 Codex 中重新打开 ConvFusion，或使用工具返回的本地链接。',
-  // 会话 Tab 的文案：拿得到百分比就带上（tab 条上一眼能看到进度）
   'progress.tab.label': '研究进展 {percent}',
   'progress.summary': '成熟度折算 {percent}',
   'progress.currentStage': ' · 当前阶段 {stage}',
@@ -804,10 +734,8 @@ export const zh = {
   'progress.count.settled': '{count} 已确认',
   'progress.count.supported': '{count} 有支撑证据',
   'progress.count.ready': '{count} 可执行',
-  // 多研究工作：工作区同时跑多篇论文时，面板顶部用 tab 切换（一个工作 = 一篇论文）
   'progress.works.overview': '总览',
   'progress.works.active': '当前激活论文',
-  // 总览 tab 的多工作汇总（v2）：逐工作一行 + 合计；括号里的子集含义放悬停提示
   'progress.works.section.aggregate': '全部研究工作汇总',
   'progress.works.col.work': '工作',
   'progress.works.col.maturity': '成熟度',
@@ -857,7 +785,6 @@ export const zh = {
   'maturity.level.Emerging': '形成中',
   'maturity.level.Strong': '较强',
   'maturity.level.Established': '已建立',
-  // 论文成熟度维度（每个研究工作自己的 9 个维度，与 Research State 的 6 个不同）
   'maturity.paper.Problem': '问题',
   'maturity.paper.Literature': '文献',
   'maturity.paper.Innovation': '创新',

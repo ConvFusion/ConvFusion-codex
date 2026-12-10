@@ -60,15 +60,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-# 仓库内联的 kit（随插件发行，见 assets/figures_kit/）
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from figures_kit import BOX_PAD, INK, MUT, ACC, ACC2, REJ, ROLES, Sheet, register_roles  # noqa: E402
 except ImportError:  # pragma: no cover - 交给上层报错
     raise SystemExit("figures_kit.py 未随包发行：找不到 assets/figures_kit/figures_kit.py")
 
-# ROLES 不再是本文件的常量，而是 figures_kit 里可扩展的注册表；
-# 调用者用 register_role()/register_roles()，或按图写 spec["palette"]（见 render()）。
 RESULT_PREFIX = "@@SCHEMATIC@@ "
 
 
@@ -84,13 +81,9 @@ def _grid_positions(spec: dict) -> tuple[dict[int, float], dict[int, float]]:
     size = spec.get("size") or [3.3, 1.9]
     margin = spec.get("margin") or [0.12, 0.12, 0.12, 0.12]
     grid = spec.get("grid") or {}
-    # 两种写法都接受：扁平 cols/rows（工具参数就是这两个）或 grid:{cols,rows}
     cols = grid.get("cols") or spec.get("cols")
     rows = grid.get("rows") or spec.get("rows")
     if not cols or not rows:
-        # 泳道图（lanes[] + 模式 A）只需要 cols：行位置由车道推算，不需要 rows。
-        # 提示里必须说清这一点，否则调用方会为了消除本错误而补上 rows，
-        # 反而把图切到模式 B，得到一堆指向错误的"框重叠"。
         if spec.get("lanes"):
             _fail(
                 "泳道图需要 cols（列中心比例数组），但**不要**给 rows："
@@ -111,7 +104,6 @@ def _grid_positions(spec: dict) -> tuple[dict[int, float], dict[int, float]]:
     for i, frac in enumerate(rows, start=1):
         if not 0.0 < float(frac) < 1.0:
             _fail(f"grid.rows[{i}] 必须是 (0,1) 比例")
-        # 行号自上而下（与写作习惯一致）：row 1 在页面/画布上部
         cy[i] = H - mt - inner_h * float(frac)
     return cx, cy
 
@@ -127,19 +119,15 @@ def _node_width(spec: dict) -> float:
     return float(spec.get("nodeWidth") or pitch * 0.86)
 
 
-# ── 泳道（lane）与车道感知走线 ──────────────────────────────────────────────
-# 声明式：`lanes[]` 只给 id/label，车道矩形由**成员节点实测尺寸**推出（不是手填坐标），
-# 这与节点框"高度由文字实测决定"同一原则。任何工作区只要写 lanes + nodes[].lane，
-# 就能得到"车道名不压框""走线不贴车道边框"这两条出厂断言保护的车道图。
-LANE_SIDE = 0.08          # 车道容器在成员框两侧的外扩
-LANE_PAD_T = 0.28         # 车道顶 → 最高成员框上沿（= 车道名保留带 0.16 + 净空 0.12）
-LANE_PAD_B = 0.08         # 最低成员框下沿 → 车道底
-LANE_GAP = 0.35           # 两条车道之间的空隙
-LANE_BAND_GAP = 0.40      # 最后一个车道 → "带"（无 lane 的节点）
+LANE_SIDE = 0.08
+LANE_PAD_T = 0.28
+LANE_PAD_B = 0.08
+LANE_GAP = 0.35
+LANE_BAND_GAP = 0.40
 CANVAS_TOP, CANVAS_BOT = 0.56, 0.10
-LANE_CLEAR = 0.07         # 走线 ↔ 车道视觉边框的净空（出厂断言要求 ≥ 0.04，留余量）
-LANE_FRAME_PAD = 0.02     # 与 kit 的 lane() boxstyle pad 一致：视觉边框 = 登记矩形 ± 该值
-BELT = [0.22, 0.44]       # 外侧反馈带高度（相对最上车道顶），供 route=outer 的 belt 选择
+LANE_CLEAR = 0.07
+LANE_FRAME_PAD = 0.02
+BELT = [0.22, 0.44]
 
 
 def _node_x(spec: dict, nd: dict, cx: dict) -> float:
@@ -174,15 +162,7 @@ def _lane_layout(spec: dict, s: "Sheet", ninfo: dict, cx: dict) -> dict | None:
         else:
             _fail(f"节点 {nd.get('id')} 的 lane='{lid}' 未在 lanes[] 中声明")
 
-    # 两种摆放方式：
-    #  · 模式 A（未给 rows）：车道驱动 —— 成员行由车道推、非成员构成底部「带」；
-    #  · 模式 B（给了 rows）：grid 驱动 —— 所有框按 cols/rows 摆放，车道只作**容器**画在成员框外面
-    #    （Paper 2 Fig 1 那种"中列一块守卫带、左右各有框"的图就是模式 B）。
-    #
-    # 关键分别：**泳道图属于模式 A，不能填 rows**。填了 rows 会把所有框按 grid 摆，
-    # 于是不同车道里同一 col/row 的框落在同一个坐标上，报出的是"文字重叠 / 框重叠"
-    # 这种指错方向的错误。空数组 `rows: []` 仍算模式 A（下面的 `if spec.get("rows")`
-    # 对空列表为假），`_grid_positions` 也已把空 rows 当"未给"处理。
+    # 非空 rows 会切到网格排版。需要按车道自动排行时须省略 rows 或传空数组。
     if spec.get("rows"):
         cx2, cy2 = _grid_positions(spec)
         y: dict[str, float] = {}
@@ -211,7 +191,6 @@ def _lane_layout(spec: dict, s: "Sheet", ninfo: dict, cx: dict) -> dict | None:
             plan[lid]["top"] = plan[lid]["y1"]
         return {"lanes": plan, "y": y, "H": float((spec.get("size") or [3.3, 1.9])[1]), "belt": []}
 
-    # 每个车道：x 由成员框决定，行高由**最高的成员框**决定
     plan: dict[str, dict] = {}
     for lid, l in ids.items():
         ms = members[lid]
@@ -230,7 +209,6 @@ def _lane_layout(spec: dict, s: "Sheet", ninfo: dict, cx: dict) -> dict | None:
         H += LANE_BAND_GAP + belt_h
     H += CANVAS_BOT
 
-    # 自上而下摆放车道；成员框中心统一 = 车道顶 - LANE_PAD_T - max_h/2（同行严格同高）
     top = H - CANVAS_TOP
     y: dict[str, float] = {}
     for lid, p in plan.items():
@@ -262,8 +240,6 @@ def _lane_of(spec: dict, nid: str) -> str | None:
 
 
 def render(spec: dict) -> dict:
-    # 按图声明扩展角色表（spec["palette"]）。配色是图的性质，调用者不该为加一种
-    # 语义色去改 kit 源码；overwrite=True 让同一进程内重复渲染时后者说了算。
     register_roles(spec.get("palette") or {}, overwrite=True)
 
     nodes = spec.get("nodes") or []
@@ -274,7 +250,6 @@ def render(spec: dict) -> dict:
         _fail("nodes[].id 必须唯一且非空")
 
     W = float((spec.get("size") or [3.3, 1.9])[0])
-    # 每个框都给了绝对 x 时不需要 grid（泳道图常见写法）；否则从 cols 取列中心。
     if any(nd.get("x") is None for nd in nodes):
         cx, _cy_probe = _grid_positions({**spec, "size": [W, 2.0],
                                          "rows": spec.get("rows") or [0.5]})
@@ -282,7 +257,6 @@ def render(spec: dict) -> dict:
         cx = {}
     bw = _node_width(spec)
 
-    # 逐节点实测尺寸：宽度取 nodes[].width（缺省用全局 bw），高度由文字行数推出
     probe = Sheet(W, 2.0)
     ninfo: dict[str, tuple[float, float]] = {}
     for nd in nodes:
@@ -297,12 +271,12 @@ def render(spec: dict) -> dict:
         cx, cy = _grid_positions(spec)
     else:
         H = layout["H"]
-        cy = layout["y"]                     # 车道/带内节点的行 y 由布局算出，不再读 grid.rows
+        cy = layout["y"]
 
     s = Sheet(W, H)
     boxes: dict[str, tuple[float, float, float, float, str]] = {}
 
-    if layout is not None:                   # 先画车道容器（在节点之下），拿到保留带下沿
+    if layout is not None:
         for lid, p in layout["lanes"].items():
             p["band_y"] = s.lane(p["x0"], p["y0"], p["x1"], p["y1"], p["label"], label_band=p["band"])
 
@@ -346,15 +320,12 @@ def render(spec: dict) -> dict:
         color = ROLES.get(str(ed.get("role", "normal")), INK)
         ls = str(ed.get("ls", "-"))
         if ed.get("points"):
-            # 逃生口：显式折点（英寸，左下原点）。语义化走线覆盖不到时才用。
             pts = [(float(p[0]), float(p[1])) for p in ed["points"]]
             if len(pts) < 2:
                 _fail(f"边 {ed.get('id', '?')} 的 points 至少两个点")
             s.poly(pts, color=color, ls=ls)
             s.edges[-1] = (list(pts), (str(ed.get("from")), str(ed.get("to"))))
         elif route in ("v", "vertical"):
-            # 竖直相接：a 在下 → 从 a 的上边到 b 的下边；a 在上 → 反之。
-            # 用于上下叠放的框（`auto` 只在左右两侧接边，叠放时会画成侧接）。
             xa, xb = center_x(a), center_x(b)
             if center_y(a) < center_y(b):
                 p, q = (xa, a[1] + a[3]), (xb, b[1])
@@ -363,8 +334,6 @@ def render(spec: dict) -> dict:
             s.arrow(p, q, color=color, ls=ls)
             s.edges[-1] = ([p, q], (str(ed.get("from")), str(ed.get("to"))))
         elif route == "rowgap":
-            # 跨车道间隙：从上方框的**上边**绕到目标框的**上边**，走廊贴着（两个车道中）
-            # 上方那个车道的边框留净空 —— 车道感知，所以 ⑤（走线贴车道边框）由构造保证。
             if layout is None:
                 _fail("route=rowgap 需要 lanes[]（车道感知走线）")
             la, lb = _lane_of(spec, src), _lane_of(spec, dst)
@@ -372,15 +341,12 @@ def render(spec: dict) -> dict:
                 _fail("route=rowgap 的两个端点都必须属于某个 lane")
             lanes = layout["lanes"]
             if la == lb:
-                # 同一车道：从 a 的**上边**出发，走廊在车道上边框之上（道外），进 b 的上边
                 y_cor = lanes[la]["y1"] + LANE_FRAME_PAD + LANE_CLEAR
                 y_from, y_to = a[1] + a[3], b[1] + b[3]
             elif center_y(a) > center_y(b):
-                # a 在上方车道：从 a 的**下边**出发 —— 走廊贴 a 的车道下边框（两车道之间），进 b 的上边
                 y_cor = lanes[la]["y0"] - LANE_FRAME_PAD - LANE_CLEAR
                 y_from, y_to = a[1], b[1] + b[3]
             else:
-                # a 在下方车道：从 a 的**上边**出发，走廊贴 b 的车道下边框，进 b 的下边
                 y_cor = lanes[lb]["y0"] - LANE_FRAME_PAD - LANE_CLEAR
                 y_from, y_to = a[1] + a[3], b[1]
             x_in = center_x(b) + float(ed.get("enterOffset", 0.0))
@@ -389,8 +355,6 @@ def render(spec: dict) -> dict:
             s.poly(pts, color=color, ls=ls)
             s.edges[-1] = (list(pts), (str(ed.get("from")), str(ed.get("to"))))
         elif route == "outer":
-            # 外侧走廊 + 顶部反馈带：从 a 的侧边出，走车道**外侧**净空上行，沿反馈带走，
-            # 再从 b 的上边进入。两条带（belt 0/1）供两条回路各行其道，互不重叠。
             if layout is None:
                 _fail("route=outer 需要 lanes[]")
             side = str(ed.get("side", "right"))
@@ -410,15 +374,12 @@ def render(spec: dict) -> dict:
             s.poly(pts, color=color, ls=ls)
             s.edges[-1] = (list(pts), (str(ed.get("from")), str(ed.get("to"))))
         elif route == "left":
-            # 回边走上方，但从目标框的**左边**进入：与同列节点不共线
             y_cor = float(spec.get("corridorY") or (max(a[1] + a[3], b[1] + b[3]) + float(spec.get("corridor", 0.16))))
             x_left = b[0] - float(spec.get("swing", 0.22))
             s.poly([(center_x(a), a[1] + a[3]), (center_x(a), y_cor),
                     (x_left, y_cor), (x_left, center_y(b)),
                     (b[0], center_y(b))], color=color)
         elif route == "lshape":
-            # 回边（L 型）：从 a 的**左边中点**出，在左侧净空上行到 b 的**中高**，
-            # 再**水平**进入 b 的左边中点。终点段始终是水平的，不会出现"竖直落进框"。
             assert center_y(b) > center_y(a), "lshape 路由只用于目标在上的回边"
             x_gap = a[0] - float(spec.get("swing", 0.22))
             assert x_gap > 0, "左侧净空不足（缩小 swing 或增大左边距）"
@@ -426,23 +387,16 @@ def render(spec: dict) -> dict:
             s.poly([(a[0], center_y(a)), (x_gap, center_y(a)),
                     (x_gap, y_in), (b[0], y_in)], color=color)
         elif route == "around":
-            # 回边：**出口与入口都取侧边中点**，走外侧净空 + 顶部走廊。
-            # 从下往上（目标在上）：从 a 的**左边中点**出发，在左净空上行，进 b 的左边中点；
-            # 从上往下（目标在下）：从 a 的**上边中点**出发，进 b 的上边中点。
             upward = center_y(b) > center_y(a)
             corridor = float(spec.get("corridorY") or (max(a[1] + a[3], b[1] + b[3]) + float(spec.get("corridor", 0.16))))
             swing = float(spec.get("swing", 0.22))
             if upward:
-                # 单一路径：在**两框左侧之外**取一条竖直走廊，直接升到目标的入口高度再水平进入。
-                # 旧写法分别用 a 与 b 各自的 x-swing 起两条竖线，再在顶部走廊汇合；当两个框
-                # 同列（x 相同）时两条竖线重合，走廊又高于入口高度，于是"升过头再折回"，
-                # 同一段竖线被画两遍 —— 看上去就是回边自己叠了一层。
                 x_cor = min(a[0], b[0]) - swing
                 assert x_cor > 0, "回边外侧净空不足（缩小 swing 或增大左边距）"
                 pts = [(a[0], center_y(a)), (x_cor, center_y(a)),
                        (x_cor, center_y(b)), (b[0], center_y(b))]
                 s.poly(pts, color=color)
-                # 记下端点：几何检查要靠它区分"合法的端点贴合"与"穿过框内部"
+                # 记录端点以区分合法贴合和穿过节点内部。
                 s.edges[-1] = (list(pts), (str(ed.get("from")), str(ed.get("to"))))
             else:
                 x_out = a[0] + a[2] / 2
@@ -453,15 +407,10 @@ def render(spec: dict) -> dict:
             s.poly([(center_x(a), a[1] + a[3]), (center_x(a), y_corridor),
                     (center_x(b), y_corridor), (center_x(b), b[1] + b[3])], color=color)
         elif route == "leftup":
-            # 从 a 的**左缘**出发，在 a 与左邻列之间的净空里上行，再从 b 的**左缘**进入。
-            # 用于右上→右下这一对：避免竖段压住中间列的后排节点，也避免与同列节点共线。
             x_swing = a[0] - float(spec.get("swing", 0.22))
             s.poly([(a[0], center_y(a)), (x_swing, center_y(a)),
                     (x_swing, center_y(b)), (b[0], center_y(b))], color=color)
         elif route == "down":
-            # 从 a 的右缘出发，在 a 与右邻列之间下行，再从**右侧**进入 b。
-            # 这样竖段落在列间净空里，不穿过后排中间节点。
-            # 竖段走在**两框右侧的净空**里，再从 b 的**右边**进入 —— 保持"从最右边连接"。
             x_swing = max(a[0] + a[2], b[0] + b[2]) + float(spec.get("swing", 0.22))
             s.poly([(a[0] + a[2], center_y(a)), (x_swing, center_y(a)),
                     (x_swing, center_y(b)), (b[0] + b[2], center_y(b))], color=color)
@@ -479,16 +428,10 @@ def render(spec: dict) -> dict:
 
     note = spec.get("note")
     if note:
-        # note 锚定**最低的框**：向下留固定间距（note_gap），而不是用绝对坐标 ——
-        # 绝对坐标在画布缩放时会与框重叠（曾实测重叠 2pt）。
         lowest = min((bb[1] for bb in boxes.values()), default=float(spec.get("noteY", 0.07)))
         gap = float(spec.get("noteGap", 0.14))
-        # 说明行必须按**画布宽度**换行。matplotlib 的 text 默认不换行，一条长说明会画成
-        # 一行、把 tight bbox 撑到画布之外：实测 fig1a 画布 516 pt，说明行画到 561 pt，
-        # 于是整张图被压小（正文只剩 6.4 pt），看起来像"右边被切掉"。
         note_w = s.w - 2 * float(spec.get("margin", [0.12])[0])
-        # Automatic wrapping is not reliable with bbox_inches="tight". Insert
-        # measured line breaks before savefig computes the output bounds.
+        # 在 savefig 计算 tight bbox 前测量并插入换行。
         note_lines = s.wrap_desc(str(note), note_w, 7.0, max_lines=max(1, len(str(note))))
         s.ax.text(float(spec.get("margin", [0.12])[0]), lowest - gap, "\n".join(note_lines),
                   ha="left", va="top", fontsize=7.0, color=MUT, zorder=3)
@@ -496,8 +439,6 @@ def render(spec: dict) -> dict:
     try:
         stats = s.assert_clean(str(spec.get("name", "schematic")))
     except AssertionError as e:
-        # 泳道图填了 rows 会切到 grid 摆放模式，导致不同车道里同一 col/row 的框叠在一起。
-        # 报出来的现象是"文字重叠/框重叠"，指向完全错误的方向 —— 直接把真正的原因附上。
         if spec.get("lanes") and spec.get("rows"):
             raise AssertionError(
                 f"{e}\n\n"
@@ -523,7 +464,6 @@ def render(spec: dict) -> dict:
         shutil.copy2(pdf, ld / pdf.name)
         written.append(str(ld / pdf.name))
 
-    # 供上层做"单栏可读性"判据：图缩放到栏宽后的字号
     col_pt = float(spec.get("columnWidthPt") or 252.0)
     scale = col_pt / (W * 72.0)
     return {
@@ -552,7 +492,7 @@ def main() -> int:
     except RenderError as e:
         print(RESULT_PREFIX + json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
         return 1
-    except AssertionError as e:                       # assert_clean 失败：几何不合格
+    except AssertionError as e:
         print(RESULT_PREFIX + json.dumps({"ok": False, "error": f"几何校验失败：{e}"}, ensure_ascii=False))
         return 1
 

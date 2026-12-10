@@ -1,44 +1,11 @@
-/**
- * ConvFusion v0.5.6 — IR Delta（规格 §17：增量变更，不整份重写）
- *
- * > 长期研究尤其需要记录 **Agent 到底改变了什么**。
- *
- * 每次变更 = 一个 {@link IRDelta}（change / target / operations / reason），
- * 施加到当前 IR 上得到新修订；施加后**整体再验证**（§15 Agent Loop 的
- * "IR Proposal → Kernel Validation"），验证不过就不产生新修订。
- *
- * ## 确定性操作语义
- *
- * 对象目标（`question` / `decision` / `plan` / `research` / 元素）：
- *
- * | 操作 | 语义 | 失败 |
- * |---|---|---|
- * | `add: {字段: 值}` | 增加**尚不存在**的字段 | 字段已存在 → R303 |
- * | `update: {字段: 值}` | 修改**已存在**的字段 | 字段不存在 → R304 |
- * | `remove: [字段]` | 删除字段 | 字段不存在 → R305 |
- *
- * 数组目标（`hypotheses` / `evidence_requirements` / `plan.steps`）：
- *
- * | 操作 | 语义 |
- * |---|---|
- * | `add` + `items: [...]` | 追加元素（id 缺失自动分配，冲突 → R303） |
- * | `update` + `items: [{id, …}]` | 按 id 合并元素的部分字段（找不到 → R304） |
- * | `remove: [id, …]` | 按 id 删除元素（找不到 → R305） |
- */
 
 import type { IRDelta, IRDeltaOperation, IRValidationIssue, IRValidationReport, ResearchIR } from './types.js'
 import { normalizeIR, validateIR } from './validate.js'
 
-/* ════════════════════════════════════════════════════════════════════════
- * 目标解析（白名单 —— 自由路径会让 delta 变成第二个 write 工具）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** 对象目标（字段级操作）。 */
 const OBJECT_TARGETS = new Set(['research', 'question', 'decision', 'plan'])
-/** 数组目标（元素级操作）—— 这里用**归一后**的字段名（下划线风格输入会被映射过来）。 */
 const ARRAY_TARGETS = new Set(['hypotheses', 'evidenceRequirements', 'plan.steps'])
 
-/** 目标名 → IR 字段名（规格用下划线，内部用驼峰）。 */
 function fieldName(target: string): string {
   if (target === 'evidence_requirements' || target.startsWith('evidence_requirements.')) {
     return target.replace('evidence_requirements', 'evidenceRequirements')
@@ -48,11 +15,8 @@ function fieldName(target: string): string {
 
 interface ResolvedTarget {
   kind: 'object' | 'array' | 'element'
-  /** 数组/元素所属的 IR 字段。 */
   container?: string
-  /** 元素 id（kind === 'element'）。 */
   elementId?: string
-  /** 顶层对象字段（kind === 'object'）。 */
   field?: string
 }
 
@@ -68,9 +32,6 @@ function resolveTarget(target: string): ResolvedTarget | undefined {
   return { kind: 'element', container, elementId }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 施加
- * ════════════════════════════════════════════════════════════════════════ */
 
 export type DeltaResult =
   | { ok: true; ir: ResearchIR; applied: string[]; report: IRValidationReport }
@@ -94,11 +55,7 @@ function arrayField(ir: Record<string, unknown>, container: string): Record<stri
   return Array.isArray(arr) ? (arr as Record<string, unknown>[]) : []
 }
 
-/**
- * 对一个 IR 施加 delta，返回新修订（`revision + 1`）。
- *
- * 只在**整体验证通过**后才返回 ok —— 非法修订不产生（Repair 循环的确定性闸门）。
- */
+/** 对应用增量后的完整 IR 重新验证，只有验证通过才产生新修订。 */
 export function applyDelta(ir: ResearchIR, delta: IRDelta): DeltaResult {
   const errors: IRValidationIssue[] = []
   const applied: string[] = []
@@ -180,7 +137,6 @@ export function applyDelta(ir: ResearchIR, delta: IRDelta): DeltaResult {
       continue
     }
 
-    // 数组目标
     const arr = arrayField(next, resolved.container as string)
     const items = Array.isArray(op.items) ? (op.items as Record<string, unknown>[]) : []
     if (op.add) {
@@ -243,7 +199,6 @@ export function applyDelta(ir: ResearchIR, delta: IRDelta): DeltaResult {
   }
 }
 
-/** 一句话摘要（进 trace / 日志）。 */
 export function summarizeDelta(delta: IRDelta): string {
   const ops = (delta.operations ?? [])
     .map((op) => {

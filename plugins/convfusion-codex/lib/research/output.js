@@ -1,74 +1,31 @@
-/**
- * ConvFusion 2.0 — Output Artifact 注册表与转换（Stage 5.1）
- *
- * ## 本模块负责
- *
- * - **Output Artifact**：create / read / edit / version / archive（Task 1）
- * - **Output Source**：Research State / Paper / Claims / Evidence / Plans（Task 3）
- * - **Output Review**：review / accept / edit / reject / version（Task 7）
- * - **Provenance**：Output → Source → Skill → Plan → Session → Evidence（Task 8）
- * - **Impact Analysis**：哪些 Output 受研究变化影响（Task 9）
- * - **Output Registry**：统一 `outputs/`，不为每种类型建独立系统（Task 10）
- *
- * ## 两条硬边界
- *
- * 1. **Output 不应修改 Research State**（§18）。本模块的**类型签名**体现了这一点：
- *    所有函数只接收输出目录，绝不触碰 `research/`；并且没有任何函数
- *    返回对 Research State 的写操作。
- * 2. **不做三套 workflow**（Task 10）：Patent / Report / Slides 共用同一套
- *    Artifact + Profile 机制，差异只在 `output-profiles.ts` 的数据里。
- */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OUTPUT_AUX_DIRS, OUTPUT_DIRS, OUTPUT_ID_PREFIX, OUTPUT_MAIN_FILE, OUTPUT_STATUSES, OUTPUT_TYPES, OUTPUT_VERSIONS_DIR, OUTPUTS_DIR, } from './output-data.js';
 import { getOutputProfile } from './output-profiles.js';
 import { findSection, parseFrontmatter, parseIdList, parseSections, renderFrontmatter, renderSections, stripFrontmatter, } from './markdown.js';
-/* ════════════════════════════════════════════════════════════════════════
- * 路径
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 一个成果**自己的目录**（`outputs/<type>/<id>/`，§14）。
- *
- * ⚠️ `paper` 是**特例**：Paper 是核心 Research Output，按 §8 放在 `papers/<id>/`，
- * **不在 `outputs/` 下**。
- *
- * 成果用子目录而不是单文件，是为了容纳它的附属产物（§14 的 `provenance.md`，
- * 以及将来的图表 / 版本）。§24 的"统一注册表"体现在**同一套结构**，
- * 而不是把它们压成同名文件。
- */
 export function outputDir(workspace, type, id) {
     if (type === 'paper')
         return join(workspace, 'papers', id);
     return join(workspace, OUTPUTS_DIR, OUTPUT_DIRS[type], id);
 }
-/** 相对 workspace 的成果目录（如 `outputs/patents/patent-001`）。 */
 export function outputRelDir(type, id) {
     if (type === 'paper')
         return `papers/${id}`;
     return `${OUTPUTS_DIR}/${OUTPUT_DIRS[type]}/${id}`;
 }
-/** 一个类型目录（绝对；= 该类型下所有成果目录的父目录）。 */
 export function outputTypeDir(workspace, type) {
     if (type === 'paper')
         return join(workspace, 'papers');
     return join(workspace, OUTPUTS_DIR, OUTPUT_DIRS[type]);
 }
-/** 相对 workspace 的类型目录。 */
 export function outputTypeRelDir(type) {
     if (type === 'paper')
         return 'papers';
     return `${OUTPUTS_DIR}/${OUTPUT_DIRS[type]}`;
 }
-/**
- * 成果的主文档（`<成果目录>/<主文档名>`）。
- *
- * §11–§13：`patents/patent-001/patent.md` / `reports/report-001/report.md` /
- * `slides/presentation-001/slides.md` —— **主文档不重复 id**。
- */
 function outputPath(workspace, type, id) {
     return join(outputDir(workspace, type, id), OUTPUT_MAIN_FILE[type]);
 }
-/** 附属文件（`metadata.md` / `claims.md` / `provenance.md`）的路径。 */
 function outputAuxPath(workspace, type, id, name) {
     return join(outputDir(workspace, type, id), name);
 }
@@ -80,9 +37,6 @@ function readTextOrNull(p) {
         return null;
     }
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 解析 / 序列化
- * ════════════════════════════════════════════════════════════════════════ */
 function normalizeStatus(raw) {
     const v = (raw ?? '').trim().toLowerCase();
     return OUTPUT_STATUSES.includes(v) ? v : 'draft';
@@ -91,13 +45,6 @@ function normalizeType(raw) {
     const v = (raw ?? '').trim().toLowerCase();
     return OUTPUT_TYPES.includes(v) ? v : 'technical-report';
 }
-/**
- * Output id 的**权威来源**（§11–§13）。
- *
- * 目录式布局是 `<类型目录>/<id>/<主文档>.md`，主文档名**不重复 id**
- * （`patents/patent-001/patent.md`）—— 所以 id 必须取自**父目录**，不能取自文件名。
- * 仅当父目录本身就是类型目录（即 `<类型目录>/<id>.md` 的旧式布局）时才回落到文件名。
- */
 function deriveOutputId(absPath, frontmatterId) {
     const explicit = (frontmatterId ?? '').trim();
     if (explicit)
@@ -110,7 +57,6 @@ function deriveOutputId(absPath, frontmatterId) {
         return parent;
     return file.replace(/\.md$/, '');
 }
-/** 解析一个 Output Artifact。 */
 export function parseOutputArtifact(absPath, relPath, typeHint) {
     const source = readTextOrNull(absPath);
     if (source === null)
@@ -119,8 +65,6 @@ export function parseOutputArtifact(absPath, relPath, typeHint) {
     const body = stripFrontmatter(source).trim();
     const parsed = parseSections(body);
     const id = deriveOutputId(absPath, fm.id);
-    // 处置记录**不在 Markdown 里**（frontmatter 只承担 identity / provenance）：
-    // 结构化处置记录在 `outputs/.history/<id>/reviews.json`，由 readOutputReviews 读取。
     const reviews = [];
     return {
         id,
@@ -148,7 +92,6 @@ export function parseOutputArtifact(absPath, relPath, typeHint) {
         relPath,
     };
 }
-/** 序列化一个 Output Artifact。 */
 export function serializeOutputArtifact(input) {
     const front = renderFrontmatter({
         id: input.id,
@@ -180,9 +123,6 @@ function profileHeading(type, title) {
     };
     return `${prefix[type]}: ${title}`;
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 发现（Task 10：统一注册表）
- * ════════════════════════════════════════════════════════════════════════ */
 function listMarkdown(dir) {
     try {
         return readdirSync(dir, { withFileTypes: true })
@@ -194,12 +134,6 @@ function listMarkdown(dir) {
         return [];
     }
 }
-/**
- * 列出某个类型的全部 Output。
- *
- * `paper` 类型**不在此扫描** —— Paper 的文件由 `paper.ts` 管理（它有独立结构：
- * metadata/claims/gaps/evolution/history）。这里只处理 `outputs/` 下的其他成果。
- */
 export function listOutputs(workspace, type) {
     if (type === 'paper')
         return [];
@@ -222,22 +156,14 @@ export function listOutputs(workspace, type) {
     }
     return out;
 }
-/**
- * 列出全部 Output（跨类型；统一注册表视图）。
- *
- * 不含 Paper —— 它由 `papers/` 承载，`paperStatusSummary()` 是其视图。
- */
 export function listAllOutputs(workspace) {
     return OUTPUT_TYPES.filter((t) => t !== 'paper').flatMap((t) => listOutputs(workspace, t));
 }
-/** 按 id 找 Output（跨类型）。 */
 export function readOutput(workspace, id) {
     return listAllOutputs(workspace).find((o) => o.id === id);
 }
-/** 下一个 id（如 `patent-001`）。 */
 export function nextOutputId(workspace, type) {
     const existing = listOutputs(workspace, type);
-    // id 用**单数**前缀（patent-001），目录用复数（patents/）—— 两者刻意分开
     const prefix = OUTPUT_ID_PREFIX[type];
     const max = existing.reduce((n, o) => {
         const m = o.id.match(/(\d+)$/);
@@ -248,12 +174,6 @@ export function nextOutputId(workspace, type) {
 export function isOutputWriteError(v) {
     return typeof v === 'object' && v !== null && 'error' in v;
 }
-/**
- * Output 的正文骨架 —— **由 Profile 的结构生成**（§7）。
- *
- * 这是"Profile 是数据"的直接体现：结构不同只因为数据不同，
- * 不需要为每种类型写一段代码。
- */
 export function outputSectionsTemplate(profile, context = {}) {
     return profile.structure.map((title) => ({
         title,
@@ -262,11 +182,6 @@ export function outputSectionsTemplate(profile, context = {}) {
             : `<!-- ${title} -->`,
     }));
 }
-/**
- * 创建一个 Output Artifact（Task 1 create）。
- *
- * 注意：**不触碰 Research State**（§18）。来源只作为引用记录在 frontmatter。
- */
 export function createOutput(workspace, input) {
     const title = input.title.trim();
     if (!title)
@@ -281,7 +196,6 @@ export function createOutput(workspace, input) {
     const now = new Date().toISOString();
     const dir = outputDir(workspace, input.type, id);
     mkdirSync(dir, { recursive: true });
-    // §11–§13：成果目录内的标准附属目录（如 slides 的 assets/）
     for (const sub of OUTPUT_AUX_DIRS[input.type])
         mkdirSync(join(dir, sub), { recursive: true });
     writeFileSync(file, serializeOutputArtifact({
@@ -308,16 +222,12 @@ export function createOutput(workspace, input) {
     const created = parseOutputArtifact(file, `${outputRelDir(input.type, id)}/${OUTPUT_MAIN_FILE[input.type]}`, input.type);
     if (!created)
         return { error: '创建后解析失败。' };
-    // §11–§13：metadata.md（成果自己的元数据）
     writeOutputMetadata(workspace, id);
-    // §11：patent 的 claims.md（专利权利要求草案，**不同于** research claims）
     if (input.type === 'patent')
         writePatentClaimsFile(workspace, id);
-    // §14：provenance 是成果的一部分，创建时就落盘（而非只在内存里可算）
     writeOutputProvenance(workspace, id);
     return created;
 }
-/** 写成果自己的 `metadata.md`（§11–§13 都要求）。 */
 export function writeOutputMetadata(workspace, id) {
     const doc = readOutput(workspace, id);
     if (!doc)
@@ -357,14 +267,6 @@ export function writeOutputMetadata(workspace, id) {
     writeFileSync(outputAuxPath(workspace, doc.type, id, 'metadata.md'), lines.join('\n'), 'utf8');
     return rel;
 }
-/**
- * 写专利的 `claims.md`（§11）。
- *
- * ⚠️ **Patent Claim ≠ Research Claim**（§10）。这里生成的**只是骨架**：
- * 真正的权利要求必须由 Patent Drafting Skill 依据技术方案重新表述出技术特征，
- * 不能把 `research/claims/C001.md` 的内容抄过来。因此骨架里显式写明这一点，
- * 避免后来者（人或 Agent）把研究主张直接填进去。
- */
 export function writePatentClaimsFile(workspace, id) {
     const doc = readOutput(workspace, id);
     if (!doc || doc.type !== 'patent')
@@ -396,13 +298,6 @@ export function writePatentClaimsFile(workspace, id) {
     writeFileSync(outputAuxPath(workspace, doc.type, id, 'claims.md'), lines.join('\n'), 'utf8');
     return rel;
 }
-/**
- * 整体保存正文（编辑器路径）。
- *
- * ⚠️ 必须把新正文的**章节重新解析**后交给 writeOutput —— 否则 writeOutput 会用
- * 内存里那份**旧的** `doc.sections` 重新序列化，把刚写进去的内容覆盖掉
- * （表现为"保存成功但内容没变"）。
- */
 export function saveOutputBody(workspace, id, body) {
     const doc = readOutput(workspace, id);
     if (!doc)
@@ -410,7 +305,6 @@ export function saveOutputBody(workspace, id, body) {
     const sections = parseSections(stripFrontmatter(body)).sections;
     return writeOutput(workspace, doc, { sections });
 }
-/** 替换单个章节。 */
 export function updateOutputSection(workspace, id, section, body) {
     const doc = readOutput(workspace, id);
     if (!doc)
@@ -447,15 +341,10 @@ function writeOutput(workspace, doc, patch) {
     const next = parseOutputArtifact(doc.path, doc.relPath, doc.type);
     if (!next)
         return { error: '写入后解析失败。' };
-    // metadata.md / provenance.md 是成果的一部分（§11–§14），随主文档保持同步
     writeOutputMetadata(workspace, next.id);
     writeOutputProvenance(workspace, next.id);
     return next;
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 版本化（§21：不删除性覆盖）
- * ════════════════════════════════════════════════════════════════════════ */
-/** 递增 Output 版本：`0.1` → `0.2`。 */
 export function bumpOutputVersion(version, kind = 'minor') {
     const m = version.replace(/^v/i, '').match(/^(\d+)(?:\.(\d+))?/);
     const major = m ? Number(m[1]) : 0;
@@ -463,7 +352,6 @@ export function bumpOutputVersion(version, kind = 'minor') {
     return kind === 'major' ? `${major + 1}.0` : `${major}.${minor + 1}`;
 }
 const ARCHIVE_HEADER_RE = /^<!--\s*(?:snapshot|archived):[\s\S]*?-->\r?\n/;
-/** 归档当前版本（`<成果目录>/history/v<version>.md`），幂等。 */
 export function archiveOutputVersion(workspace, id, options = {}) {
     const doc = readOutput(workspace, id);
     if (!doc)
@@ -493,7 +381,6 @@ export function archiveOutputVersion(workspace, id, options = {}) {
         at: new Date().toISOString(),
     };
 }
-/** 列出历史版本。 */
 export function listOutputVersions(workspace, id) {
     const doc = readOutput(workspace, id);
     if (!doc)
@@ -525,24 +412,18 @@ export function listOutputVersions(workspace, id) {
         return a1 - b1 || a2 - b2;
     });
 }
-/** 读某个历史版本。 */
 export function readOutputVersion(workspace, id, version) {
     const doc = readOutput(workspace, id);
     if (!doc)
         return undefined;
     return (readTextOrNull(join(outputDir(workspace, doc.type, id), 'history', `v${version.replace(/^v/i, '')}.md`)) ?? undefined);
 }
-/* ════════════════════════════════════════════════════════════════════════
- * Review（Task 7 / §19）
- * ════════════════════════════════════════════════════════════════════════ */
-/** 处置记录文件（`<成果目录>/history/reviews.json`）。 */
 function reviewsPath(workspace, id) {
     const doc = readOutput(workspace, id);
     if (!doc)
         return join(workspace, OUTPUT_VERSIONS_DIR, id, 'reviews.json');
     return join(outputDir(workspace, doc.type, id), 'history', 'reviews.json');
 }
-/** 读处置记录（who / when / based on what，§19）。 */
 export function readOutputReviews(workspace, id) {
     const raw = readTextOrNull(reviewsPath(workspace, id));
     if (!raw)
@@ -563,23 +444,10 @@ function appendReview(workspace, id, record) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(reviewsPath(workspace, id), JSON.stringify([...readOutputReviews(workspace, id), record], null, 2) + '\n', 'utf8');
 }
-/**
- * 处置一个 Output（Task 7）。
- *
- * 顺序（与 Paper 修订一致，§21 不删除性覆盖）：
- *   1. 归档当前版本
- *   2. `edited` 时写入新正文
- *   3. `approved` / `edited` 推进版本号
- *   4. 记录处置（who / when / from → to）
- *
- * `rejected` **不推进版本**也不改正文 —— 但同样留痕。
- */
 export function reviewOutput(workspace, id, action, options = {}) {
     const doc = readOutput(workspace, id);
     if (!doc)
         return { error: `找不到 Output \`${id}\`。` };
-    // 归档是**终态**（§21 保留历史，但不允许"悄悄复活"）：归档后的成果不应再被
-    // 审阅/批准 —— 需要继续演化时应当新建一个成果，让历史保持可解释。
     if (doc.status === 'archived' && action !== 'archived') {
         return {
             error: `Output \`${id}\` 已归档，不能再 ${action}。如需继续演化，请新建一个成果（历史保持可读）。`,
@@ -597,10 +465,8 @@ export function reviewOutput(workspace, id, action, options = {}) {
         });
         return { output: doc, fromVersion, toVersion: fromVersion, action };
     }
-    // 归档当前版本（记录处置原因）
     archiveOutputVersion(workspace, id, { reason: `${action}${options.note ? `: ${options.note}` : ''}` });
     const nextStatus = action === 'approved' ? 'approved' : action === 'reviewed' ? 'reviewed' : action === 'archived' ? 'archived' : doc.status;
-    // reviewed / approved / edited 都推进版本；archived 保持版本号（它只是状态）
     const advances = action !== 'archived';
     const toVersion = advances ? bumpOutputVersion(fromVersion) : fromVersion;
     const written = writeOutput(workspace, doc, {
@@ -622,15 +488,9 @@ export function reviewOutput(workspace, id, action, options = {}) {
     });
     return { output: written, fromVersion, toVersion, action };
 }
-/** 归档一个 Output（不是删除：保留正文与历史）。 */
 export function archiveOutput(workspace, id, note) {
     return reviewOutput(workspace, id, 'archived', { ...(note ? { note } : {}) });
 }
-/**
- * 彻底删除一个 Output（含历史与处置记录）。
- *
- * 与 Evidence / Paper 的取向一致：**归档优先**；删除需显式确认。
- */
 export function deleteOutput(workspace, id, options = {}) {
     if (!options.confirm) {
         return { error: `删除 Output \`${id}\` 会丢失其历史与处置记录。请先考虑 archive；确需删除请显式确认。` };
@@ -646,15 +506,6 @@ export function deleteOutput(workspace, id, options = {}) {
     }
     return { ok: true, id };
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 质量检查（§20 / Task 2 quality checks）
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 按 Profile 跑**规则化**质量检查（§20）。
- *
- * 为什么用正则而不是模型自评：检查必须**可复核**。模型可以声称"我已经检查过了"，
- * 但只有规则能给出同样的结论两次。
- */
 export function checkOutputQuality(workspace, id) {
     const doc = readOutput(workspace, id);
     if (!doc)
@@ -672,7 +523,6 @@ export function checkOutputQuality(workspace, id) {
             }
         }
         else {
-            // 无 pattern 的检查（如"幻灯片要短"）按长度判断
             hit = text.length < 4000;
         }
         const ok = c.kind === 'require' ? hit : !hit;
@@ -682,11 +532,6 @@ export function checkOutputQuality(workspace, id) {
     const missingSections = profile.structure.filter((s) => !sectionTitles.has(s.toLowerCase()));
     return { profile: doc.type, passed: checks.every((c) => c.ok), checks, missingSections };
 }
-/**
- * 追踪 Output → Source → Skill → Plan → Session → Evidence（Task 8）。
- *
- * 只读遍历：不复制任何内容，只把已存在的引用串起来。
- */
 export function traceOutputProvenance(workspace, id) {
     const doc = readOutput(workspace, id);
     if (!doc)
@@ -711,15 +556,6 @@ export function traceOutputProvenance(workspace, id) {
         hops.push({ kind: 'evidence', ref: e, relation: 'uses evidence' });
     return { output: doc.id, hops, reachesEvidence: doc.source.evidence.length > 0 };
 }
-/**
- * 把 provenance 落盘为 `provenance.md`（`v2-Workspace.md` §14）。
- *
- * 为什么必须落盘：provenance 只在内存里可算是不够的 —— §14 要求
- * **成果自身携带**"我从哪些 Research Knowledge 转换而来"，
- * 这样成果被复制/归档/移交时仍然可追溯，而不是依赖某个进程能重新算出它。
- *
- * @returns 相对路径；成果不存在时返回 `undefined`
- */
 export function writeOutputProvenance(workspace, id) {
     const prov = traceOutputProvenance(workspace, id);
     if (!prov)
@@ -762,14 +598,6 @@ export function writeOutputProvenance(workspace, id) {
     writeFileSync(join(dir, 'provenance.md'), lines.join('\n'), 'utf8');
     return rel;
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 依赖图与影响分析（§23 / Task 9）
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 构建依赖图（§23）：`Claim C003 → { Paper v0.8, Patent v0.2, Slides v0.3 }`。
- *
- * 这样系统能回答：**"如果 C003 被推翻，哪些成果需要重新检查？"**
- */
 export function buildOutputDependencyMap(workspace) {
     const byKey = new Map();
     const add = (kind, key, doc) => {
@@ -794,13 +622,6 @@ export function buildOutputDependencyMap(workspace) {
     }
     return [...byKey.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.dependsOn.localeCompare(b.dependsOn));
 }
-/**
- * 影响分析（Task 9）：当 Research State / Claim / Evidence 发生变化，
- * 找出受影响的 Output 并给出**更新建议**。
- *
- * ⚠️ **只给建议，不改任何 Output** —— 与 §18（Output 不改 Research State）对称：
- * 研究变化也不会自动改写成果，必须由人决定。
- */
 export function analyzeOutputImpact(workspace, changed, kind) {
     const map = buildOutputDependencyMap(workspace);
     const key = changed.trim();
@@ -818,7 +639,6 @@ export function analyzeOutputImpact(workspace, changed, kind) {
         })),
     }));
 }
-/** 影响摘要（供 Research Context / 工具输出）。 */
 export function outputImpactSummary(workspace) {
     const all = listAllOutputs(workspace);
     const byType = {};
@@ -831,16 +651,13 @@ export function outputImpactSummary(workspace) {
         dependencies: buildOutputDependencyMap(workspace).length,
     };
 }
-/** 取某个 Output 的 Profile（含区分说明，供 UI/工具）。 */
 export function outputProfileFor(doc) {
     return getOutputProfile(doc.type);
 }
-/** 供工具层：Profile 的结构是否齐全。 */
 export function missingStructure(workspace, id) {
     const result = checkOutputQuality(workspace, id);
     return 'error' in result ? [] : result.missingSections;
 }
-/** 供工具层：读取某个章节。 */
 export function outputSection(doc, ...names) {
     return findSection(doc.sections, ...names);
 }

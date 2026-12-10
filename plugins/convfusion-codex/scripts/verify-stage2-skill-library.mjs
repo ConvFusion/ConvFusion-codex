@@ -1,23 +1,10 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — Skill Library 离线验证（无 LLM、无 DSH）。
- *
- * 验证架构（用户拍板）：
- *   系统 Skill Library = 包内资产，我们维护、**只读**
- *   用户定制           = 【设置】-【ConvFusion】-【本地设置】→ 独立文件（拼接覆盖）
- *
- * 重点三件事：
- *   1. 系统库来自包内、与 workspace 无关，且**运行时逐字节不被改动**；
- *   2. 用户定制存在**设置指定的文件**里（设置里只有文件名，所以设置文件不会变大）；
- *   3. 合成语义：用户文本在**前**，原有方法（含输出契约）在**后**。
- */
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 
-// 仓库已从 monorepo 扁平化为单包（插件即仓库根），默认路径因此是 `.`。
 const PKG = resolve(process.argv[2] || '.')
 const lib = (f) => pathToFileURL(join(PKG, 'lib', f)).href
 
@@ -44,50 +31,30 @@ const ws = mkdtempSync(join(tmpdir(), 'cf-stage2-'))
 const cfgDir = mkdtempSync(join(tmpdir(), 'cf-cfg-'))
 const customizationFile = join(cfgDir, 'skill-customizations.json')
 
-/* ── A. 系统 Skill Library（包内资产，只读）────────────────────────── */
 console.log('\n[A] 系统 Skill Library（包内资产）')
 {
   const root = S.systemSkillRoot()
-  // 断言"定位到**本包**的 skills/"，不写死仓库目录名 —— 仓库已从 monorepo
-  // （packages/dsh-convfusion）扁平化为单包，目录名不再含 "dsh-convfusion"。
   assert(resolve(root) === join(PKG, 'skills', 'convfusion-research', 'references'), `系统库定位到包内：${root}`)
   assert(existsSync(root), '系统库目录存在')
 
   const docs = S.listSystemSkills()
-  /*
-   * 技能分两类（`kind`）：`method` = 研究方法（有编号/分类/逐字来源/可定制），
-   * `operation` = 操作流程（如 `sync`）。下面这一段（迁移完整性、分类覆盖、
-   * 逐字来源）都只对**研究方法**成立 —— 操作类技能是 v2 原生能力，
-   * 没有旧提示词可迁移，也不进分类树。
-   */
   const methodDocs = docs.filter((d) => d.kind === 'method')
   assert(docs.length >= 5, `系统库至少有 5 个 Skill（实际 ${docs.length}）`)
   assert(docs.every((d) => d.type === 'system'), '全部 Skill type=system（我们维护）')
   assert(docs.every((d) => d.editable === false), '全部 Skill **只读**（editable=false）')
   assert(docs.every((d) => d.status === 'active'), '全部 Skill status=active')
 
-  // 迁移完整性：**由旧提示词迁移来的** Skill 必须保留逐字来源。
-  // 例外：**v2 原生**的能力在旧 ConvFusion 里没有对应提示词，它们的 method 是新写的，
-  // 因此没有来源 —— 这是真实情况，不是遗漏。
-  //   · Stage 5.1 的成果转换能力（旧实现只有论文，没有专利/报告/演讲的提示词）
-  //   · `research-process`：v2 的过程定义（旧实现是硬编码的模块流水线，没有"过程"提示词）
   const V2_NATIVE = new Set([
     'patent-drafting',
     'technical-report-writing',
     'presentation-design',
     'research-process',
-    // 论文全文下载：v2 原生能力（旧实现没有这条），手写正文、不伪造历史出处
     'paper-fulltext-download',
-    // C10 工作评阅（`ConvFusion-dsh-Skill-Review.md`）：整个类别都是 v2 新增 ——
-    // 旧实现里没有"评阅/指导"这套提示词，正文按设计文档新写，无历史出处可引
     'research-direction-review',
     'research-quality-review',
     'experimental-evidence-review',
     'paper-claim-review',
-    // C09P05 投稿前评阅：编辑视角的投稿审计（依据出版社的两份评阅参考），同样 v2 新增
     'pre-submission-review',
-    // C08P07 论文配图：v2 原生的**确定性绘图链路**（Diagram IR → Validator → Renderer）。
-    // 旧实现里没有任何"画论文结构图"的提示词可以迁移 —— 正文按 v0.5.5 的设计说明新写。
     'paper-diagrams',
   ])
   const withSources = methodDocs.filter((d) => d.sections.some((x) => x.title.startsWith('Source Prompts')))
@@ -103,7 +70,6 @@ console.log('\n[A] 系统 Skill Library（包内资产）')
     'v2 原生能力无逐字来源（不伪造出处）',
   )
 
-  // 逐字来源必须真的引用了 ConvFusion 源文件路径
   for (const d of migrated) {
     const sec = d.sections.find((x) => x.title.startsWith('Source Prompts'))
     assert(/modules\//.test(sec.body), `${d.id}: 逐字来源可追溯到 modules/ 下的源文件`)
@@ -115,7 +81,6 @@ console.log('\n[A] 系统 Skill Library（包内资产）')
     methodDocs.every((d) => TAX.SYSTEM_CATEGORIES.some((c) => c.id === d.category)),
     '所有 category 都在系统 taxonomy 内',
   )
-  // 操作类技能：无类别、无编号、无逐字来源 —— 都不是"漏了"，是它本来就不是研究方法
   const ops = docs.filter((d) => d.kind === 'operation')
   assert(ops.length >= 1, `有操作类技能（实际 ${ops.length}）`)
   assert(ops.every((d) => d.category === undefined), '操作类技能不进分类树')
@@ -125,8 +90,6 @@ console.log('\n[A] 系统 Skill Library（包内资产）')
     '操作类技能不伪造历史出处（v2 原生）',
   )
 
-  /* 路径约定：研究方法 `skills/<category>/<id>.md`；操作类技能放在 `skills/` 根下
-     —— 它不属于任何方法类别，放在根上正是这个意思。 */
   assert(
     methodDocs.every((d) => /^skills\/[a-z-]+\/[a-z0-9-]+\.md$/.test(d.relPath)),
     '研究方法路径为 skills/<category>/<id>.md',
@@ -136,7 +99,6 @@ console.log('\n[A] 系统 Skill Library（包内资产）')
     '操作类技能放在 skills/ 根下（不属于任何方法类别）',
   )
 
-  // ── C10 工作评阅：是**普通类别**，不是独立技能库（设计文档 §2 原则 2、§31）──
   const review = methodDocs.filter((d) => d.category.startsWith('review/'))
   assertEq(review.length, 5, `评阅技能 5 个（粒度按 §8 不过度拆分）：${review.map((d) => d.id).join(', ')}`)
   assert(
@@ -147,12 +109,10 @@ console.log('\n[A] 系统 Skill Library（包内资产）')
     review.every((d) => d.editable === false && d.type === 'system'),
     '评阅技能与其它系统技能同样只读（用户通过定制层沉淀自己的评阅方法）',
   )
-  // 六个可定制章节必须齐备，否则用户在"本地研究方法"里覆盖不了评阅方法
   for (const d of review) {
     for (const section of d.sections) {
       assert(section.body.trim().length > 0, `${d.id}: 章节 ${section.title} 非空`)
     }
-    // 落盘约定写进技能正文：技能是给 agent 看的方法文本，不写清位置它就写到别处
     const goes = d.sections.find((x) => x.title.startsWith('Where the Result Goes'))
     assert(goes !== undefined, `${d.id}: 声明了结果落盘位置`)
     assert(/review\/<skill-id>-<YYYY-MM-DD>\.md/.test(goes.body.replace(d.id, '<skill-id>')), `${d.id}: 落到 review/<skill-id>-<日期>.md`)
@@ -166,7 +126,6 @@ console.log('\n[A] 系统 Skill Library（包内资产）')
   assert(!readdirSync(root).some((f) => /^step|^stage|^phase/.test(f)), '系统库无 step/stage/phase 目录（§27）')
 }
 
-/* ── B. Markdown 与 Metadata ─────────────────────────────────────── */
 console.log('\n[B] Skill Markdown 与 Metadata')
 {
   const doc = S.listSystemSkills().find((d) => d.id === 'literature-search')
@@ -185,8 +144,6 @@ console.log('\n[B] Skill Markdown 与 Metadata')
   const extra = S.parseSkillDocument(tmp, 'skills/tmp.md')
   assert(extra.sections.some((s) => s.title === '我的补充'), '用户自加章节被完整保留（宽松解析）')
 
-  // 在 POSIX CI 上也构造一个含 Windows 分隔符的文件名，防止重新出现
-  // `C:\\...\\equation-formalization` 被整体当作 skill name 的回归。
   const windowsShaped = join(
     cfgDir,
     String.raw`C:\Users\Administrator\.dsh\profiles\web\node_modules\dsh-convfusion\skills\academic-writing\equation-formalization.md`,
@@ -199,7 +156,6 @@ console.log('\n[B] Skill Markdown 与 Metadata')
   assertEq(windowsDoc.id, 'equation-formalization', 'Windows 绝对路径只提取文件名作为 skill id')
 }
 
-/* ── C. 可定制项 ─────────────────────────────────────────────────── */
 console.log('\n[C] 可定制项（【设置】-【ConvFusion】-【本地设置】）')
 {
   const points = CUST.listCustomizationPoints(ws, {})
@@ -218,7 +174,6 @@ console.log('\n[C] 可定制项（【设置】-【ConvFusion】-【本地设置�
   assert(points.every((c) => c.points.every((x) => CUST.CUSTOMIZABLE_SECTIONS.includes(x.section))), '只列出允许定制的章节')
 }
 
-/* ── D. 用户定制存储（文件后端）──────────────────────────────────── */
 console.log('\n[D] 用户定制存储（文件后端；设置里只有文件名）')
 {
   const config = CFG.resolveConfig({ customizationFile: 'my-skills.json' })
@@ -249,13 +204,10 @@ console.log('\n[D] 用户定制存储（文件后端；设置里只有文件名�
   writeFileSync(customizationFile, JSON.stringify({ 'literature-search': { 'Research Method': '我通常先看评测设置。' } }))
 
   const settingsLike = JSON.stringify(config)
-  // 意图：设置里只放**文件名**，定制正文一律不进设置文档 —— 体积不随"定制了多少内容"增长。
-  // 先钉正文不在里面（真正的属性），再钉一个宽松上限（凭据等字段让空配置也有一两百字节）。
   assert(!settingsLike.includes('我通常先看评测'), '定制正文不写进设置文档（只记文件名）')
   assert(settingsLike.length < 400, `设置里只有文件名与配置项，长度与定制量无关（${settingsLike.length} 字节）`)
 }
 
-/* ── E. 合成语义 ─────────────────────────────────────────────────── */
 console.log('\n[E] 合成语义（不破坏输出契约）')
 {
   const base = '# Skill: X\n\n## Research Method\n\n原方法。\n\n## Expected Output\n\n产出 A。'
@@ -278,7 +230,6 @@ console.log('\n[E] 合成语义（不破坏输出契约）')
   assertEq(CUST.composeSkillContent(base, { 'Research Method': '   ' }), base, '空白覆盖视为无覆盖')
 }
 
-/* ── F. 库视图与发现 ─────────────────────────────────────────────── */
 console.log('\n[F] 库视图与发现')
 {
   const store = CUST.createFileCustomizationStore(() => customizationFile)
@@ -304,8 +255,6 @@ console.log('\n[F] 库视图与发现')
   assert(rec.length > 0, 'Recommend 给出相关能力')
   assert(!('order' in rec[0]) && !('next' in rec[0]), '推荐不含顺序语义（不是流程）')
 
-  // 架构（用户拍板）：系统库只读、Library 是**纯投影** —— 收藏/使用记录已随
-  // "用户定制只经设置流入"的决定移除，且不得在 workspace 里落状态文件（§16 边界一）。
   const before = readdirSync(ws).sort()
   LIB.loadSkillLibrary(ws, store)
   LIB.discoverSkills(ws, { search: 'gap' }, store)
@@ -315,7 +264,6 @@ console.log('\n[F] 库视图与发现')
   assert(!('favorite' in probe) && !('usageCount' in probe), 'Entry 不含收藏/使用字段')
 }
 
-/* ── G. 关键不变量：用户定制绝不写进系统库 ───────────────────────── */
 console.log('\n[G] 用户定制绝不写进系统库')
 {
   const root = S.systemSkillRoot()
@@ -350,7 +298,6 @@ console.log('\n[G] 用户定制绝不写进系统库')
   assert(!entry.document.body.includes('我的实验设计方法。'), '但**基线文档**不含定制（库保持原样）')
 }
 
-/* ── H. Harness Provider ────────────────────────────────────────── */
 console.log('\n[H] Harness Skill Provider')
 {
   const store = CUST.createFileCustomizationStore(() => customizationFile)
@@ -386,7 +333,6 @@ console.log('\n[H] Harness Skill Provider')
   assert(bareDef.content.includes('## Research Method'), '无 store 仍返回可用 Skill')
 }
 
-/* ── I. 边界：库只读 ────────────────────────────────────────────── */
 console.log('\n[I] 边界')
 {
   for (const op of ['createSkill','forkSkill','reviseSkill','deleteSkill','saveSkillBody','renameSkill','updateSkillMeta']) {

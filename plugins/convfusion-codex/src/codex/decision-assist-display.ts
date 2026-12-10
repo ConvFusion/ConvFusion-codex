@@ -1,4 +1,3 @@
-/** User-facing call status, separate from the agent's assessment of the advice. */
 export function decisionAssistSummary(value: Record<string, unknown>): string {
   if (value.status === 'used') {
     const title = value.cached === true
@@ -19,7 +18,6 @@ export function decisionAssistSummary(value: Record<string, unknown>): string {
   return skipped[String(value.reason)] ?? '【DCRM 未使用】本次没有可用的决策建议，按常规流程继续。'
 }
 
-/** Included in both native hooks and explicit context refreshes. */
 export function decisionAssistGuidance(enabled: boolean): string {
   const preference = enabled
     ? 'DCRM decision assistance is enabled at this refresh. You must consult research_decision_assist when selecting the next research action, assessing evidence sufficiency or claim consistency, or deciding research direction, including read-only/chat-only analysis. Briefly announce the consultation in chat. Workspace write permission is not a prerequisite; respect an explicit network prohibition and the tool\'s auth/service gates.'

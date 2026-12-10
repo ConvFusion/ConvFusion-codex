@@ -1,21 +1,3 @@
-/**
- * `/research sync @某.zip` 的自检（宿主侧那一半）。
- *
- * 分工：`skills/sync.md` 装**固定流程**（由 `verify-workspace-identity.mjs` [4] 断言内容），
- * 这里断言**本次参数**怎么来 —— 引用怎么解、ZIP 怎么校验、判定怎么收集、交接文本怎么写。
- *
- * ```text
- * [1] 动词与引用：`sync` / `同步` 的识别，`@path` / `@"path with space"` 的解析
- * [2] 引用落盘校验：存在 / 目录 / 缺文件（给同前缀候选）
- * [3] ZIP 校验：真的 ZIP / 空文件 / 不是 ZIP / 旁边还有半成品
- * [4] 判定收集：便签 + 本机标记 → 五态（missing 归 new，缺一端绝不判"另一项"）
- * [5] 交接文本：只带参数、点明"先加载 sync 技能"、缺便签时不假装知道
- * [6] 下载便签：往返、realpath 归一（macOS /var 与 /private/var）、上限、坏文件不致命
- * [7] 静态接线：命令分支在 followup 之前、ZIP 不合格就拒绝、下载成功写便签
- * ```
- *
- * 用法：`node scripts/verify-sync-command.mjs [pkgDir]`
- */
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,7 +38,6 @@ const work = mkdtempSync(join(tmpdir(), 'cf-sync-'))
 const WS_A = 'ws_' + 'a'.repeat(32)
 const WS_B = 'ws_' + 'b'.repeat(32)
 
-/** 造一个最小的 ZIP（PK\x03\x04 头 + 随便几个字节；这里只验魔数，不解包）。 */
 function makeZip(dir, name, bytes = 64) {
   const p = join(dir, name)
   const buf = Buffer.alloc(bytes)
@@ -66,7 +47,6 @@ function makeZip(dir, name, bytes = 64) {
 }
 
 try {
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[1] 动词与引用：`/research sync @某.zip`')
   {
     assert(SYNC.isSyncArg('sync @x.zip'), '识别 sync')
@@ -87,7 +67,6 @@ try {
     assertEq(SYNC.normalizeZipRef('"/w/x.zip"', '/sess'), '/w/x.zip', '只有成对引号也接受（手打粘贴的常见形态）')
   }
 
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[2] 引用落盘校验')
   {
     const ws = join(work, 'ws-ref')
@@ -101,11 +80,6 @@ try {
     assert(missing.error.includes('找不到这个文件'), '失败信息说清"找不到这个文件"')
     assertEq(missing.candidates, [], '没有候选时不硬凑')
 
-    /*
-     * 宿主同名会加序号：真实场景是用户按记忆写了 `Jev-Paper2.zip`，
-     * 而盘上（因为重下过）只有 `Jev-Paper2-2.zip` —— 这时必须把候选列出来，
-     * 否则用户只看到"找不到"，会以为文件没了。
-     */
     const ws2 = join(work, 'ws-ref2')
     mkdirSync(ws2, { recursive: true })
     makeZip(ws2, 'Jev-Paper2-2.zip')
@@ -124,7 +98,6 @@ try {
     assert(!empty.ok && empty.error.includes('没有给出压缩包'), '引用为空 → 明确提示（`/research sync` 后面什么都没写）')
   }
 
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[3] ZIP 校验：能不能用来同步')
   {
     const dir = join(work, 'ws-zip')
@@ -143,14 +116,12 @@ try {
     const nz = SYNC.inspectZip(notZip)
     assert(!nz.ok && nz.error.includes('不是 ZIP'), '不是 ZIP → 不通过（"可能还没下完，或者选错了文件"）')
 
-    // 下载中的半成品（openDownloadPart 落的就是 .convfusion-*.part）
     writeFileSync(join(dir, '.convfusion-good-abc123.zip.part'), Buffer.alloc(32))
     const withPart = SYNC.inspectZip(good)
     assert(withPart.ok, '旁边有半成品**不阻断**（用户可能只是还没清掉）')
     assert((withPart.notice ?? '').includes('没写完的下载片段'), '但要**提醒**一下（这是现场检查，比提示词里写一句话强）')
   }
 
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[4] 判定收集：便签 + 本机标记 → 五态')
   {
     const mk = (name, opts = {}) => {
@@ -171,7 +142,6 @@ try {
     const factsFor = (root, zip, sessionWs) =>
       SYNC.collectSyncFacts({ zip, sessionWorkspace: sessionWs, researchRoot: root, noteStore: notes })
 
-    // new：研究根不存在
     {
       const t = mk('f-new', { research: false })
       rmSync(join(work, 'f-new', 'workspace'), { recursive: true, force: true })
@@ -180,7 +150,6 @@ try {
       assertEq(f.localWorkspaceId, null, 'new 时本机标识为空')
       assertEq(f.remoteWorkspaceId, null, '没便签时服务器标识为空')
     }
-    // same：两端一致
     {
       const t = mk('f-same', { localId: WS_A, topic: '分层记忆的信息论' })
       notes.put({
@@ -198,7 +167,6 @@ try {
       assertEq(f.remoteWorkspaceId, WS_A, '服务器标识来自便签')
       assertEq(f.localTopic, '分层记忆的信息论', '顺带读到研究主题（帮 agent 认人）')
     }
-    // other：两端都有、不一致
     {
       const t = mk('f-other', { localId: WS_B })
       notes.put({
@@ -212,7 +180,6 @@ try {
       })
       assertEq(factsFor(t.root, t.zip, join(work, 'f-other')).status, 'other', '两端不一致 → other')
     }
-    // unknown：有研究但本地读不到标识
     {
       const t = mk('f-unknown', { localId: null })
       notes.put({
@@ -226,7 +193,6 @@ try {
       })
       assertEq(factsFor(t.root, t.zip, join(work, 'f-unknown')).status, 'unknown', '本地无标识 → unknown（绝不判"另一项"）')
     }
-    // unverifiable：服务器没给（没便签）
     {
       const t = mk('f-unver', { localId: WS_A })
       assertEq(
@@ -235,7 +201,6 @@ try {
         '服务器没标识 → unverifiable（也绝不判"另一项"）',
       )
     }
-    // 注册表那一半也生效（解压前只有注册表时）
     {
       const t = mk('f-registry', { localId: null })
       writeFileSync(join(t.root, 'project.md'), '---\ncreated_at: 2026-01-02T03:04:05.000Z\ntopic: 分层记忆\n---\n')
@@ -267,7 +232,6 @@ try {
     assert(SYNC.syncStatusText('unverifiable').includes('盘查'), 'unverifiable 的说明是"先盘查"')
   }
 
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[5] 交接文本：只带本次参数')
   {
     const t = { zip: join(work, 't.zip'), bytes: 12_900_000 }
@@ -296,7 +260,6 @@ try {
     assert(made.includes(WS_B) && made.includes(WS_A), '两端标识都给出（agent 自己也能核）')
     assert(made.includes('/w/workspace'), '给出研究根')
     assert(made.includes('workspace/'), '给出研究根相对会话工作区的写法')
-    // 流程不该在命令里重复 —— 它属于技能
     assert(!made.includes('═══ 第 1 步'), '命令文本**不重复**技能里的流程（避免两处各说一套）')
     assert(made.split('\n').length < 30, '交接文本很短（一行命令 + 一段参数）')
 
@@ -379,7 +342,6 @@ try {
     assert(receipt.includes('停下等你确认'), '回执点明第 1 步会停下等确认')
   }
 
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[6] 下载便签')
   {
     const file = join(work, 'notes', 'pending-syncs.json')
@@ -401,7 +363,6 @@ try {
     assertEq(store.get(zip)?.remoteWorkspaceId, WS_A, '按路径查得回来')
     assertEq(store.get(zip)?.source, 'owner', '记住"下的是哪一侧"（写身份文件时 role 要用）')
 
-    // realpath 归一：macOS 上 /var/folders/... 与 /private/var/folders/... 是同一处
     const viaTmp = join(tmpdir(), 'note-ws', 'a.zip')
     if (viaTmp !== zip && existsSync(viaTmp)) {
       assertEq(store.get(viaTmp)?.remoteWorkspaceId, WS_A, '另一条路径写法（未 realpath）也查得到')
@@ -409,12 +370,10 @@ try {
       assertEq(NOTES.canonicalZipPath(zip), realpathSync(zip), 'canonicalZipPath 走 realpath')
     }
 
-    // 同路径覆盖，不重复
     store.put({ ...note, remoteWorkspaceId: WS_B, savedAt: new Date('2026-10-12T00:00:00Z').toISOString() })
     assertEq(store.get(zip)?.remoteWorkspaceId, WS_B, '同一路径再写 → 覆盖成最新（不是两条）')
     assertEq(store.all().filter((n) => NOTES.canonicalZipPath(n.zipPath) === NOTES.canonicalZipPath(zip)).length, 1, '不重复存')
 
-    // 上限：用一个干净的 store（否则前一条 2026-10 的便签比这批 2026-01 的更新）
     const limitFile = join(work, 'notes', 'limit.json')
     const limitStore = NOTES.createFileSyncNoteStore(() => limitFile)
     for (let i = 0; i < NOTES.SYNC_NOTE_LIMIT + 5; i += 1) {
@@ -428,17 +387,14 @@ try {
     assert(limitStore.all()[0].zipPath.endsWith('z54.zip'), '最新的排在最前')
     assert(!limitStore.all().some((n) => n.zipPath.endsWith('z0.zip')), '最旧的被挤掉')
 
-    // 坏文件不致命
     writeFileSync(file, '{ this is not json')
     assertEq(NOTES.createFileSyncNoteStore(() => file).all(), [], '坏 JSON → 当空表（绝不让命令起不来）')
 
-    // 内存后端（未配置路径时）
     const mem = NOTES.createMemorySyncNoteStore()
     mem.put(note)
     assertEq(mem.get(zip)?.projectId, 'p1', '内存后端可用（未配置时）')
   }
 
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[7] 静态接线：命令分支 + 下载写便签')
   {
     const cmdSrc = readFileSync(join(PKG, 'src', 'research', 'commands.ts'), 'utf8')
@@ -471,10 +427,8 @@ try {
     assert(/deps\.syncNotes\?\.put\([\s\S]{0,600}?\}\)\s*\} catch \{/.test(rpcSrc), '写便签失败被吞掉（不能因为记账让下载失败）')
     assert(rpcSrc.includes('syncNotes?: SyncNoteStore'), 'deps 里声明了它（可选：没配也能跑）')
   }
-  /* ════════════════════════════════════════════════════════════════════ */
   section('[8] 端到端：真的走一遍 `/research sync @某.zip`')
   {
-    /** 假 ctx：抓住注册的 CommandDefinition（同 verify-research-command 的做法）。 */
     const mountCommand = (noteStore, identityStore) => {
       let definition = null
       const ctx = {
@@ -488,10 +442,6 @@ try {
       assert(disposers !== null && definition !== null, '命令注册成功（拿到 CommandDefinition）')
       return definition
     }
-    /*
-     * ⚠️ cwd 必须挂在 `agent.session.header.cwd` —— 那才是命令读会话工作区的位置
-     * （放别处会回退到 process.cwd()，测试就悄悄跑在真实工作区上）。
-     */
     const makeInvocation = (rawInput, cwd, withFollowup = true) => {
       const sent = []
       const agent = {
@@ -502,7 +452,6 @@ try {
     }
     const textOf = (msg) => msg?.content?.map((b) => b.text ?? '').join('\n') ?? ''
 
-    // 一个有研究根的会话工作区：`<ws>/workspace` 里已有另一项研究
     const sess = join(work, 'e2e')
     const root = WS.researchWorkspaceOf(sess)
     mkdirSync(root, { recursive: true })
@@ -521,7 +470,6 @@ try {
     })
     const definition = mountCommand(notes, WI.createMemoryWorkIdentityStore())
 
-    // ① 正常一次：交接 + 回执
     {
       const { invocation, sent } = makeInvocation('sync @ku-Jev-Paper2.zip', sess)
       const res = await definition.handler(invocation)
@@ -532,20 +480,14 @@ try {
       assert(text.includes('先加载 `sync` 技能'), '交接文本要求先加载 sync 技能')
       assert(text.includes(zip), '交接文本带上了 ZIP 绝对路径')
       assert(text.includes(root), '交接文本带上了研究根')
-      /*
-       * 现场判定：本机读不到标识、便签里有 → `unknown`（有研究但读不到它的标识）。
-       * 关键在于**绝不会**武断成 `same`（本地那份明明没有身份）。
-       */
       assert(/现场判定：\*\*(unknown|unverifiable|other)\*\*/.test(text), '带上了现场判定')
       assert(!/现场判定：\*\*same\*\*/.test(text), '本机无标识时**绝不**判成 same')
       assert(!text.includes('═══ 第 1 步'), '**不**在命令里重复技能里的流程')
       assert(res.text.includes('已把同步任务交给 Agent'), '回执说清任务已经交出去')
       assert(res.text.includes('停下等你确认'), '回执点明第 1 步会停下等确认')
-      // 同步不许顺手建项目：这个工作区里本来就有研究，project.md 不该被动
       assertEq(readFileSync(join(root, 'project.md'), 'utf8').includes('我自己的研究'), true, '没有改动已有 project.md')
     }
 
-    // ② 中文别名
     {
       const { invocation, sent } = makeInvocation('同步 @ku-Jev-Paper2.zip', sess)
       const res = await definition.handler(invocation)
@@ -553,7 +495,6 @@ try {
       assertEq(sent.length, 1, '也同样交给 agent')
     }
 
-    // ③ 缺文件：报错 + 候选，而且**绝不**交给 agent
     {
       const { invocation, sent } = makeInvocation('sync @Kuo-Jev-Paper2.zip', sess)
       const res = await definition.handler(invocation)
@@ -563,7 +504,6 @@ try {
       assert(res.text.includes('@'), '顺带教一句怎么用 @ 选文件')
     }
 
-    // ④ 不是 ZIP（或还没下完）：同样拒绝
     {
       const bad = join(sess, 'not-a-zip.zip')
       writeFileSync(bad, 'plain text')
@@ -575,7 +515,6 @@ try {
       assert(res.text.includes('下载完成之后再发一次'), '给出下一步：下载完再发一次')
     }
 
-    // ⑤ 没给引用
     {
       const { invocation, sent } = makeInvocation('sync', sess)
       const res = await definition.handler(invocation)
@@ -583,14 +522,12 @@ try {
       assertEq(sent.length, 0, '也不交给 agent')
     }
 
-    // ⑥ 没有 followup 的宿主：明确报错，不假装
     {
       const { invocation } = makeInvocation('sync @ku-Jev-Paper2.zip', sess, false)
       const res = await definition.handler(invocation)
       assertEq(res.kind, 'error', '宿主不提供 agent.followup 时明确报错')
     }
 
-    // ⑦ 便签缺失（换了机器/挪过文件）：退化为"先盘查再判断"，仍然可用
     {
       const sess2 = join(work, 'e2e2')
       const root2 = WS.researchWorkspaceOf(sess2)

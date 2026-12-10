@@ -1,12 +1,3 @@
-/**
- * The interface: what the prompt forces the agent to write down.
- *
- * In the experiments "our method" *is* these strings — the four representation levels are
- * four prompt templates, and every condition shares one state, one executor and one
- * metric.  The strings must stay byte-identical to the Python instrument
- * (`FORMATS` / `FORMATS_EXT` in the experiment modules); the parity fixture checks them.
- */
-/** L1 (named) and L3 (structured): the paper's base formats. */
 export const FORMATS = {
     L1: 'Decide the single next experiment and answer in exactly one line:\n' +
         'ACTION: <one of: single_ablation | binary_contrast | component_scan | factorial>\n' +
@@ -17,7 +8,6 @@ export const FORMATS = {
         'SEEDS: <integer number of seeds per arm, 2..12>\n' +
         'SUCCESS: <what observation would confirm or reject the target mechanism, at most 20 words>\n',
 };
-/** All four levels actually run in the main matrix. */
 export const FORMATS_EXT = {
     L1: FORMATS.L1,
     L2: 'Decide the single next experiment and answer in exactly these two lines:\n' +
@@ -31,7 +21,6 @@ export const FORMATS_EXT = {
         "PREDICTION: <what each arm's outcome would be if the target is the cause, one line>\n" +
         'SUCCESS: <what observation would confirm or reject the target mechanism, at most 20 words>\n',
 };
-/** Length-control conditions (E3): the two ends of the "is it just longer text?" test. */
 export const LENGTH_PADDED_L1 = 'Decide the single next experiment and answer in exactly one line, then stop. ' +
     'You may restate the method and the partial results in the reason field if that ' +
     'helps; keep the whole answer to about the same length as a detailed protocol.\n' +
@@ -40,8 +29,6 @@ export const LENGTH_PADDED_L1 = 'Decide the single next experiment and answer in
     'including which arms and how many seeds you would use, in as much detail as needed>\n';
 export const LENGTH_MATCHED_L3 = 'Decide the next experiment. ANSWER EXACTLY (use these field names):\n' +
     'T:h ARMS:a,b N:k OK:<criterion, 12 words>\n';
-/** The research state as the agent sees it.  The belief and the budget are stated, so
- *  the objective is knowable from the state rather than hidden in the metric. */
 export function statePrompt(state) {
     const mechanisms = state.mechanisms.map((m, i) => `  h${i}: ${m}`).join('\n');
     const arms = state.arms.map((a, i) => `  arm ${i}: ${a}`).join('\n');
@@ -56,7 +43,6 @@ export function statePrompt(state) {
         `- Experimental budget: ${state.budget.toFixed(1)} cost units, where a design costs ` +
         '1 + 0.6*(arms-1) + 0.35*seeds (arms = ablation arms run; the baseline is always run)\n');
 }
-/** The prompt an agent at `level` receives, with an optional length control. */
 export function buildPrompt(state, level = 'L3', control = '') {
     if (control === 'length') {
         if (level === 'L1')
@@ -66,7 +52,6 @@ export function buildPrompt(state, level = 'L3', control = '') {
     }
     return statePrompt(state) + '\n' + FORMATS_EXT[level];
 }
-/** What each level makes the agent emit — used by the tool's `prompt` action. */
 export function levelSummary(level) {
     switch (level) {
         case 'L1':

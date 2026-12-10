@@ -284,7 +284,6 @@ window.__ModuleLoader__.load({
 		  "settings.editor.confirmSkill": "Restore all sections of “{skill}”? This capability’s customizations will be deleted.",
 		  "community.title": "ConvFusion.com",
 		  "community.entry.label": "ConvFusion.com",
-		  // Tooltip of the top brand entry (icon + label); entry name and settings-page title stay separate keys
 		  "community.button.title": "Open ConvFusion.com (account · research network)",
 		  "community.notice.published": "{title} · state v{version}",
 		  "community.notice.tokens": "{tokens} Token",
@@ -292,8 +291,6 @@ window.__ModuleLoader__.load({
 		  "community.notice.oversize": "{count} too large to upload",
 		  "community.notice.renameFailed": "⚠️ Name or price not updated: {reason}",
 		  "community.publish.title": "Publish {title}",
-		  // The dialog head carries the **name being published** (the work's own name); when it
-		  // differs from the local workspace name, say which workspace this is.
 		  "community.publish.workspaceHint": "Local workspace: {workspace}",
 		  "community.publish.cost": "Costs {tokens} Token : ConvFusion.com",
 		  "community.publish.costUnknown": "Cost unknown",
@@ -355,16 +352,11 @@ window.__ModuleLoader__.load({
 		  "upload.reason.large-files": "Single files ≥10 MB: not uploaded by default; select if genuinely useful",
 		  "upload.reason.others": "Unclassified files: not uploaded by default",
 		  "community.action.seekMentor": "Find an online mentor",
-		  // ── Topic mode (v0.6.0): the publish entry collapses to ONE button per role ──
-		  // researcher → "Find an online mentor"; mentor → "Find top students" (+ the other
-		  // direction in the dropdown); published → "Update research". A work belongs to exactly
-		  // one direction, so there is never more than one publish entry per row.
 		  "community.action.seekStudent": "Find top students",
 		  "community.tip.morePublish": "More publishing options (the other direction)",
 		  "community.tip.republish": "Update this work in the network (direction unchanged: a work posted to find a mentor).",
 		  "community.tip.republishTopic": "Update this topic in the network (direction unchanged: a topic posted to recruit students).",
 		  "community.tip.publishTopic": "Publish this topic to ConvFusion.com so students can discover it and bid to join. Research methods are never uploaded.",
-		  // Student-side actions (rows in "Joinable")
 		  "community.action.bid": "Bid",
 		  "community.action.viewStudent": "Student",
 		  "community.tip.bid": "Bid on this topic (free; the deposit is only frozen if the mentor accepts)",
@@ -380,15 +372,11 @@ window.__ModuleLoader__.load({
 		  "community.tab.account": "Account",
 		  "community.tab.signIn": "Sign in",
 		  "community.tab.server": "Server",
-		  // The account card is collapsed by default: it keeps only "who + how many Tokens left".
-		  // The chevron is the only hint, so the tooltip says what expanding gives you.
 		  "community.tip.expand": "Show account and server settings",
 		  "community.tip.collapse": "Hide account and server settings",
-		  // Dashboard tiles on the Account tab (Token / storage / projects)
 		  "community.dash.token": "Token balance",
 		  "community.dash.tokenFrozen": "{frozen} frozen",
 		  "community.dash.tokenTotal": "{total} in total",
-		  // v0.6.3: the two pools are reported separately — only the funded pool can pay a mentor
 		  "community.dash.tokenPools": "Funded {funded} · Grant {grant}",
 		  "community.dash.tokenPoolsFrozen": "Funded {funded} · Grant {grant} · Frozen {frozen}",
 		  "community.dash.storage": "Storage",
@@ -413,20 +401,16 @@ window.__ModuleLoader__.load({
 		  "community.storagePurchase.startNew": "Start a new purchase",
 		  "community.dash.projects": "Published projects",
 		  "community.dash.projectsSub": "Tier {tier} · next publish {cost} Token",
-		  // Unavailable is stated as "unknown": 0 asserts "indeed none", which is not the same thing
 		  "community.dash.unknown": "Unknown",
 		  "community.work.title": "Research work",
 		  "community.work.byAuthor": "by {name}",
 		  "community.tab.mine": "Mine",
 		  "community.tab.mentor": "Can mentor",
-		  // "Joinable" = topics published by mentors (student view). A researcher only sees
-		  // Mine / Joinable / Mentorship; a mentor sees all four.
 		  "community.tab.joinable": "Joinable",
 		  "community.tab.mentorship": "Mentorship",
 		  "community.login.keyLabel": "Sign in with API key",
 		  "community.server.address": "Server address",
 		  "community.server.title": "Leave empty to follow the environment config (this environment defaults to {url}); addresses containing /api or /docs are normalized automatically.",
-		  // The shortcut icon buttons next to the address field (tooltip = "<label> · <url>")
 		  "community.server.presetDev": "Dev server",
 		  "community.server.presetProd": "Internet server",
 		  "community.server.inviteCode": "Invitation code",
@@ -445,12 +429,8 @@ window.__ModuleLoader__.load({
 		  "community.badge.registryUnavailable": "Registry unavailable",
 		  "community.badge.signInRequired": "Sign-in required",
 		  "community.badge.addressChanged": "Address not saved",
-		  // Two disclosure levels, named for what the reader is doing:
-		  //   Overview = topic + work note, free, to judge relevance;
-		  //   Details  = motivation / core idea / hypothesis / method / evidence / open problems, 1 Token.
 		  "community.action.summary": "Overview",
 		  "community.action.collapse": "Collapse",
-		  // The button carries only the action; price/state goes in the badge after it
 		  "community.action.brief": "Details",
 		  "community.briefState.cost": "1 Token",
 		  "community.briefState.paid": "Paid",
@@ -476,24 +456,15 @@ window.__ModuleLoader__.load({
 		  "community.tip.briefDisabled": "Sign in to read the details",
 		  "community.tip.briefCost": "Go deeper: motivation / core idea / hypothesis / method / evidence / open problems (1 Token on first read; you can offer mentorship afterwards)",
 		  "community.tip.briefUnlocked": "Unlocked: re-reading this one is free, and you can offer mentorship",
-		  // ── Mentorship (third tab) ─────────────────────────────────────────
-		  // Proposal dialog (mentor side; offering is free, the dialog is the confirmation)
 		  "community.mentor.proposeTitle": "Offer mentorship",
 		  "community.mentor.proposeFree": "Free to offer",
 		  "community.mentor.proposeDone": "Offered; waiting for their response.",
-		  // The student side of the same dialog (bid on a mentor-published topic): same logic,
-		  // but it must say plainly that the deposit frozen on acceptance is **theirs**.
 		  "community.mentor.bidTitle": "Bid to join",
 		  "community.mentor.bidNote": "A {percent}% deposit ({deposit} Token) is frozen from your account when the mentor accepts, both sides confirm the success condition, and the remaining {success} Token is paid once the outcome is verified.",
 		  "community.mentor.bidDone": "Bid placed; waiting for the mentor’s response.",
-		  // The mentor only sets the total: the deposit ratio is platform policy
 		  "community.mentor.feeTotal": "Total fee",
 		  "community.mentor.feeNote": "A {percent}% deposit ({deposit} Token) is frozen on acceptance, the other side confirms the success condition, and the remaining {success} Token is paid once the outcome is verified.",
 		  "community.mentor.feeInvalid": "Enter a positive integer for the total fee.",
-		  // Success condition + paper level (v0.6.3: the level IS the price).
-		  // The condition is chosen in the dialog; a publication condition must name a level
-		  // (the server answers 400 without one), and the level → amount mapping lives on the
-		  // server (fee-suggestion) — the client only forwards the level.
 		  "community.mentor.conditionLabel": "Success condition",
 		  "community.mentor.levelLabel": "Paper level",
 		  "community.mentor.levelNone": "Select level",
@@ -505,8 +476,6 @@ window.__ModuleLoader__.load({
 		  "community.tip.propose": "Offer to mentor this work (free; the deposit is only frozen if they accept)",
 		  "community.tip.proposed": "Already offered: this request is awaiting their response",
 		  "community.mentor.profileTitle": "Mentor profile",
-		  // In the mentor-topic direction the person being judged is the **mentor**, and the
-		  // party they look at is the bidding student — same structure, different wording.
 		  "community.mentor.profileTitleResearcher": "Student profile",
 		  "community.mentor.profileEmpty": "This mentor has not filled in a research profile yet.",
 		  "community.mentor.profileEmptyResearcher": "This student has not filled in a research profile yet.",
@@ -521,12 +490,10 @@ window.__ModuleLoader__.load({
 		  "community.mentor.untitledProject": "Untitled project",
 		  "community.mentor.mentorIs": "Mentor: {name}",
 		  "community.mentor.researcherIs": "Student: {name}",
-		  // The Mentorship tab keeps only status + fee numbers
 		  "community.work.askingPrice": "Asking {tokens}",
 		  "community.work.budget": "Budget {tokens}",
 		  "community.mentor.askingVsOffer": "Asking {asking} / offer {offer} Tokens",
 		  "community.mentor.feeText": "{total} Token (deposit {deposit} · success {success})",
-		  // After acceptance, mentors see their own guidance progress in both directions.
 		  "community.mentor.progress.awaitingMentor": "Awaiting guidance",
 		  "community.mentor.progress.mentorGuided": "Mentor has given guidance",
 		  "community.mentor.progress.iToGuide": "Guidance pending",
@@ -535,8 +502,6 @@ window.__ModuleLoader__.load({
 		  "community.mentor.progress.iDelivered": "I have delivered",
 		  "community.mentor.progress.awaitingStudent": "Waiting for the student to deliver",
 		  "community.mentor.progress.studentDelivered": "Student has delivered",
-		  // The watermark is on the **owner** side, so only the party that downloads that side
-		  // (the non-owner) sees these — hence "the other side", not "the student".
 		  "community.mentor.peerNeverDownloaded": "This workspace has not been downloaded yet — download it first.",
 		  "community.mentor.peerUpdated": "The other side updated files — re-download.",
 		  "community.mentor.peerDeleted": "The other side deleted files — re-download.",
@@ -554,8 +519,6 @@ window.__ModuleLoader__.load({
 		  "community.mentor.badgeDone": "Done",
 		  "community.mentor.badgeFailed": "Failed",
 		  "community.mentor.acceptDone": "Mentorship accepted; {deposit} Token deposit frozen.",
-		  // Direction B: the acceptor is the mentor and the deposit frozen is the **student's**
-		  // (neither the receipt nor the 402 may read as "your balance is too low").
 		  "community.mentor.acceptDoneOther": "Accepted; the student’s {deposit} Token deposit is frozen.",
 		  "community.mentor.acceptNoTokens": "Fewer than {deposit} Tokens in the funded pool (grant Tokens cannot pay a mentor). Please contact an administrator to issue Tokens during the trial phase.",
 		  "community.mentor.acceptNoTokensOther": "The student has fewer than {deposit} Tokens in the funded pool — cannot accept; ask them to contact an administrator.",
@@ -568,12 +531,8 @@ window.__ModuleLoader__.load({
 		  "community.mentor.acceptFreezeNote": "Accepting freezes a {deposit} Token deposit (still yours, just unavailable).",
 		  "community.mentor.acceptFreezeNoteOther": "Accepting freezes a {deposit} Token deposit from the student’s account; it fails if the student’s funded pool is short.",
 		  "community.mentor.acceptBalance": "Available balance: {balance} Token",
-		  // The deposit can only be frozen from the **funded** pool; when that is known, report
-		  // only it instead of a total that would mislead.
 		  "community.mentor.acceptPools": "Funded {funded} Token · grant {grant} Token (grant cannot pay a mentor)",
 		  "community.mentor.acceptFundedOnly": "Funded {funded} Token",
-		  // Blocked before the confirm click, with the actionable next step (self-service top-up
-		  // is not open yet, so an administrator has to issue Tokens).
 		  "community.mentor.acceptNoFunded": "The funded pool holds only {funded} Token, short of the {deposit} Token deposit (the {grant} grant Token cannot pay a mentor). Please contact an administrator to issue Tokens during the trial phase.",
 		  "community.exchange.downloadTitle": "Download into a workspace",
 		  "community.exchange.sizeBadge": "{files} files · {size}",
@@ -583,7 +542,6 @@ window.__ModuleLoader__.load({
 		  "community.exchange.downloadingBtn": "Downloading…",
 		  "community.exchange.noWorkspaces": "No DSH workspace available (create one in DSH first).",
 		  "community.exchange.downloadDone": "Saved {name} into {dir}.",
-		  // Download target validation (protocol 23): is this workspace **the same research**?
 		  "community.exchange.matchingDestinations": "Matching research workspaces",
 		  "community.exchange.noMatchingDestination": "No confirmed match. Choose where to save the download.",
 		  "community.exchange.otherDestinations": "Choose another save location",
@@ -611,10 +569,6 @@ window.__ModuleLoader__.load({
 		  "community.exchange.ws.conflictWarn": "⚠️ The in-workspace marker and the local record contradict each other, so sameness is unconfirmed. The merge prompt makes DSH survey read-only, state a judgement, and wait for your confirmation.",
 		  "community.exchange.ws.unverifiableWarn": "⚠️ The server provided no research identity, so sameness cannot be verified. The merge prompt makes DSH survey read-only, state a judgement, and wait for your confirmation.",
 		  "community.exchange.ws.missingWarn": "⚠️ This workspace directory is not present right now (e.g. an unmounted volume); downloading will create it.",
-		  // After downloading: the plugin **only builds the prompt**; the agent follows it.
-		  // new → extract as a new root · **same → merge** · **other → back up the existing root (move, never
-		  // delete), then extract as a new one**. Unreadable / missing identity → survey, state a judgement,
-		  // wait for confirmation, then act on the matching branch. Two steps either way.
 		  "community.merge.title": "Sync command",
 		  "community.merge.hint": "Just send it: the agent loads the sync skill first — step 1 is a read-only survey whose report it stops at, and only after your confirmation does it touch files. Same research → merge (new files from both sides, never overwrite); another research → back up the existing root first, then extract the new one.",
 		  "community.merge.fill": "Fill the input box",
@@ -630,7 +584,6 @@ window.__ModuleLoader__.load({
 		  "community.merge.plan.other": "This workspace currently holds another research (identity differs): step 2 first backs up the whole existing research root (moves it, never deletes) and then extracts the download as a new research root. The backup stays in place — nothing is lost.",
 		  "community.merge.plan.unknown": "This workspace has research but its identity cannot be read, so sameness cannot be decided automatically: in the survey, compare both sides' project.md / research-state.md topics and questions, state whether they are the same research and why, and wait for my confirmation before acting on either branch.",
 		  "community.merge.plan.unverifiable": "The server provided no research identity, so sameness cannot be decided automatically: in the survey, compare both sides' project.md / research-state.md topics and questions, state your judgement and its basis, and wait for my confirmation before acting on either branch.",
-		  // Upload = hand back *my copy of the workspace* (the mentor kept working inside the student's workspace/)
 		  "community.exchange.uploadTitle": "Upload research progress",
 		  "community.exchange.workspaceLabel": "Workspace",
 		  "community.exchange.workspacePlaceholder": "Choose a workspace to hand back…",
@@ -651,7 +604,6 @@ window.__ModuleLoader__.load({
 		  "community.hint.mentorSignIn": "Sign in to send or accept mentorship requests.",
 		  "community.hint.mentorEmpty": "No mentorship requests yet — offer one under Can mentor, or bid under Joinable.",
 		  "community.error.readMentor": "Failed to load mentorship requests.",
-		  // Charged-action confirmation: clicking Brief only opens this dialog; the request (and the charge) happens on confirm
 		  "community.briefConfirm.title": "Reading the details costs Tokens",
 		  "community.briefConfirm.scope": "Includes: motivation / core idea / hypothesis / method overview / key evidence / open problems",
 		  "community.briefConfirm.cost": "First read costs 1 Token (free for your own research)",
@@ -660,10 +612,6 @@ window.__ModuleLoader__.load({
 		  "community.briefConfirm.idempotent": "Re-opening the same research does not charge again",
 		  "community.briefConfirm.confirm": "Confirm",
 		  "community.tip.balance": "Click to view the balance and renewal",
-		  // ── Token balance dialog + recharge application (2026-09 user request) ──
-		  // v0.6.3: the balance has **two pools** — only the funded pool can pay a mentor or be
-		  // withdrawn; grant Tokens only buy platform-hosted services. Reporting a single
-		  // "available" number would send users into a 402 they cannot explain.
 		  "community.token.dialogTitle": "Token balance",
 		  "community.token.available": "Available",
 		  "community.token.frozen": "Frozen",
@@ -701,8 +649,6 @@ window.__ModuleLoader__.load({
 		  "community.hint.mismatchProduction": "This is the production environment but the address points at localhost — you are most likely connected to a development server on this machine.",
 		  "community.hint.mismatchDevelopment": "This is the development environment but the address points at the live server — acting on live data from a development machine is risky; please confirm this is intended.",
 		  "community.hint.sampleFootnote": "Sample data; sign in to browse and act on research work from the network.",
-		  // "Can mentor" is hidden entirely without the mentor role (v0.6.0), so the
-		  // "mentor role required" note and its badge are gone with it.
 		  "community.hint.noJoinable": "No mentor-published topics yet.",
 		  "community.hint.registryUnavailable": "This DSH instance does not provide the workspace registry.",
 		  "community.hint.loading": "Loading…",
@@ -783,7 +729,6 @@ window.__ModuleLoader__.load({
 		  "workbench.connection.loading": "Connecting to ConvFusion…",
 		  "workbench.connection.failed": "Could not open ConvFusion",
 		  "workbench.connection.retry": "Reopen ConvFusion in Codex or use the local link returned by the tool.",
-		  // Session-tab copy: carry the percentage when one is known
 		  "progress.tab.label": "Progress {percent}",
 		  "progress.summary": "Maturity conversion {percent}",
 		  "progress.currentStage": " · Current stage: {stage}",
@@ -862,10 +807,8 @@ window.__ModuleLoader__.load({
 		  "progress.count.settled": "{count} confirmed",
 		  "progress.count.supported": "{count} supported by evidence",
 		  "progress.count.ready": "{count} executable",
-		  // 多研究工作：工作区同时跑多篇论文时，面板顶部用 tab 切换（一个工作 = 一篇论文）
 		  "progress.works.overview": "Overview",
 		  "progress.works.active": "active paper",
-		  // 总览 tab 的多工作汇总（v2）：逐工作一行 + 合计；括号里的子集含义放悬停提示
 		  "progress.works.section.aggregate": "All research works",
 		  "progress.works.col.work": "Work",
 		  "progress.works.col.maturity": "Maturity",
@@ -915,7 +858,6 @@ window.__ModuleLoader__.load({
 		  "maturity.level.Emerging": "Emerging",
 		  "maturity.level.Strong": "Strong",
 		  "maturity.level.Established": "Established",
-		  // 论文成熟度维度（每个研究工作自己的 9 个维度，与 Research State 的 6 个不同）
 		  "maturity.paper.Problem": "Problem",
 		  "maturity.paper.Literature": "Literature",
 		  "maturity.paper.Innovation": "Innovation",
@@ -1198,7 +1140,6 @@ window.__ModuleLoader__.load({
 		  "settings.editor.confirmSkill": "恢复「{skill}」的全部章节？该能力的定制会被删除。",
 		  "community.title": "ConvFusion.com",
 		  "community.entry.label": "科V社区",
-		  // 顶部品牌入口（图标 + 科V社区）的悬浮说明：入口名与设置页标题**故意分开**
 		  "community.button.title": "打开科V社区（账号 · 研究网络）",
 		  "community.notice.published": "{title} · 研究状态 v{version}",
 		  "community.notice.tokens": "{tokens} Token",
@@ -1206,7 +1147,6 @@ window.__ModuleLoader__.load({
 		  "community.notice.oversize": "{count} 个超大未传",
 		  "community.notice.renameFailed": "⚠️ 名称或价格未更新：{reason}",
 		  "community.publish.title": "发布 {title}",
-		  // 对话框标题里是**要发布的名字**（这项工作自己的名字）；与本机工作区名不同时指认一下
 		  "community.publish.workspaceHint": "本机工作区：{workspace}",
 		  "community.publish.cost": "花费 {tokens} Token : ConvFusion.com",
 		  "community.publish.costUnknown": "成本未知",
@@ -1239,7 +1179,6 @@ window.__ModuleLoader__.load({
 		  "community.action.cancel": "取消",
 		  "community.action.close": "关闭",
 		  "community.action.viewMentor": "导师",
-		  // 列表行的标签压到最短：一行要塞下"导师 + 接受 + ▾"，字长了会把左侧信息挤掉
 		  "community.action.accept": "接受",
 		  "community.action.propose": "发起指导",
 		  "community.action.download": "下载",
@@ -1269,16 +1208,11 @@ window.__ModuleLoader__.load({
 		  "upload.reason.large-files": "单个文件 ≥10 MB：默认不上传，确认有用再勾选",
 		  "upload.reason.others": "未归类的文件：默认不上传",
 		  "community.action.seekMentor": "寻找线上导师",
-		  // ── 出题模式（v0.6.0）：发布入口**按角色收敛成一个按钮** ──────────────
-		  // 研究者 → 寻找线上导师；导师 → 寻找优秀学生（+ 下拉里的"另一个方向"）；
-		  // 已发布 → 更新研究工作。一个研究工作只属于一个方向，所以永远只有一个发布入口。
-		  // 三个按钮的中文都取 6 个字，宽度另有固定常量保证一致（settings.tsx）。
 		  "community.action.seekStudent": "寻找优秀学生",
 		  "community.tip.morePublish": "更多发布方式（另一个方向）",
 		  "community.tip.republish": "更新这项工作在网络里的研究进展（研究方向不变：学生发布工作 → 找导师）。",
 		  "community.tip.republishTopic": "更新这项选题在网络里的内容（研究方向不变：导师出题 → 招学生）。",
 		  "community.tip.publishTopic": "把这项选题发布到 ConvFusion.com，让学生能发现并出价加入。研究方法不会被上传。",
-		  // 学生侧的动作（【可加入】列表行）
 		  "community.action.bid": "出价",
 		  "community.action.viewStudent": "学生",
 		  "community.tip.bid": "向这个选题出价（免费，导师接受后才冻结押金）",
@@ -1294,15 +1228,11 @@ window.__ModuleLoader__.load({
 		  "community.tab.account": "账号",
 		  "community.tab.signIn": "登录",
 		  "community.tab.server": "服务器设置",
-		  // 用户信息卡**默认折叠**：折叠时只留"是谁 + 还剩多少 Token"（2026-10 用户要求），
-		  // 展开才是账号 / 服务器设置。箭头是唯一提示，所以悬浮说明要写清"点开有什么"。
 		  "community.tip.expand": "展开账号与服务器设置",
 		  "community.tip.collapse": "收起账号与服务器设置",
-		  // 【账号】的仪表板小图（Token / 存储 / 项目）—— 三块同规格，标题都取短词
 		  "community.dash.token": "Token 余额",
 		  "community.dash.tokenFrozen": "冻结 {frozen}",
 		  "community.dash.tokenTotal": "合计 {total}",
-		  // v0.6.3：两池分开报 —— 只有资金池能付给导师（赠送额度只能买平台自营服务）
 		  "community.dash.tokenPools": "资金池 {funded} · 赠送 {grant}",
 		  "community.dash.tokenPoolsFrozen": "资金池 {funded} · 赠送 {grant} · 冻结 {frozen}",
 		  "community.dash.storage": "存储空间",
@@ -1327,25 +1257,19 @@ window.__ModuleLoader__.load({
 		  "community.storagePurchase.startNew": "发起新购买",
 		  "community.dash.projects": "已发布项目",
 		  "community.dash.projectsSub": "等级 {tier} · 下次发布 {cost} Token",
-		  // 读不到就照实说"未知"：0 是断言"确实没有"，与"还没读到 / 服务器没答"不是一回事
 		  "community.dash.unknown": "未知",
 		  "community.work.title": "研究工作",
-		  // 【可指导】列表行上的作者（服务器 owner 投影；旧服务器无此字段则不显示）
 		  "community.work.byAuthor": "作者 {name}",
 		  "community.tab.mine": "我的",
 		  "community.tab.mentor": "可指导",
-		  // 【可加入】= 导师发布的选题（学生视角）。研究者只看得到 我的/可加入/指导中，
-		  // 导师四个都看得到（2026-10 用户拍板）。
 		  "community.tab.joinable": "可加入",
 		  "community.tab.mentorship": "指导中",
 		  "community.login.keyLabel": "API Key 登录",
 		  "community.server.address": "服务器地址",
 		  "community.server.title": "留空 = 跟随环境配置（本环境默认 {url}）；带 /api 或 /docs 的地址会自动归一。",
-		  // 地址框右边的快捷图标按钮（悬停提示 = "<名称> · <完整地址>"）
 		  "community.server.presetDev": "开发服务器",
 		  "community.server.presetProd": "互联网服务器",
 		  "community.server.inviteCode": "邀请码",
-		  // 快捷按钮的连通性探测（颜色是答案，文字只在悬浮提示里出现）
 		  "community.server.probing": "正在测试连接…",
 		  "community.server.probeOk": "连接正常",
 		  "community.server.probeFail": "连接失败",
@@ -1361,13 +1285,8 @@ window.__ModuleLoader__.load({
 		  "community.badge.registryUnavailable": "注册表不可用",
 		  "community.badge.signInRequired": "需要登录",
 		  "community.badge.addressChanged": "地址未保存",
-		  // 两级披露的界面术语（对齐业务：先免费判断相关性，再付费深入了解）：
-		  //   概览 = 研究主题 + 工作说明，任何人都能看，用来判断"跟不跟我相关"；
-		  //   详情 = 动机 / 核心想法 / 假设 / 方法概览 / 关键证据 / 待解问题，1 Token。
-		  //   注意：面板里的字段标签仍是 `community.detail.summary`（那是接口字段名，不跟着改）。
 		  "community.action.summary": "概览",
 		  "community.action.collapse": "收起",
-		  // 按钮只写动作名，价格/状态交给后面的角标（两种状态要一样宽）
 		  "community.action.brief": "详情",
 		  "community.briefState.cost": "1 Token",
 		  "community.briefState.paid": "已支付",
@@ -1391,29 +1310,17 @@ window.__ModuleLoader__.load({
 		  "community.action.applyInviteTip": "在浏览器打开服务器首页，向管理员申请邀请码",
 		  "community.tip.summary": "免费：研究主题与工作说明，先看是否与你相关",
 		  "community.tip.briefDisabled": "登录后可查看详情",
-		  // 详情按钮的 tooltip 顺带说明"读后可发起指导"：发起按钮在读过详情之后才出现，
-		  // 不说一句的话这个入口就没人找得到（零版面成本的提示位）。
 		  "community.tip.briefCost": "深入了解：动机 / 核心想法 / 假设 / 方法 / 证据 / 待解问题（首次读取 1 Token；读后可发起指导）",
 		  "community.tip.briefUnlocked": "已解锁：这一项重读不再扣费，可直接发起指导",
-		  // ── 指导关系（第三个 Tab「指导中」）────────────────────────────────
-		  // 商业闭环：导师发起提案 → 研究者接受（**冻结押金**）→ 建立研究关系 → 导师可读完整状态。
-		  // 发起提案对话框（导师视角；发起免费，对话框即确认）
 		  "community.mentor.proposeTitle": "发起指导申请",
 		  "community.mentor.proposeFree": "发起免费",
 		  "community.mentor.proposeDone": "已发起，等待对方响应。",
-		  // 学生侧的同一个对话框（【可加入】点【出价】）—— 逻辑一样，只是要写清
-		  // "冻结的是**你**的押金"：两个方向都是学生出钱，但出价的人不同。
 		  "community.mentor.bidTitle": "出价加入",
 		  "community.mentor.bidNote": "押金 {percent}%（{deposit} Token）将在导师接受时从你的账户冻结，成功条件由双方确认，其余 {success} Token 于成果验证后支付。",
 		  "community.mentor.bidDone": "已出价，等待导师响应。",
-		  // 导师侧只填总费用：押金比例由平台定（界面按平台建议算比例，不写死 20%）
 		  "community.mentor.feeTotal": "总费用",
-		  // 一段话说完"钱怎么分 + 成功条件谁定"：分两行会让对话框多一行高（2026-09 用户微调）
 		  "community.mentor.feeNote": "押金 {percent}%（{deposit} Token）接受时冻结，成功条件由对方确认，其余 {success} Token 成果验证后支付。",
 		  "community.mentor.feeInvalid": "总费用请填正整数。",
-		  // ── 成功条件 + 论文等级（v0.6.3：价格 = 等级）────────────────────────
-		  // 条件由用户在对话框里选；论文类两种条件**必须**选等级（服务器缺等级直接 400），
-		  // 等级 → 金额由服务器算（fee-suggestion），界面只传等级、不抄价目表。
 		  "community.mentor.conditionLabel": "成功条件",
 		  "community.mentor.levelLabel": "论文等级",
 		  "community.mentor.levelNone": "选择等级",
@@ -1424,9 +1331,7 @@ window.__ModuleLoader__.load({
 		  "community.mentor.levelRequired": "论文类条件必须选等级：等级就是价格。",
 		  "community.tip.propose": "向这项工作发起指导申请（免费，对方接受后才冻结押金）",
 		  "community.tip.proposed": "已经发起过：这条申请正在等待对方响应",
-		  // 导师信息（Profile）：接受之前总得知道要跟谁合作
 		  "community.mentor.profileTitle": "导师信息",
-		  // 方向 B（导师出题）里要判断人的是**导师**，看的是出价学生 —— 同一套结构、换个说法
 		  "community.mentor.profileTitleResearcher": "学生信息",
 		  "community.mentor.profileEmpty": "该导师尚未填写研究简介。",
 		  "community.mentor.profileEmptyResearcher": "该学生尚未填写研究简介。",
@@ -1440,14 +1345,11 @@ window.__ModuleLoader__.load({
 		  "community.hint.detachedWork": "本机当前未打开这项工作（切回它的研究目录后才能更新）",
 		  "community.mentor.untitledProject": "未命名项目",
 		  "community.mentor.mentorIs": "导师：{name}",
-		  // 方向 B 里要判断/确认的对象是出价的学生
 		  "community.mentor.researcherIs": "学生：{name}",
-		  // 「指导中」只留状态 + 费用数字：描述性文字（指导范围 / 成功条件 / 简介 / 机构）全部去掉
 		  "community.work.askingPrice": "导师开价 {tokens}",
 		  "community.work.budget": "预算 {tokens}",
 		  "community.mentor.askingVsOffer": "开价 {asking} / 出价 {offer} Token",
 		  "community.mentor.feeText": "{total} Token（押金 {deposit} · 成功 {success}）",
-		  // 关系建立后，两个方向的导师都看到自己的指导进展。
 		  "community.mentor.progress.awaitingMentor": "等待指导意见",
 		  "community.mentor.progress.mentorGuided": "导师已指导",
 		  "community.mentor.progress.iToGuide": "待我指导",
@@ -1456,8 +1358,6 @@ window.__ModuleLoader__.load({
 		  "community.mentor.progress.iDelivered": "我已交付",
 		  "community.mentor.progress.awaitingStudent": "等待学生交付",
 		  "community.mentor.progress.studentDelivered": "学生已交付",
-		  // 「对方更新了 → 重新下载」的两态（判据：时间戳变大 / 文件数变，见 sync-watermarks.ts）。
-		  // 水位记的是 **owner 侧**，所以只有"下载 owner 侧"的一方（= 非 owner）看得到：措辞用"对方"。
 		  "community.mentor.peerNeverDownloaded": "还没下载过这份工作区，先下载一次",
 		  "community.mentor.peerUpdated": "对方更新了文件，需要重新下载",
 		  "community.mentor.peerDeleted": "对方删除了文件，需要重新下载",
@@ -1475,12 +1375,10 @@ window.__ModuleLoader__.load({
 		  "community.mentor.badgeDone": "已处理",
 		  "community.mentor.badgeFailed": "未完成",
 		  "community.mentor.acceptDone": "已接受指导，冻结押金 {deposit} Token。",
-		  // 方向 B：接受的人是导师，冻的是**学生**的押金（回执与 402 都不能写成"你的余额不足"）
 		  "community.mentor.acceptDoneOther": "已接受，冻结学生的押金 {deposit} Token。",
 		  "community.mentor.acceptNoTokens": "资金池不足 {deposit} Token（赠送额度不能付给导师）。测试阶段请联系管理员发放 Token。",
 		  "community.mentor.acceptNoTokensOther": "学生的资金池不足 {deposit} Token，无法接受；请学生联系管理员发放 Token。",
 		  "community.mentor.rejectDone": "已拒绝这次申请。",
-		  // 接受指导的确认框（押金冻结 = 真正动 Token，不能点击即生效）
 		  "community.mentor.acceptConfirmTitle": "接受指导会冻结押金",
 		  "community.mentor.acceptConfirmTitleOther": "接受会冻结学生的押金",
 		  "community.mentor.acceptConfirmBadge": "冻结 {deposit} Token",
@@ -1489,14 +1387,9 @@ window.__ModuleLoader__.load({
 		  "community.mentor.acceptFreezeNote": "接受后冻结押金 {deposit} Token（仍是你的，只是暂不可用）。",
 		  "community.mentor.acceptFreezeNoteOther": "接受后从学生的账户冻结押金 {deposit} Token；学生的资金池不足时会失败。",
 		  "community.mentor.acceptBalance": "当前可用余额：{balance} Token",
-		  // 押金只能从**资金池**冻结（赠送额度不能付给导师）：有资金池就只报它，别报总数误导
 		  "community.mentor.acceptPools": "资金池 {funded} Token · 赠送 {grant} Token（赠送不能付给导师）",
 		  "community.mentor.acceptFundedOnly": "资金池 {funded} Token",
-		  // 资金池不够 → 点【确认接受】**之前**就拦住，并给出可行动作（自助付费尚未开通）
 		  "community.mentor.acceptNoFunded": "资金池只有 {funded} Token，不够冻结押金 {deposit}（赠送额度 {grant} 不能付给导师）。测试阶段请联系管理员发放 Token。",
-		  // 指导闭环的文件交换（关系建立之后）
-		  // 下载 = 把服务器上的工作区快照 **只当成一个 ZIP 存下来**，写进用户选的 DSH 工作区
-		  // （不走浏览器默认下载，也不输地址；解压与整理交给用户自己处理）
 		  "community.exchange.downloadTitle": "下载到工作区",
 		  "community.exchange.matchingDestinations": "与这项研究匹配的工作区",
 		  "community.exchange.noMatchingDestination": "没有已确认匹配的工作区，请选择保存位置。",
@@ -1508,14 +1401,10 @@ window.__ModuleLoader__.load({
 		  "community.exchange.sizeBadge": "{files} 个文件 · {size}",
 		  "community.exchange.zipOnly": "只将 ZIP 保存到所选文件夹，不会自动解压。",
 		  "community.exchange.destHint": "预计保存到：{dest}",
-		  // 下载中：分母是**解压后**的合计（服务器发的是压缩 ZIP），所以写「≈」
 		  "community.exchange.downloading": "已下载 {done} / ≈{total}",
 		  "community.exchange.downloadingBtn": "下载中…",
 		  "community.exchange.noWorkspaces": "没有可用的 DSH 工作区（先在 DSH 里建一个）。",
 		  "community.exchange.downloadDone": "已保存 {name} 到 {dir}。",
-		  // ── 【下载】的目标工作区校验（协议 23）：这个工作区是不是**同一项研究** ──────────
-		  // 判据是服务器给的 workspace_id（全局唯一、跨项目生命周期不变）；本地这一半见
-		  // research/work-identity.ts。没有状态徽章的旧宿主 = 不显示这一块（不假装校验过）。
 		  "community.exchange.ws.new": "新工作区",
 		  "community.exchange.ws.newHint": "还没有研究工作区；下载后按新建处理",
 		  "community.exchange.ws.same": "同一项研究",
@@ -1536,11 +1425,6 @@ window.__ModuleLoader__.load({
 		  "community.exchange.ws.conflictWarn": "⚠️ 这个工作区里的标记与本地记录互相矛盾，无法确认是不是同一项研究。整合提示词会让 DSH 先只读盘查、给出判断，等你确认后才动文件。",
 		  "community.exchange.ws.unverifiableWarn": "⚠️ 服务器没有提供研究标识，无法校验是不是同一项研究。整合提示词会让 DSH 先只读盘查、给出判断，等你确认后才动文件。",
 		  "community.exchange.ws.missingWarn": "⚠️ 这个工作区的目录现在不在（例如挂载盘没挂上）；下载会把目录建出来。",
-		  // ── 下载之后的「整合提示词」：插件**只构建提示词**，具体怎么做由 agent 按提示词执行 ──
-		  // 三种情形：还没有研究根 → 解压成新根；**同一项研究 → 融合**；
-		  // **另一项研究 → 先备份现有研究根（移动，不删），再解压成新的研究根**。
-		  // 标识读不到 / 服务器不给 → 先盘查、给出判断，等我确认后按对应的一支执行。
-		  // 两步走：第 1 步只读盘查并报告 → 我确认 → 第 2 步才动文件。
 		  "community.merge.title": "同步命令",
 		  "community.merge.hint": "发送后，agent 会先加载 sync 技能：第 1 步仅做只读盘查并报告，等待你确认后才修改文件。同一项研究将融合两侧内容（不直接覆盖）；另一项研究将先整体备份现有研究根，再解压为新的研究根。",
 		  "community.merge.fill": "填入输入框",
@@ -1556,8 +1440,6 @@ window.__ModuleLoader__.load({
 		  "community.merge.plan.other": "本工作区当前是另一项研究（标识不一致）：第 2 步将先把现有研究根整体备份（移动而非删除），再把下载内容解压为新的研究根。",
 		  "community.merge.plan.unknown": "本工作区已有研究内容，但无法读取标识，不能自动判断是否同一项：请在盘查时对照两侧 project.md 与 research-state.md 的研究主题与问题，给出判断与依据，待确认后再执行。",
 		  "community.merge.plan.unverifiable": "服务器未提供研究工作标识，无法自动判断是否同一项：请在盘查时对照两侧 project.md 与 research-state.md 的研究主题与问题，给出判断与依据，待确认后再执行。",
-		  // 上传 = **回传我这一份工作区**（导师是在学生的 workspace/ 里继续推进研究的）：
-		  // 选工作区 → 勾文件 → 只说清"传什么、多少"，不解释背景
 		  "community.exchange.uploadTitle": "上传研究进展",
 		  "community.exchange.workspaceLabel": "工作区",
 		  "community.exchange.workspacePlaceholder": "选择要回传的工作区…",
@@ -1566,7 +1448,6 @@ window.__ModuleLoader__.load({
 		  "community.exchange.fromHint": "要回传的是：{root}",
 		  "community.exchange.selectWorkspaceFirst": "先选一个工作区，再勾选要回传的文件。",
 		  "community.exchange.noUploadFiles": "这个工作区里没有可回传的文件。",
-		  // 被剔掉的机器产物也要说一句：否则导师会以为"漏了"
 		  "community.exchange.skippedMachine": "已跳过 {count} 个机器生成文件（缓存 / 依赖 / 构建产物 / 备份）。",
 		  "community.exchange.oversizeWarning": "{count} 个文件超过服务器单文件上限（100 MB），会被跳过。",
 		  "community.exchange.uploadSummary": "已选 {files} 个文件 · {size} · {batches} 批",
@@ -1579,7 +1460,6 @@ window.__ModuleLoader__.load({
 		  "community.hint.mentorSignIn": "登录后可发起或接受指导。",
 		  "community.hint.mentorEmpty": "还没有指导申请 —— 在【可指导】里发起，或在【可加入】里出价。",
 		  "community.error.readMentor": "读取指导申请失败。",
-		  // 扣费确认：点【详情】先弹这个对话框，点「确认读取」才真的发请求、才扣费
 		  "community.briefConfirm.title": "查看详情会消耗 Token",
 		  "community.briefConfirm.scope": "包含：动机 / 核心想法 / 假设 / 方法概览 / 关键证据 / 待解问题",
 		  "community.briefConfirm.cost": "首次读取消耗 1 Token（自己的研究免费）",
@@ -1588,9 +1468,6 @@ window.__ModuleLoader__.load({
 		  "community.briefConfirm.idempotent": "同一项研究不会重复扣费",
 		  "community.briefConfirm.confirm": "确认读取",
 		  "community.tip.balance": "点击查看余额与续费",
-		  // ── Token 余额弹窗 + 续费申请（2026-09 用户要求）──
-		  // v0.6.3：余额分**两池** —— 只有资金池能付给导师、能提现；赠送额度只能买平台自营服务。
-		  // 混成一个"可用余额"会让人在点【接受指导】时撞上 402 而完全不明白为什么（数字明明够）。
 		  "community.token.dialogTitle": "Token 余额",
 		  "community.token.available": "可用",
 		  "community.token.frozen": "冻结",
@@ -1614,7 +1491,6 @@ window.__ModuleLoader__.load({
 		  "community.tip.balancePools": "资金池 {funded} · 赠送 {grant}（赠送只能买平台自营服务，不能付给导师）；点击查看余额与续费",
 		  "community.tip.keyPrivacy": "凭据只保存在本机（DSH 设置），不会回传浏览器，也不会写进对话内容。",
 		  "community.tip.envKey": "凭据来自环境变量，请修改环境变量后重启 DSH",
-		  // 只留最短标记：完整解释在 community.tip.balanceDetail 里（悬浮可见）
 		  "community.balance.frozenNote": "（冻 {count}）",
 		  "community.detail.researchQuestion": "研究问题",
 		  "community.detail.summary": "摘要",
@@ -1629,8 +1505,6 @@ window.__ModuleLoader__.load({
 		  "community.hint.mismatchProduction": "当前是生产环境，但地址指向本机 —— 你多半连的是自己电脑上的开发服务器。",
 		  "community.hint.mismatchDevelopment": "当前是开发环境，但地址指向线上服务器 —— 在开发机上操作线上数据有风险，请确认这是你想要的。",
 		  "community.hint.sampleFootnote": "示例数据，登录后可浏览并操作网络上的研究工作。",
-		  // 【可指导】没有导师角色时**不再显示这个 Tab**（v0.6.0 用户要求），所以
-		  // "需要导师角色"那条说明连同它的徽章一起删掉 —— 留着就是没人用的死文案。
 		  "community.hint.noJoinable": "还没有导师发布选题。",
 		  "community.hint.registryUnavailable": "这台 DSH 没有提供工作区注册表。",
 		  "community.hint.loading": "正在读取…",
@@ -1711,7 +1585,6 @@ window.__ModuleLoader__.load({
 		  "workbench.connection.loading": "正在连接 ConvFusion…",
 		  "workbench.connection.failed": "无法打开 ConvFusion",
 		  "workbench.connection.retry": "请在 Codex 中重新打开 ConvFusion，或使用工具返回的本地链接。",
-		  // 会话 Tab 的文案：拿得到百分比就带上（tab 条上一眼能看到进度）
 		  "progress.tab.label": "研究进展 {percent}",
 		  "progress.summary": "成熟度折算 {percent}",
 		  "progress.currentStage": " · 当前阶段 {stage}",
@@ -1790,10 +1663,8 @@ window.__ModuleLoader__.load({
 		  "progress.count.settled": "{count} 已确认",
 		  "progress.count.supported": "{count} 有支撑证据",
 		  "progress.count.ready": "{count} 可执行",
-		  // 多研究工作：工作区同时跑多篇论文时，面板顶部用 tab 切换（一个工作 = 一篇论文）
 		  "progress.works.overview": "总览",
 		  "progress.works.active": "当前激活论文",
-		  // 总览 tab 的多工作汇总（v2）：逐工作一行 + 合计；括号里的子集含义放悬停提示
 		  "progress.works.section.aggregate": "全部研究工作汇总",
 		  "progress.works.col.work": "工作",
 		  "progress.works.col.maturity": "成熟度",
@@ -1843,7 +1714,6 @@ window.__ModuleLoader__.load({
 		  "maturity.level.Emerging": "形成中",
 		  "maturity.level.Strong": "较强",
 		  "maturity.level.Established": "已建立",
-		  // 论文成熟度维度（每个研究工作自己的 9 个维度，与 Research State 的 6 个不同）
 		  "maturity.paper.Problem": "问题",
 		  "maturity.paper.Literature": "文献",
 		  "maturity.paper.Innovation": "创新",
@@ -2458,8 +2328,7 @@ window.__ModuleLoader__.load({
 		    otherSide: iAmOwner ? "mentor" : "owner",
 		    iProposed,
 		    iAmAcceptor: !iProposed,
-		    // 押金永远从**学生**账上冻（服务器不变量，两个方向都一样）——判据是"我是不是学生"，
-		    // **不是** `!iAmOwner`（理由见文件头）。
+		    // 两个方向的押金都从学生账户冻结。
 		    iAmPayer: myRole === "researcher"
 		  };
 		}
@@ -2640,7 +2509,6 @@ window.__ModuleLoader__.load({
 		    background: "var(--dsw-alias-bg-layer-1)",
 		    overflow: "hidden"
 		  },
-		  /** 模态遮罩：四个对话框共用（原先各抄一遍，加第四个时抽出来）。 */
 		  overlay: {
 		    position: "fixed",
 		    inset: 0,
@@ -2687,7 +2555,6 @@ window.__ModuleLoader__.load({
 		  row: { display: "flex", gap: 12, flexWrap: "wrap" },
 		  field: { display: "flex", flexDirection: "column", gap: 5, flex: "1 1 200px", minWidth: 0 },
 		  label: { fontSize: "var(--cf-type-label, 11.5px)", fontWeight: 600, color: "var(--dsw-alias-label-secondary)" },
-		  /** 分区标题（指导中的「我收到的」/「我发起的」）：一行字 + 计数徽章。 */
 		  sectionLabel: {
 		    display: "flex",
 		    alignItems: "center",
@@ -2777,20 +2644,12 @@ window.__ModuleLoader__.load({
 		    cursor: "pointer"
 		  },
 		  mono: { fontFamily: "var(--ds-font-family-code)", fontSize: "var(--cf-type-code, 11.5px)" },
-		  /** 紧凑的一行（登录输入 / 账号信息 / 失败提示共用）：靠 flexWrap 自适应窄宽度。 */
 		  inlineRow: {
 		    display: "flex",
 		    alignItems: "center",
 		    gap: 8,
 		    flexWrap: "wrap"
 		  },
-		  /**
-		   * **主行动按钮**（品牌色描边 + 淡底）：研究工作列表里的【发起指导】用它。
-		   *
-		   * 与 `ghostBtn`（中性描边）不同的理由：它是这一页真正的**商业动作**（把导师关系建起来），
-		   * 和上面一排"看内容"的按钮不是一个层级。配色直接用 Badge brand 的那两个变量，
-		   * 与全站品牌色一致；不做成实心 `primaryBtn`，避免和对话框里的「确认」抢主次。
-		   */
 		  accentBtn: {
 		    padding: "6px 14px",
 		    borderRadius: 8,
@@ -2801,7 +2660,6 @@ window.__ModuleLoader__.load({
 		    fontWeight: 600,
 		    cursor: "pointer"
 		  },
-		  /** 行内输入框：不占满整行（`S.input` 是 100% 宽，这里要压扁）。 */
 		  compactInput: {
 		    width: "auto",
 		    flex: "1 1 150px",
@@ -2813,7 +2671,6 @@ window.__ModuleLoader__.load({
 		    color: "var(--dsw-alias-label-primary)",
 		    fontSize: "var(--cf-type-body, 12px)"
 		  },
-		  /** Token 余额徽章：既是数字也是按钮（点了打开余额弹窗）。 */
 		  tokenBadge: {
 		    display: "inline-flex",
 		    alignItems: "center",
@@ -2829,27 +2686,18 @@ window.__ModuleLoader__.load({
 		    cursor: "pointer",
 		    whiteSpace: "nowrap"
 		  },
-		  /** 余额弹窗里的**一行明细**：左边名目、右边数字（两端对齐）。 */
 		  rowBetween: {
 		    display: "flex",
 		    alignItems: "baseline",
 		    justifyContent: "space-between",
 		    gap: 12
 		  },
-		  /** 余额弹窗里的**数字**：等宽、不换行，三行数字右侧对齐。 */
 		  tokenNum: {
 		    fontSize: 13,
 		    fontWeight: 600,
 		    fontVariantNumeric: "tabular-nums",
 		    whiteSpace: "nowrap"
 		  },
-		  /**
-		   * **图标按钮**：只有符号、没有文字（账号行的【刷新】【登出】用）。
-		   *
-		   * 为什么要有它：这两个动作是**次要操作**，两个字各占 ~45px，加上余额徽章会把
-		   * 账号行挤成两行。图标固定方形（26×26）→ 宽度可预测，行宽不再随文案变。
-		   * 代价是失去可见文案，所以 `title` + `aria-label` 是**必须**的（不可省）。
-		   */
 		  iconBtn: {
 		    display: "inline-flex",
 		    alignItems: "center",
@@ -2865,30 +2713,21 @@ window.__ModuleLoader__.load({
 		    lineHeight: 1,
 		    cursor: "pointer"
 		  },
-		  /** 快捷按钮的**当前生效态**（地址就是这一边）：与 `accentBtn` 同一套品牌色。 */
 		  iconBtnActive: {
 		    border: "1px solid var(--dsw-alias-state-business-primary)",
 		    background: "var(--dsw-alias-state-business-tertiary)",
 		    color: "var(--dsw-alias-state-business-primary)"
 		  },
-		  /**
-		   * 快捷按钮的**连通成功态**：绿色。
-		   *
-		   * 用 `state-success` 那一组变量（与 `Badge tone="success"` 同一套），不自己调色 ——
-		   * 否则"绿"会和页面上其它成功提示不是同一个绿。
-		   */
 		  iconBtnOk: {
 		    border: "1px solid var(--dsw-alias-state-success-primary)",
 		    background: "var(--dsw-alias-state-success-tertiary)",
 		    color: "var(--dsw-alias-state-success-primary)"
 		  },
-		  /** 已登录时的账号名。 */
 		  accountName: {
 		    fontSize: "var(--cf-type-card, 13px)",
 		    fontWeight: 700,
 		    color: "var(--dsw-alias-label-primary)"
 		  },
-		  /** 卡片内部的**小** Tab（账号 / 服务器设置）：比页面级 Tab 更轻。 */
 		  miniTabs: {
 		    display: "inline-flex",
 		    gap: 2,
@@ -2897,7 +2736,6 @@ window.__ModuleLoader__.load({
 		    background: "var(--dsw-alias-bg-layer-2)",
 		    alignSelf: "flex-start"
 		  },
-		  /** 次要入口（"使用邀请码注册"）：看起来是链接，不抢主按钮的注意力。 */
 		  linkBtn: {
 		    padding: "2px 4px",
 		    border: "none",
@@ -2907,14 +2745,6 @@ window.__ModuleLoader__.load({
 		    fontWeight: 600,
 		    cursor: "pointer"
 		  },
-		  /**
-		   * 卡片头的**折叠箭头**（展开时转 90°）。
-		   *
-		   * 折叠与否必须**一眼可见**：只靠"内容多了一段"不够（用户会以为功能没了）。
-		   * 尺寸取 15px（比卡片头的字号大一档）——它是这一行里**唯一**的交互提示，
-		   * 和旁边的徽章同一视觉重量才找得到；用固定宽度让旋转前后标题不动（▸ 转 90° 后
-		   * 字宽会变，不固定的话整行标题会跟着抖一下）。
-		   */
 		  chevron: {
 		    display: "inline-block",
 		    flex: "0 0 auto",
@@ -2925,18 +2755,11 @@ window.__ModuleLoader__.load({
 		    color: "var(--dsw-alias-label-secondary)",
 		    transition: "transform .15s"
 		  },
-		  /**
-		   * 【账号】的仪表板：几块**小图**并排（Token / 存储 / 项目）。
-		   *
-		   * ⚠️ `flexWrap: 'wrap'` 是必需的：会话 Tab 那一列的宽度可以被拖得很窄，
-		   * 三块并排会被各压成一条；换行后每块各自保持可读。
-		   */
 		  dash: {
 		    display: "flex",
 		    flexWrap: "wrap",
 		    gap: 10
 		  },
-		  /** 一块小图：左边图形，右边标题 + 数字（+ 一行注释）。 */
 		  dashTile: {
 		    display: "flex",
 		    alignItems: "center",
@@ -2974,12 +2797,6 @@ window.__ModuleLoader__.load({
 		    overflow: "hidden",
 		    textOverflow: "ellipsis"
 		  },
-		  /**
-		   * 没有"比例"可画的那一块（已发布项目）：一个**圆形数字块**。
-		   *
-		   * 与圆环同尺寸（54×54），所以三块的眼睛落点在同一条线上；不为了凑形状
-		   * 给计数编一个分母（那会画出一张没有意义的饼）。
-		   */
 		  dashStat: {
 		    display: "flex",
 		    alignItems: "center",
@@ -4083,7 +3900,6 @@ window.__ModuleLoader__.load({
 		                    onClick: () => onToggleOpen(node.path),
 		                    style: {
 		                      ...S.linkBtn,
-		                      // `+/−` 用等宽字体 + 固定宽高：开合时不左右跳动，也不依赖旋转动画
 		                      width: 14,
 		                      height: 14,
 		                      lineHeight: "14px",
@@ -5228,8 +5044,6 @@ window.__ModuleLoader__.load({
 		    case "unknown":
 		      return {
 		        label: t("community.exchange.ws.unknown"),
-		        // 冲突（标记与本地记录矛盾）与"压根读不到"要分开说：前者是**两边都有值但不一样**，
-		        // 后者是**没有值**。补救动作也不同（前者该去查那两条记录）。
 		        hint: target.identityConflict ? t("community.exchange.ws.conflictHint") : t("community.exchange.ws.unknownHint"),
 		        tone: "warn"
 		      };
@@ -5275,7 +5089,6 @@ window.__ModuleLoader__.load({
 		  files,
 		  bytes,
 		  busy,
-		  /** 下载中已收到的字节数（宿主如实报告；null = 还没开始/已结束）。 */
 		  received,
 		  totalBytes,
 		  phase,
@@ -6224,7 +6037,6 @@ window.__ModuleLoader__.load({
 		          projectId: target.projectId,
 		          workspaceId: uploadWorkspaceId,
 		          paths: Array.from(uploadSelected),
-		          // 增量比对**自己那一侧**（服务器按"谁写的"分两侧，同名互不覆盖）
 		          source: viewOf(target).mySide
 		        });
 		      } finally {
@@ -6259,7 +6071,6 @@ window.__ModuleLoader__.load({
 		      projectId: p.projectId,
 		      ...downloadNaming(p),
 		      source,
-		      // v23：宿主按它算"当前会话的工作区"（预选 + 决定提示词能不能填）
 		      ...session?.sessionId ? { sessionId: session.sessionId } : {}
 		    });
 		    if (request !== downloadRequest.current || scope !== currentListScope.current) return;
@@ -6623,8 +6434,6 @@ window.__ModuleLoader__.load({
 		    }
 		    const value = res.value;
 		    const bits = [
-		      // 回执用**网络里这次用的名字**：用户点完就知道发出去的名字对不对
-		      // （旧宿主不回 `title` → 退回本机工作区名，不编）
 		      t("community.notice.published", {
 		        title: value.published.title ?? w.title,
 		        version: value.published.version
@@ -7085,10 +6894,7 @@ window.__ModuleLoader__.load({
 		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.chevron, transform: userOpen ? "rotate(90deg)" : "none" }, children: "▸" }),
 		            t("community.title"),
 		            !userOpen ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-		              account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.accountName, flex: "0 0 auto" }, children: account.displayName }) : phase === "ready" ? (
-		                // 未登录：这里给的是"点开能做什么"，所以按提示样式（不是账号名）
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.hint, flex: "0 0 auto" }, children: t("community.tab.signIn") })
-		              ) : null,
+		              account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.accountName, flex: "0 0 auto" }, children: account.displayName }) : phase === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.hint, flex: "0 0 auto" }, children: t("community.tab.signIn") }) : null,
 		              tokens ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
 		                "button",
 		                {
@@ -7139,210 +6945,239 @@ window.__ModuleLoader__.load({
 		            }
 		          }
 		        ),
-		        view === "network" || userTab === "account" ? account ? (
-		          /* 已登录：一行账号 + 右侧操作，没有多余说明文字 */
-		          /*
-		           * 一行放下：账号名 + 邮箱 + 角色·状态 + 余额 + 两个按钮。
-		           *
-		           * ⚠️ 这行是 `flexWrap: 'wrap'` 的（窄了会换行）。所以必须指定**谁让位**：
-		           * 邮箱是唯一可牺牲的元素（自己的邮箱，且悬浮能看到全的），
-		           * 其余（余额徽章、按钮）一律 `flex: 0 0 auto` 不许被压。
-		           * 曾经因为余额徽章里多了「（+30 冻结）」把两个按钮挤到第二行。
-		           */
-		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.inlineRow, children: [
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.accountName, flex: "0 0 auto" }, children: account.displayName }),
+		        view === "network" || userTab === "account" ? account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.inlineRow, children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { ...S.accountName, flex: "0 0 auto" }, children: account.displayName }),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              "span",
+		              {
+		                style: {
+		                  ...S.mono,
+		                  color: "var(--dsw-alias-label-secondary)",
+		                  flex: "0 1 auto",
+		                  minWidth: 0,
+		                  overflow: "hidden",
+		                  textOverflow: "ellipsis",
+		                  whiteSpace: "nowrap"
+		                },
+		                title: account.email,
+		                children: account.email
+		              }
+		            ),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { ...S.hint, flex: "0 0 auto" }, children: [
+		              roleText(t, account.roles),
+		              " · ",
+		              enumText(t, STATUS_LABEL_KEYS, account.status)
+		            ] }),
+		            state?.tokens ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		              "button",
+		              {
+		                type: "button",
+		                className: "cf-token-badge",
+		                style: {
+		                  ...S.tokenBadge,
+		                  flex: "0 0 auto",
+		                  opacity: busy ? 0.55 : 1
+		                },
+		                disabled: busy,
+		                title: state.tokens.funded !== null && state.tokens.grant !== null ? t("community.tip.balancePools", {
+		                  funded: state.tokens.funded,
+		                  grant: state.tokens.grant
+		                }) : state.tokens.frozen > 0 ? t("community.tip.balanceDetail", {
+		                  available: state.tokens.available,
+		                  frozen: state.tokens.frozen
+		                }) : t("community.tip.balance"),
+		                onClick: openTokenDialog,
+		                children: [
+		                  "◎ ",
+		                  state.tokens.available,
+		                  " Token",
+		                  state.tokens.frozen > 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontWeight: 400, opacity: 0.78 }, children: t("community.balance.frozenNote", { count: state.tokens.frozen }) }) : null
+		                ]
+		              }
+		            ) : null,
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { flex: "1 1 auto" } }),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "cf-action-group", children: [
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RefreshIconButton, { t, busy, onClick: () => void verify() }),
 		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
 		                "span",
 		                {
+		                  className: "cf-action-divider",
+		                  "aria-hidden": "true",
 		                  style: {
-		                    ...S.mono,
-		                    color: "var(--dsw-alias-label-secondary)",
-		                    flex: "0 1 auto",
-		                    minWidth: 0,
-		                    overflow: "hidden",
-		                    textOverflow: "ellipsis",
-		                    whiteSpace: "nowrap"
-		                  },
-		                  title: account.email,
-		                  children: account.email
+		                    width: 1,
+		                    height: 16,
+		                    background: "var(--dsw-alias-border-l1)",
+		                    margin: "0 4px",
+		                    flex: "0 0 auto"
+		                  }
 		                }
 		              ),
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { ...S.hint, flex: "0 0 auto" }, children: [
-		                roleText(t, account.roles),
-		                " · ",
-		                enumText(t, STATUS_LABEL_KEYS, account.status)
-		              ] }),
-		              state?.tokens ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
 		                "button",
 		                {
 		                  type: "button",
-		                  className: "cf-token-badge",
+		                  className: "cf-btn-signout",
 		                  style: {
-		                    ...S.tokenBadge,
+		                    display: "inline-flex",
+		                    alignItems: "center",
+		                    gap: 5,
+		                    height: 30,
+		                    padding: "0 9px",
+		                    borderRadius: 8,
+		                    border: "1px solid transparent",
+		                    background: "transparent",
+		                    color: "var(--dsw-alias-label-secondary)",
+		                    fontSize: "var(--cf-type-label, 12.5px)",
+		                    fontWeight: 560,
+		                    lineHeight: 1,
+		                    cursor: busy || fromEnv ? "default" : "pointer",
+		                    whiteSpace: "nowrap",
 		                    flex: "0 0 auto",
-		                    opacity: busy ? 0.55 : 1
+		                    opacity: busy || fromEnv ? 0.48 : 1
 		                  },
-		                  disabled: busy,
-		                  title: state.tokens.funded !== null && state.tokens.grant !== null ? t("community.tip.balancePools", {
-		                    funded: state.tokens.funded,
-		                    grant: state.tokens.grant
-		                  }) : state.tokens.frozen > 0 ? t("community.tip.balanceDetail", {
-		                    available: state.tokens.available,
-		                    frozen: state.tokens.frozen
-		                  }) : t("community.tip.balance"),
-		                  onClick: openTokenDialog,
+		                  disabled: busy || fromEnv,
+		                  title: fromEnv ? t("community.tip.envKey") : t("community.action.signOut"),
+		                  "aria-label": t("community.action.signOut"),
+		                  onClick: () => setSignOutConfirm(true),
 		                  children: [
-		                    "◎ ",
-		                    state.tokens.available,
-		                    " Token",
-		                    state.tokens.frozen > 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontWeight: 400, opacity: 0.78 }, children: t("community.balance.frozenNote", { count: state.tokens.frozen }) }) : null
+		                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                      "svg",
+		                      {
+		                        viewBox: "0 0 16 16",
+		                        width: "14",
+		                        height: "14",
+		                        fill: "none",
+		                        "aria-hidden": "true",
+		                        style: { flex: "0 0 auto" },
+		                        children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                          "path",
+		                          {
+		                            d: "M6.25 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h2.25M10.5 11.25 13.75 8 10.5 4.75M13.5 8H6",
+		                            stroke: "currentColor",
+		                            strokeWidth: "1.45",
+		                            strokeLinecap: "round",
+		                            strokeLinejoin: "round"
+		                          }
+		                        )
+		                      }
+		                    ),
+		                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("community.action.signOut") })
 		                  ]
 		                }
-		              ) : null,
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { flex: "1 1 auto" } }),
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "cf-action-group", children: [
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RefreshIconButton, { t, busy, onClick: () => void verify() }),
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                  "span",
+		              )
+		            ] })
+		          ] }),
+		          !view && emailNotifications,
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-dash", style: S.dash, children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              DashTile,
+		              {
+		                title: t("community.dash.token"),
+		                chart: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(UsageRing, { fraction: tokenFraction }),
+		                value: tokens ? String(tokens.available) : pendingMark,
+		                unit: tokens ? "Token" : null,
+		                sub: tokens ? tokens.funded !== null && tokens.grant !== null ? tokens.frozen > 0 ? t("community.dash.tokenPoolsFrozen", {
+		                  funded: tokens.funded,
+		                  grant: tokens.grant,
+		                  frozen: tokens.frozen
+		                }) : t("community.dash.tokenPools", {
+		                  funded: tokens.funded,
+		                  grant: tokens.grant
+		                }) : tokens.frozen > 0 ? t("community.dash.tokenFrozen", { frozen: tokens.frozen }) : t("community.dash.tokenTotal", { total: tokens.total }) : t("community.dash.unknown")
+		              }
+		            ),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              DashTile,
+		              {
+		                title: t("community.dash.storage"),
+		                chart: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                  UsageRing,
 		                  {
-		                    className: "cf-action-divider",
-		                    "aria-hidden": "true",
-		                    style: {
-		                      width: 1,
-		                      height: 16,
-		                      background: "var(--dsw-alias-border-l1)",
-		                      margin: "0 4px",
-		                      flex: "0 0 auto"
-		                    }
+		                    fraction: storageFraction,
+		                    tone: storage && storageFraction >= 0.9 ? "warn" : storage ? "brand" : "neutral"
 		                  }
 		                ),
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		                value: storage ? `${Math.round(storageFraction * 100)}%` : pendingMark,
+		                sub: storage ? t("community.dash.storageSub", {
+		                  used: formatBytes(storage.usedBytes),
+		                  total: formatBytes(storage.capacityBytes)
+		                }) : t("community.dash.unknown"),
+		                action: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
 		                  "button",
 		                  {
 		                    type: "button",
-		                    className: "cf-btn-signout",
-		                    style: {
-		                      display: "inline-flex",
-		                      alignItems: "center",
-		                      gap: 5,
-		                      height: 30,
-		                      padding: "0 9px",
-		                      borderRadius: 8,
-		                      border: "1px solid transparent",
-		                      background: "transparent",
-		                      color: "var(--dsw-alias-label-secondary)",
-		                      fontSize: "var(--cf-type-label, 12.5px)",
-		                      fontWeight: 560,
-		                      lineHeight: 1,
-		                      cursor: busy || fromEnv ? "default" : "pointer",
-		                      whiteSpace: "nowrap",
-		                      flex: "0 0 auto",
-		                      opacity: busy || fromEnv ? 0.48 : 1
+		                    className: "cf-btn-link",
+		                    style: { ...S.linkBtn, alignSelf: "flex-start", paddingLeft: 0 },
+		                    disabled: busy,
+		                    onClick: () => {
+		                      setStoragePurchaseScope(accountScope);
+		                      if (!storage) void loadUsage();
+		                      void refreshBalance();
 		                    },
-		                    disabled: busy || fromEnv,
-		                    title: fromEnv ? t("community.tip.envKey") : t("community.action.signOut"),
-		                    "aria-label": t("community.action.signOut"),
-		                    onClick: () => setSignOutConfirm(true),
-		                    children: [
-		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                        "svg",
-		                        {
-		                          viewBox: "0 0 16 16",
-		                          width: "14",
-		                          height: "14",
-		                          fill: "none",
-		                          "aria-hidden": "true",
-		                          style: { flex: "0 0 auto" },
-		                          children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                            "path",
-		                            {
-		                              d: "M6.25 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h2.25M10.5 11.25 13.75 8 10.5 4.75M13.5 8H6",
-		                              stroke: "currentColor",
-		                              strokeWidth: "1.45",
-		                              strokeLinecap: "round",
-		                              strokeLinejoin: "round"
-		                            }
-		                          )
-		                        }
-		                      ),
-		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("community.action.signOut") })
-		                    ]
+		                    children: t("community.storagePurchase.open")
 		                  }
 		                )
-		              ] })
-		            ] }),
-		            !view && emailNotifications,
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-dash", style: S.dash, children: [
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                DashTile,
-		                {
-		                  title: t("community.dash.token"),
-		                  chart: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(UsageRing, { fraction: tokenFraction }),
-		                  value: tokens ? String(tokens.available) : pendingMark,
-		                  unit: tokens ? "Token" : null,
-		                  sub: tokens ? tokens.funded !== null && tokens.grant !== null ? tokens.frozen > 0 ? t("community.dash.tokenPoolsFrozen", {
-		                    funded: tokens.funded,
-		                    grant: tokens.grant,
-		                    frozen: tokens.frozen
-		                  }) : t("community.dash.tokenPools", {
-		                    funded: tokens.funded,
-		                    grant: tokens.grant
-		                  }) : tokens.frozen > 0 ? t("community.dash.tokenFrozen", { frozen: tokens.frozen }) : t("community.dash.tokenTotal", { total: tokens.total }) : t("community.dash.unknown")
+		              }
+		            ),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              DashTile,
+		              {
+		                title: t("community.dash.projects"),
+		                chart: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.dashStat, children: usage ? usage.paidProjects : pendingMark }),
+		                sub: usage ? t("community.dash.projectsSub", {
+		                  tier: usage.tier,
+		                  cost: usage.nextPublishCost
+		                }) : t("community.dash.unknown")
+		              }
+		            )
+		          ] }),
+		          usageStaleHost ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.error.hostRestart") }) : null
+		        ] }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.inlineRow, children: [
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: S.label, children: t("community.login.keyLabel") }),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              "input",
+		              {
+		                className: "cf-input",
+		                style: S.compactInput,
+		                type: "password",
+		                autoComplete: "off",
+		                spellCheck: false,
+		                value: apiKey,
+		                placeholder: "cf_live_…",
+		                title: t("community.tip.keyPrivacy"),
+		                onChange: (e) => setApiKey(e.target.value),
+		                onKeyDown: (e) => {
+		                  if (e.key === "Enter") void login();
 		                }
-		              ),
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                DashTile,
-		                {
-		                  title: t("community.dash.storage"),
-		                  chart: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                    UsageRing,
-		                    {
-		                      fraction: storageFraction,
-		                      tone: storage && storageFraction >= 0.9 ? "warn" : storage ? "brand" : "neutral"
-		                    }
-		                  ),
-		                  value: storage ? `${Math.round(storageFraction * 100)}%` : pendingMark,
-		                  sub: storage ? t("community.dash.storageSub", {
-		                    used: formatBytes(storage.usedBytes),
-		                    total: formatBytes(storage.capacityBytes)
-		                  }) : t("community.dash.unknown"),
-		                  action: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                    "button",
-		                    {
-		                      type: "button",
-		                      className: "cf-btn-link",
-		                      style: { ...S.linkBtn, alignSelf: "flex-start", paddingLeft: 0 },
-		                      disabled: busy,
-		                      onClick: () => {
-		                        setStoragePurchaseScope(accountScope);
-		                        if (!storage) void loadUsage();
-		                        void refreshBalance();
-		                      },
-		                      children: t("community.storagePurchase.open")
-		                    }
-		                  )
-		                }
-		              ),
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                DashTile,
-		                {
-		                  title: t("community.dash.projects"),
-		                  chart: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.dashStat, children: usage ? usage.paidProjects : pendingMark }),
-		                  sub: usage ? t("community.dash.projectsSub", {
-		                    tier: usage.tier,
-		                    cost: usage.nextPublishCost
-		                  }) : t("community.dash.unknown")
-		                }
-		              )
-		            ] }),
-		            usageStaleHost ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.error.hostRestart") }) : null
-		          ] })
-		        ) : (
-		          /* 未登录：默认只展示**一条**登录路径 */
-		          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+		              }
+		            ),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              "button",
+		              {
+		                type: "button",
+		                className: "cf-btn-primary",
+		                style: { ...S.primaryBtn, opacity: apiKey.trim() && !busy ? 1 : 0.55 },
+		                disabled: !apiKey.trim() || busy,
+		                onClick: () => void login(),
+		                children: busy ? t("community.action.signingIn") : t("community.action.signIn")
+		              }
+		            ),
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              "button",
+		              {
+		                type: "button",
+		                className: "cf-btn-link",
+		                style: S.linkBtn,
+		                onClick: () => setInviteOpen((v) => !v),
+		                "aria-expanded": inviteOpen,
+		                children: inviteOpen ? t("community.action.inviteHide") : t("community.action.inviteShow")
+		              }
+		            )
+		          ] }),
+		          inviteOpen ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
 		            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.inlineRow, children: [
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: S.label, children: t("community.login.keyLabel") }),
 		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
 		                "input",
 		                {
@@ -7351,13 +7186,35 @@ window.__ModuleLoader__.load({
 		                  type: "password",
 		                  autoComplete: "off",
 		                  spellCheck: false,
-		                  value: apiKey,
-		                  placeholder: "cf_live_…",
-		                  title: t("community.tip.keyPrivacy"),
-		                  onChange: (e) => setApiKey(e.target.value),
-		                  onKeyDown: (e) => {
-		                    if (e.key === "Enter") void login();
-		                  }
+		                  value: invite.code,
+		                  placeholder: t("community.placeholder.invitation"),
+		                  onChange: (e) => setInvite({ ...invite, code: e.target.value })
+		                }
+		              ),
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                "input",
+		                {
+		                  className: "cf-input",
+		                  style: S.compactInput,
+		                  type: "text",
+		                  autoComplete: "off",
+		                  spellCheck: false,
+		                  value: invite.email,
+		                  placeholder: t("community.placeholder.email"),
+		                  onChange: (e) => setInvite({ ...invite, email: e.target.value })
+		                }
+		              ),
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                "input",
+		                {
+		                  className: "cf-input",
+		                  style: S.compactInput,
+		                  type: "text",
+		                  autoComplete: "off",
+		                  spellCheck: false,
+		                  value: invite.displayName,
+		                  placeholder: t("community.placeholder.displayName"),
+		                  onChange: (e) => setInvite({ ...invite, displayName: e.target.value })
 		                }
 		              ),
 		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
@@ -7365,95 +7222,30 @@ window.__ModuleLoader__.load({
 		                {
 		                  type: "button",
 		                  className: "cf-btn-primary",
-		                  style: { ...S.primaryBtn, opacity: apiKey.trim() && !busy ? 1 : 0.55 },
-		                  disabled: !apiKey.trim() || busy,
-		                  onClick: () => void login(),
-		                  children: busy ? t("community.action.signingIn") : t("community.action.signIn")
+		                  style: {
+		                    ...S.primaryBtn,
+		                    opacity: invite.code.trim() && invite.email.trim() && invite.displayName.trim() && !busy ? 1 : 0.55
+		                  },
+		                  disabled: !invite.code.trim() || !invite.email.trim() || !invite.displayName.trim() || busy,
+		                  onClick: () => void register(),
+		                  children: busy ? t("community.action.registering") : t("community.action.register")
 		                }
 		              ),
 		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
 		                "button",
 		                {
 		                  type: "button",
-		                  className: "cf-btn-link",
-		                  style: S.linkBtn,
-		                  onClick: () => setInviteOpen((v) => !v),
-		                  "aria-expanded": inviteOpen,
-		                  children: inviteOpen ? t("community.action.inviteHide") : t("community.action.inviteShow")
+		                  className: "cf-btn-ghost",
+		                  style: S.ghostBtn,
+		                  title: `${t("community.action.applyInviteTip")}（${serverUrl}）`,
+		                  onClick: openServerHome,
+		                  children: t("community.action.applyInvite")
 		                }
 		              )
 		            ] }),
-		            inviteOpen ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: S.inlineRow, children: [
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                  "input",
-		                  {
-		                    className: "cf-input",
-		                    style: S.compactInput,
-		                    type: "password",
-		                    autoComplete: "off",
-		                    spellCheck: false,
-		                    value: invite.code,
-		                    placeholder: t("community.placeholder.invitation"),
-		                    onChange: (e) => setInvite({ ...invite, code: e.target.value })
-		                  }
-		                ),
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                  "input",
-		                  {
-		                    className: "cf-input",
-		                    style: S.compactInput,
-		                    type: "text",
-		                    autoComplete: "off",
-		                    spellCheck: false,
-		                    value: invite.email,
-		                    placeholder: t("community.placeholder.email"),
-		                    onChange: (e) => setInvite({ ...invite, email: e.target.value })
-		                  }
-		                ),
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                  "input",
-		                  {
-		                    className: "cf-input",
-		                    style: S.compactInput,
-		                    type: "text",
-		                    autoComplete: "off",
-		                    spellCheck: false,
-		                    value: invite.displayName,
-		                    placeholder: t("community.placeholder.displayName"),
-		                    onChange: (e) => setInvite({ ...invite, displayName: e.target.value })
-		                  }
-		                ),
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                  "button",
-		                  {
-		                    type: "button",
-		                    className: "cf-btn-primary",
-		                    style: {
-		                      ...S.primaryBtn,
-		                      opacity: invite.code.trim() && invite.email.trim() && invite.displayName.trim() && !busy ? 1 : 0.55
-		                    },
-		                    disabled: !invite.code.trim() || !invite.email.trim() || !invite.displayName.trim() || busy,
-		                    onClick: () => void register(),
-		                    children: busy ? t("community.action.registering") : t("community.action.register")
-		                  }
-		                ),
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                  "button",
-		                  {
-		                    type: "button",
-		                    className: "cf-btn-ghost",
-		                    style: S.ghostBtn,
-		                    title: `${t("community.action.applyInviteTip")}（${serverUrl}）`,
-		                    onClick: openServerHome,
-		                    children: t("community.action.applyInvite")
-		                  }
-		                )
-		              ] }),
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.inviteRule") })
-		            ] }) : null
-		          ] })
-		        ) : serverSettings,
+		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.inviteRule") })
+		          ] }) : null
+		        ] }) : serverSettings,
 		        accountFailure
 		      ] }) : null
 		    ] }),
@@ -7503,7 +7295,6 @@ window.__ModuleLoader__.load({
 		            dialog.direction,
 		            [...dialog.selection],
 		            dialog.remember,
-		            // 挂牌价（两个方向都送：导师=开价，学生=预算）；价格不合法时不传（按钮已禁用）
 		            dialog.priceTokens !== null ? dialog.priceTokens : void 0,
 		            dialog.data.publicationTarget,
 		            dialog.publishAsNew
@@ -7851,367 +7642,322 @@ window.__ModuleLoader__.load({
 		            }
 		          )
 		        ] }) : null,
-		        workTab === "mentorship" ? (
-		          /* ── 指导中：**一个**列表跟踪指导关系状态（不再分「我收到的 / 我发起的」）──
-		           *
-		           * 用户拍板（2026-09）：这一页的主职是**跟踪状态**，所以只留三样东西 ——
-		           *   ① 对方是谁（我收到的 → 导师姓名；我发起的 → 项目标题）
-		           *   ② 状态角标
-		           *   ③ 费用数字
-		           * 指导范围 / 成功条件 / 导师简介 / 机构 / 研究方向这些**描述性文字全部去掉**
-		           * （导师简介留在「接受指导」的确认框里 —— 那是真正要做判断的地方）。
-		           */
-		          !account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "warn", style: S.inlineRow, children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "warn", children: t("community.badge.signInRequired") }),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: S.hint, children: t("community.hint.mentorSignIn") })
-		          ] }) : proposalsError ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "error", style: S.inlineRow, children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "error", children: proposalsError.code }),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		              "span",
-		              {
-		                style: {
-		                  color: "var(--dsw-alias-state-error-primary)",
-		                  fontSize: "var(--cf-type-label, 12px)",
-		                  lineHeight: 1.6,
-		                  flex: "1 1 320px",
-		                  minWidth: 0
-		                },
-		                children: proposalsError.message
-		              }
-		            ),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "cf-btn-ghost", style: S.ghostBtn, onClick: () => void loadProposals(), children: t("community.action.retry") })
-		          ] }) : proposals === null ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: proposalsLoading ? t("community.hint.loading") : t("community.hint.noData") }) : trackItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.mentorEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: trackItems.map(({ p, view: view2 }, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		            "div",
+		        workTab === "mentorship" ? !account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "warn", style: S.inlineRow, children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "warn", children: t("community.badge.signInRequired") }),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: S.hint, children: t("community.hint.mentorSignIn") })
+		        ] }) : proposalsError ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "error", style: S.inlineRow, children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "error", children: proposalsError.code }),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		            "span",
 		            {
-		              style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
-		              children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-list-row", style: S.listRow, children: [
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-		                  "div",
-		                  {
-		                    style: {
-		                      minWidth: 0,
-		                      flex: "1 1 auto",
-		                      display: "flex",
-		                      flexDirection: "column",
-		                      gap: 3
-		                    },
-		                    children: [
-		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.listTitle, children: proposalWorkLabel(p) ?? t("community.mentor.untitledProject") }),
-		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { ...S.hint, fontSize: "var(--cf-type-label, 12px)", fontWeight: 560, color: "var(--dsw-alias-label-secondary)" }, children: view2.counterparty?.displayName ?? t("community.mentor.unknownParty") }),
-		                      typeof p.askingFee === "number" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.mentor.askingVsOffer", {
-		                        asking: p.askingFee,
-		                        offer: p.totalFee
-		                      }) }) : null,
-		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: feeText(p) }),
-		                      sideSyncHint(t, p, view2) ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { ...S.hint, color: "var(--dsw-alias-state-warn-primary)" }, children: sideSyncHint(t, p, view2) }) : null
-		                    ]
-		                  }
-		                ),
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-		                  "div",
-		                  {
-		                    style: {
-		                      display: "flex",
-		                      alignItems: "center",
-		                      gap: 6,
-		                      flex: "0 0 auto",
-		                      flexWrap: "nowrap"
-		                    },
-		                    children: [
-		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: proposalTone(p.status), children: translateOr(t, progressLabelKey(p, view2), p.status) }),
-		                      canDownloadProposal(p, view2) ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                        "button",
-		                        {
-		                          type: "button",
-		                          className: "cf-btn-ghost",
-		                          style: S.ghostBtn,
-		                          title: t("community.tip.download"),
-		                          onClick: () => void requestDownload(p),
-		                          children: t("community.action.download")
-		                        }
-		                      ) : null,
-		                      p.status === "ACCEPTED" && !view2.iAmOwner ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		              style: {
+		                color: "var(--dsw-alias-state-error-primary)",
+		                fontSize: "var(--cf-type-label, 12px)",
+		                lineHeight: 1.6,
+		                flex: "1 1 320px",
+		                minWidth: 0
+		              },
+		              children: proposalsError.message
+		            }
+		          ),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "cf-btn-ghost", style: S.ghostBtn, onClick: () => void loadProposals(), children: t("community.action.retry") })
+		        ] }) : proposals === null ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: proposalsLoading ? t("community.hint.loading") : t("community.hint.noData") }) : trackItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.mentorEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: trackItems.map(({ p, view: view2 }, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		          "div",
+		          {
+		            style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
+		            children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-list-row", style: S.listRow, children: [
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		                "div",
+		                {
+		                  style: {
+		                    minWidth: 0,
+		                    flex: "1 1 auto",
+		                    display: "flex",
+		                    flexDirection: "column",
+		                    gap: 3
+		                  },
+		                  children: [
+		                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.listTitle, children: proposalWorkLabel(p) ?? t("community.mentor.untitledProject") }),
+		                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { ...S.hint, fontSize: "var(--cf-type-label, 12px)", fontWeight: 560, color: "var(--dsw-alias-label-secondary)" }, children: view2.counterparty?.displayName ?? t("community.mentor.unknownParty") }),
+		                    typeof p.askingFee === "number" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.mentor.askingVsOffer", {
+		                      asking: p.askingFee,
+		                      offer: p.totalFee
+		                    }) }) : null,
+		                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: feeText(p) }),
+		                    sideSyncHint(t, p, view2) ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { ...S.hint, color: "var(--dsw-alias-state-warn-primary)" }, children: sideSyncHint(t, p, view2) }) : null
+		                  ]
+		                }
+		              ),
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		                "div",
+		                {
+		                  style: {
+		                    display: "flex",
+		                    alignItems: "center",
+		                    gap: 6,
+		                    flex: "0 0 auto",
+		                    flexWrap: "nowrap"
+		                  },
+		                  children: [
+		                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: proposalTone(p.status), children: translateOr(t, progressLabelKey(p, view2), p.status) }),
+		                    canDownloadProposal(p, view2) ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                      "button",
+		                      {
+		                        type: "button",
+		                        className: "cf-btn-ghost",
+		                        style: S.ghostBtn,
+		                        title: t("community.tip.download"),
+		                        onClick: () => void requestDownload(p),
+		                        children: t("community.action.download")
+		                      }
+		                    ) : null,
+		                    p.status === "ACCEPTED" && !view2.iAmOwner ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                      "button",
+		                      {
+		                        type: "button",
+		                        className: "cf-btn-accent",
+		                        style: { ...S.accentBtn, opacity: 0.85 },
+		                        title: t("community.tip.upload"),
+		                        onClick: () => void openExchange(p),
+		                        children: t("community.action.upload")
+		                      }
+		                    ) : null,
+		                    view2.counterparty ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                      "button",
+		                      {
+		                        type: "button",
+		                        className: "cf-btn-ghost",
+		                        style: S.ghostBtn,
+		                        title: t(
+		                          view2.counterpartyIsMentor ? "community.mentor.profileTitle" : "community.mentor.profileTitleResearcher"
+		                        ),
+		                        onClick: () => setProfileTarget({ proposal: p, view: view2, party: view2.counterparty }),
+		                        children: t(view2.counterpartyIsMentor ? "community.action.viewMentor" : "community.action.viewStudent")
+		                      }
+		                    ) : null,
+		                    view2.iAmAcceptor && p.status === "PROPOSED" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "inline-flex", alignItems: "stretch" }, children: [
+		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
 		                        "button",
 		                        {
 		                          type: "button",
 		                          className: "cf-btn-accent",
-		                          style: { ...S.accentBtn, opacity: 0.85 },
-		                          title: t("community.tip.upload"),
-		                          onClick: () => void openExchange(p),
-		                          children: t("community.action.upload")
+		                          style: {
+		                            ...S.accentBtn,
+		                            borderTopRightRadius: 0,
+		                            borderBottomRightRadius: 0,
+		                            opacity: mentorBusy !== null ? 0.55 : 1
+		                          },
+		                          disabled: mentorBusy !== null,
+		                          onClick: () => {
+		                            setMenuFor(null);
+		                            requestAccept(p);
+		                          },
+		                          children: mentorBusy?.id === p.id && mentorBusy.action === "accept" ? t("community.action.loading") : t("community.action.accept")
 		                        }
-		                      ) : null,
-		                      view2.counterparty ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                      ),
+		                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
 		                        "button",
 		                        {
 		                          type: "button",
-		                          className: "cf-btn-ghost",
-		                          style: S.ghostBtn,
-		                          title: t(
-		                            view2.counterpartyIsMentor ? "community.mentor.profileTitle" : "community.mentor.profileTitleResearcher"
-		                          ),
-		                          onClick: () => setProfileTarget({ proposal: p, view: view2, party: view2.counterparty }),
-		                          children: t(view2.counterpartyIsMentor ? "community.action.viewMentor" : "community.action.viewStudent")
+		                          className: "cf-btn-accent",
+		                          style: {
+		                            ...S.accentBtn,
+		                            borderLeft: "none",
+		                            borderTopLeftRadius: 0,
+		                            borderBottomLeftRadius: 0,
+		                            padding: "0 11px",
+		                            display: "inline-flex",
+		                            alignItems: "center",
+		                            justifyContent: "center",
+		                            opacity: mentorBusy !== null ? 0.55 : 1
+		                          },
+		                          disabled: mentorBusy !== null,
+		                          title: t("community.action.more"),
+		                          "aria-label": t("community.action.more"),
+		                          onClick: (e) => {
+		                            const r = e.currentTarget.getBoundingClientRect();
+		                            setMenuFor(
+		                              (prev) => prev?.id === p.id ? null : { id: p.id, proposal: p, x: r.right, y: r.bottom }
+		                            );
+		                          },
+		                          children: "▾"
 		                        }
-		                      ) : null,
-		                      view2.iAmAcceptor && p.status === "PROPOSED" ? (
-		                        /*
-		                         * `alignItems: 'stretch'` 让右段**自动**跟左段等高。
-		                         *
-		                         * 为什么不能用 padding 硬凑：`▾`（U+25BE）的字形行高和中文不同，
-		                         * 两段各自按内容撑高就会一高一低，看着不齐；写死 height 又要跟着
-		                         * 字号/内边距维护。stretch 让高度由左段决定，右下段没有纵向 padding。
-		                         */
-		                        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "inline-flex", alignItems: "stretch" }, children: [
-		                          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                            "button",
-		                            {
-		                              type: "button",
-		                              className: "cf-btn-accent",
-		                              style: {
-		                                ...S.accentBtn,
-		                                borderTopRightRadius: 0,
-		                                borderBottomRightRadius: 0,
-		                                opacity: mentorBusy !== null ? 0.55 : 1
-		                              },
-		                              disabled: mentorBusy !== null,
-		                              onClick: () => {
-		                                setMenuFor(null);
-		                                requestAccept(p);
-		                              },
-		                              children: mentorBusy?.id === p.id && mentorBusy.action === "accept" ? t("community.action.loading") : t("community.action.accept")
-		                            }
-		                          ),
-		                          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                            "button",
-		                            {
-		                              type: "button",
-		                              className: "cf-btn-accent",
-		                              style: {
-		                                ...S.accentBtn,
-		                                borderLeft: "none",
-		                                borderTopLeftRadius: 0,
-		                                borderBottomLeftRadius: 0,
-		                                // 纵向 padding 归零（高度靠 stretch 撑），横向加宽到近方形，
-		                                // 免得箭头段细成一条、跟左段不成比例
-		                                padding: "0 11px",
-		                                display: "inline-flex",
-		                                alignItems: "center",
-		                                justifyContent: "center",
-		                                opacity: mentorBusy !== null ? 0.55 : 1
-		                              },
-		                              disabled: mentorBusy !== null,
-		                              title: t("community.action.more"),
-		                              "aria-label": t("community.action.more"),
-		                              onClick: (e) => {
-		                                const r = e.currentTarget.getBoundingClientRect();
-		                                setMenuFor(
-		                                  (prev) => prev?.id === p.id ? null : { id: p.id, proposal: p, x: r.right, y: r.bottom }
-		                                );
-		                              },
-		                              children: "▾"
-		                            }
-		                          )
-		                        ] })
-		                      ) : null
-		                    ]
-		                  }
-		                )
-		              ] })
-		            },
-		            p.id
-		          )) })
-		        ) : workTab === "mine" ? (
-		          /* ── 我的：本机研究项目 ── */
-		          mineError ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "error", style: S.inlineRow, children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "error", children: mineError.code }),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		              "span",
-		              {
-		                style: {
-		                  color: "var(--dsw-alias-state-error-primary)",
-		                  fontSize: "var(--cf-type-label, 12px)",
-		                  lineHeight: 1.6,
-		                  flex: "1 1 320px",
-		                  minWidth: 0
-		                },
-		                children: mineError.message
-		              }
-		            ),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "cf-btn-ghost", style: S.ghostBtn, onClick: () => void loadMine(), children: t("community.action.retry") })
-		          ] }) : mineRegistry && !mineRegistry.available ? (
-		            // 注册表读不到（≠ 没有研究项目）：把原因原样说出来，便于定位
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "warn", style: S.inlineRow, children: [
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "warn", children: t("community.badge.registryUnavailable") }),
-		              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: S.hint, children: mineRegistry.reason ?? t("community.hint.registryUnavailable") })
+		                      )
+		                    ] }) : null
+		                  ]
+		                }
+		              )
 		            ] })
-		          ) : mine === null ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: mineLoading ? t("community.hint.loading") : t("community.hint.noData") }) : mine.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.mineEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: mine.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		            "div",
+		          },
+		          p.id
+		        )) }) : workTab === "mine" ? mineError ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "error", style: S.inlineRow, children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "error", children: mineError.code }),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		            "span",
 		            {
-		              style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
-		              children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-list-row", style: { ...S.listRow, alignItems: "flex-start" }, children: [
-		                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { minWidth: 0, flex: "1 1 auto", display: "flex", flexDirection: "column", gap: 5 }, children: [
-		                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.listTitle, children: workLabelOf(w) }),
-		                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { ...S.hint, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
-		                    w.stage ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: translateOr(t, `progress.stage.${w.stage.id}`, w.stage.label) }) : null,
-		                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ProgressBar, { value: w.overall }),
-		                    w.paper ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("community.hint.paper") }) : null,
-		                    w.counts.filter((c) => c.value > 0).slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
-		                      translateOr(t, `progress.count.${c.key}`, c.key),
-		                      " ",
-		                      c.value
-		                    ] }, c.key))
-		                  ] }),
-		                  w.counts.some((c) => c.value > 0 && c.detail) ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { ...S.hint, display: "flex", gap: 10, flexWrap: "wrap" }, children: w.counts.filter((c) => c.value > 0 && c.detail).slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t(`progress.count.${c.detail.code}`, { count: c.detail.count }) }, `d-${c.key}`)) }) : null,
-		                  w.detached ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.detachedWork") }) : null,
-		                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-		                    "div",
-		                    {
-		                      style: {
-		                        ...S.mono,
-		                        color: "var(--dsw-alias-label-tertiary)",
-		                        display: "flex",
-		                        gap: 8,
-		                        flexWrap: "wrap"
-		                      },
-		                      title: w.researchRoot,
-		                      children: [
-		                        w.workId ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: w.workId }) : null,
-		                        w.path ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: w.path }) : null
-		                      ]
-		                    }
-		                  )
+		              style: {
+		                color: "var(--dsw-alias-state-error-primary)",
+		                fontSize: "var(--cf-type-label, 12px)",
+		                lineHeight: 1.6,
+		                flex: "1 1 320px",
+		                minWidth: 0
+		              },
+		              children: mineError.message
+		            }
+		          ),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "cf-btn-ghost", style: S.ghostBtn, onClick: () => void loadMine(), children: t("community.action.retry") })
+		        ] }) : mineRegistry && !mineRegistry.available ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-banner", "data-tone": "warn", style: S.inlineRow, children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "warn", children: t("community.badge.registryUnavailable") }),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: S.hint, children: mineRegistry.reason ?? t("community.hint.registryUnavailable") })
+		        ] }) : mine === null ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: mineLoading ? t("community.hint.loading") : t("community.hint.noData") }) : mine.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.mineEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: mine.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		          "div",
+		          {
+		            style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
+		            children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "cf-list-row", style: { ...S.listRow, alignItems: "flex-start" }, children: [
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { minWidth: 0, flex: "1 1 auto", display: "flex", flexDirection: "column", gap: 5 }, children: [
+		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.listTitle, children: workLabelOf(w) }),
+		                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { ...S.hint, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
+		                  w.stage ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: translateOr(t, `progress.stage.${w.stage.id}`, w.stage.label) }) : null,
+		                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ProgressBar, { value: w.overall }),
+		                  w.paper ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("community.hint.paper") }) : null,
+		                  w.counts.filter((c) => c.value > 0).slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
+		                    translateOr(t, `progress.count.${c.key}`, c.key),
+		                    " ",
+		                    c.value
+		                  ] }, c.key))
 		                ] }),
+		                w.counts.some((c) => c.value > 0 && c.detail) ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { ...S.hint, display: "flex", gap: 10, flexWrap: "wrap" }, children: w.counts.filter((c) => c.value > 0 && c.detail).slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t(`progress.count.${c.detail.code}`, { count: c.detail.count }) }, `d-${c.key}`)) }) : null,
+		                w.detached ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.detachedWork") }) : null,
 		                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
 		                  "div",
 		                  {
 		                    style: {
+		                      ...S.mono,
+		                      color: "var(--dsw-alias-label-tertiary)",
 		                      display: "flex",
-		                      alignItems: "center",
-		                      gap: 6,
-		                      flex: "0 0 auto"
+		                      gap: 8,
+		                      flexWrap: "wrap"
 		                    },
+		                    title: w.researchRoot,
 		                    children: [
-		                      w.published.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "success", children: t("community.badge.inNetwork") }) : null,
-		                      w.detached ? null : (() => {
-		                        const plan = publishActionPlan(
-		                          canMentor,
-		                          w.published.map((r) => r.direction)
-		                        );
-		                        const busyHere = activeUploadWaits.current.has(`publish:${w.id}`) || dialogLoading?.id === w.id;
-		                        const busyLabel = publishing?.id === w.id ? (
-		                          /* 无对话框的「更新文件」路径也要看得见进度（附件仍在传） */
-		                          `${t("community.action.publishing")}${publishProgress && publishProgress.totalBytes > 0 ? ` ${Math.min(100, Math.round(publishProgress.sentBytes / publishProgress.totalBytes * 100))}%` : ""}`
-		                        ) : t("community.action.loading");
-		                        const disabled = !account || !session?.uploadTasks && publishing !== null || dialogLoading !== null;
-		                        return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { opacity: account && !busyHere && disabled ? 0.55 : 1 }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                          PublishButton,
-		                          {
-		                            t,
-		                            item: plan.primary,
-		                            more: plan.more,
-		                            busyHere,
-		                            busyLabel,
-		                            disabled,
-		                            onPick: (direction) => void openPublish(w, direction)
-		                          }
-		                        ) });
-		                      })()
+		                      w.workId ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: w.workId }) : null,
+		                      w.path ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: w.path }) : null
 		                    ]
 		                  }
 		                )
-		              ] })
+		              ] }),
+		              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		                "div",
+		                {
+		                  style: {
+		                    display: "flex",
+		                    alignItems: "center",
+		                    gap: 6,
+		                    flex: "0 0 auto"
+		                  },
+		                  children: [
+		                    w.published.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: "success", children: t("community.badge.inNetwork") }) : null,
+		                    w.detached ? null : (() => {
+		                      const plan = publishActionPlan(
+		                        canMentor,
+		                        w.published.map((r) => r.direction)
+		                      );
+		                      const busyHere = activeUploadWaits.current.has(`publish:${w.id}`) || dialogLoading?.id === w.id;
+		                      const busyLabel = publishing?.id === w.id ? `${t("community.action.publishing")}${publishProgress && publishProgress.totalBytes > 0 ? ` ${Math.min(100, Math.round(publishProgress.sentBytes / publishProgress.totalBytes * 100))}%` : ""}` : t("community.action.loading");
+		                      const disabled = !account || !session?.uploadTasks && publishing !== null || dialogLoading !== null;
+		                      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { opacity: account && !busyHere && disabled ? 0.55 : 1 }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                        PublishButton,
+		                        {
+		                          t,
+		                          item: plan.primary,
+		                          more: plan.more,
+		                          busyHere,
+		                          busyLabel,
+		                          disabled,
+		                          onPick: (direction) => void openPublish(w, direction)
+		                        }
+		                      ) });
+		                    })()
+		                  ]
+		                }
+		              )
+		            ] })
+		          },
+		          w.id
+		        )) }) : workTab === "joinable" ? !account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: SAMPLE_WORKS.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		            "div",
+		            {
+		              style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
+		              children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                WorkRow,
+		                {
+		                  t,
+		                  title: t(w.titleKey),
+		                  fields: [t(w.fieldsKey)],
+		                  stage: w.stage,
+		                  progress: w.progress,
+		                  disabled: true,
+		                  busy: null,
+		                  expanded: false,
+		                  onSummary: () => void 0,
+		                  onBrief: () => void 0
+		                }
+		              )
 		            },
-		            w.id
-		          )) })
-		        ) : workTab === "joinable" ? (
-		          /* ── 可加入：导师发布的选题（`SEEK_STUDENT`）──
-		           *
-		           * 与【可指导】**同一个形状**（同一份发现列表、同一套两级披露、同一个
-		           * WorkRow），差别只有三处：
-		           *   ① 未登录时给示例数据（原来是【可指导】承担的，v0.6.0 起那个 Tab
-		           *      对非导师不显示）；
-		           *   ② 行上的动作是【出价】（学生出价，导师接受）；
-		           *   ③ 空态/提示文案说"导师发布的选题"。
-		           */
-		          !account ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: SAMPLE_WORKS.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		              "div",
-		              {
-		                style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
-		                children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		            w.titleKey
+		          )) }),
+		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.sampleFootnote") })
+		        ] }) : joinable === null ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: joinableLoading ? t("community.hint.loadingWork") : t("community.hint.noData") }) : joinable.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.noJoinable") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: joinable.map((w, i) => {
+		          const expanded = open?.projectId === w.projectId;
+		          const busyKind = detailBusy?.projectId === w.projectId ? detailBusy.kind : null;
+		          const bidded = myResearcherProposalByProject.get(w.projectId);
+		          const canBid = detailRead.has(w.projectId) || briefFree(w);
+		          return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+		            "div",
+		            {
+		              style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
+		              children: [
+		                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
 		                  WorkRow,
 		                  {
 		                    t,
-		                    title: t(w.titleKey),
-		                    fields: [t(w.fieldsKey)],
+		                    title: workLabelOf(w),
+		                    author: w.owner?.displayName ?? null,
+		                    price: askingFeeText(t, w.direction, w.askingFee),
+		                    fields: w.researchFields,
 		                    stage: w.stage,
 		                    progress: w.progress,
-		                    disabled: true,
-		                    busy: null,
-		                    expanded: false,
-		                    onSummary: () => void 0,
-		                    onBrief: () => void 0
+		                    updatedAt: w.updatedAt,
+		                    disabled: false,
+		                    busy: busyKind,
+		                    expanded,
+		                    briefFree: briefFree(w),
+		                    onSummary: () => void toggleSummary(w),
+		                    onBrief: () => requestBrief(w),
+		                    below: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "inline-flex", alignItems: "center", gap: 6 }, children: [
+		                      bidded ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: proposalTone(bidded.status), children: translateOr(t, progressLabelKey(bidded, proposalView(bidded, myAccountId)), bidded.status) }) : null,
+		                      canBid ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+		                        "button",
+		                        {
+		                          type: "button",
+		                          className: "cf-btn-accent",
+		                          style: { ...S.accentBtn, opacity: bidded ? 0.55 : 1 },
+		                          disabled: Boolean(bidded) || proposeBusy,
+		                          title: bidded ? t("community.tip.bidded") : t("community.tip.bid"),
+		                          onClick: () => void openPropose(w),
+		                          children: t("community.action.bid")
+		                        }
+		                      ) : null
+		                    ] })
 		                  }
-		                )
-		              },
-		              w.titleKey
-		            )) }),
-		            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.sampleFootnote") })
-		          ] }) : joinable === null ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: joinableLoading ? t("community.hint.loadingWork") : t("community.hint.noData") }) : joinable.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.noJoinable") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: joinable.map((w, i) => {
-		            const expanded = open?.projectId === w.projectId;
-		            const busyKind = detailBusy?.projectId === w.projectId ? detailBusy.kind : null;
-		            const bidded = myResearcherProposalByProject.get(w.projectId);
-		            const canBid = detailRead.has(w.projectId) || briefFree(w);
-		            return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-		              "div",
-		              {
-		                style: i === 0 ? void 0 : { borderTop: "1px solid var(--dsw-alias-border-l1)" },
-		                children: [
-		                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                    WorkRow,
-		                    {
-		                      t,
-		                      title: workLabelOf(w),
-		                      author: w.owner?.displayName ?? null,
-		                      price: askingFeeText(t, w.direction, w.askingFee),
-		                      fields: w.researchFields,
-		                      stage: w.stage,
-		                      progress: w.progress,
-		                      updatedAt: w.updatedAt,
-		                      disabled: false,
-		                      busy: busyKind,
-		                      expanded,
-		                      briefFree: briefFree(w),
-		                      onSummary: () => void toggleSummary(w),
-		                      onBrief: () => requestBrief(w),
-		                      below: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "inline-flex", alignItems: "center", gap: 6 }, children: [
-		                        bidded ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Badge, { tone: proposalTone(bidded.status), children: translateOr(t, progressLabelKey(bidded, proposalView(bidded, myAccountId)), bidded.status) }) : null,
-		                        canBid ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-		                          "button",
-		                          {
-		                            type: "button",
-		                            className: "cf-btn-accent",
-		                            style: { ...S.accentBtn, opacity: bidded ? 0.55 : 1 },
-		                            disabled: Boolean(bidded) || proposeBusy,
-		                            title: bidded ? t("community.tip.bidded") : t("community.tip.bid"),
-		                            onClick: () => void openPropose(w),
-		                            children: t("community.action.bid")
-		                          }
-		                        ) : null
-		                      ] })
-		                    }
-		                  ),
-		                  expanded && detail?.projectId === w.projectId ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(WorkDetail, { t, work: detail.work, brief: detail.brief }) : null
-		                ]
-		              },
-		              w.projectId
-		            );
-		          }) })
-		        ) : works === null ? (
-		          /* ── 可指导：学生发布的研究工作（`SEEK_MENTOR`，只对导师显示这个 Tab）── */
-		          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: worksLoading ? t("community.hint.loadingWork") : t("community.hint.noData") })
-		        ) : works.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.noDiscoverable") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: works.map((w, i) => {
+		                ),
+		                expanded && detail?.projectId === w.projectId ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(WorkDetail, { t, work: detail.work, brief: detail.brief }) : null
+		              ]
+		            },
+		            w.projectId
+		          );
+		        }) }) : works === null ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: worksLoading ? t("community.hint.loadingWork") : t("community.hint.noData") }) : works.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: S.hint, children: t("community.hint.noDiscoverable") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "cf-list", style: S.list, children: works.map((w, i) => {
 		          const expanded = open?.projectId === w.projectId;
 		          const busyKind = detailBusy?.projectId === w.projectId ? detailBusy.kind : null;
 		          const proposed = myMentorProposalByProject.get(w.projectId);
@@ -8645,8 +8391,6 @@ window.__ModuleLoader__.load({
 		              flexDirection: "column",
 		              width: "min(720px, calc(100vw - 24px))",
 		              maxHeight: "78vh",
-		              // ⚠️ 面板是**自己画的浮层**：必须显式给出浅色底与文字色。写错 token 名
-		              // 会静默落到兜底值（2026-09 实测：面板因此变成深色）。
 		              background: "var(--dsw-alias-bg-layer-2, #ffffff)",
 		              color: "var(--dsw-alias-label-primary, #0f1115)",
 		              border: "1px solid var(--dsw-alias-border-l2, rgba(15,17,21,0.10))",
@@ -8713,7 +8457,6 @@ window.__ModuleLoader__.load({
 		  const draftEmpty = readDraftEmpty(pickDraftEmpty);
 		  const session = sessionId ? {
 		    sessionId,
-		    // 拿不到 inputActions（旧宿主）→ 只给「复制提示词」，不假装能填
 		    ...inputActions ? { setDraft: (text) => inputActions.setDraft(text) } : {},
 		    draftEmpty
 		  } : void 0;
@@ -9037,7 +8780,6 @@ window.__ModuleLoader__.load({
 		        "evidence",
 		        c.evidence,
 		        c.evidenceUsedInManuscript,
-		        // 证据库是全工作区共用的：合计里只报一份（宿主已如此），悬停说明免得看成"漏加了"
 		        `${t("progress.works.evidenceShared")} · ${t("progress.work.count.evidenceUsed", {
 		          count: c.evidenceUsedInManuscript
 		        })}`,
@@ -9368,8 +9110,6 @@ window.__ModuleLoader__.load({
 		              name: CONVFUSION_VIEW_SLOT,
 		              id: spec.id,
 		              order: spec.order,
-		              // label 是**读取时求值**的 thunk，所以它必须读"当前"百分比；
-		              // 数值变化由 `applyAnswer()` 用重注册来触发 roster 重算。
 		              label: () => spec.label(registeredPercent),
 		              locale: CONVFUSION_LOCALE_NS
 		            },

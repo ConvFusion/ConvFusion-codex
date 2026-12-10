@@ -1,8 +1,6 @@
 import { execFile } from 'node:child_process'
 import type { GpuUsageMemory, GpuUsageSnapshot } from '../client/gpu-host-types.js'
 
-// The workspace image already includes Python and the NVIDIA utility. Read the
-// resources visible from the workspace without elevating privileges or writing files.
 const usageScript = String.raw`
 import json
 import subprocess
@@ -68,7 +66,7 @@ export async function probeGpuUsage(configPath: string, alias: string): Promise<
     const child = execFile('ssh', ['-T', '-o', 'ClearAllForwardings=yes', '-F', configPath, alias, '/usr/bin/python3', '-I', '-'], {
       encoding: 'utf8', timeout: 16_000, maxBuffer: 64 * 1024, windowsHide: true,
     }, (error, stdout) => resolve(error ? null : parseUsage(stdout)))
-    child.stdin?.on('error', () => {}) // SSH may close before consuming stdin.
+    child.stdin?.on('error', () => {})
     child.stdin?.end(usageScript)
   })
 }

@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — 文献检索（OpenAlex）验证（**不联网**）。
- *
- * ## 为什么需要它
- *
- * v2 推倒 sidecar 之后只留下了 `literature-search` 这个**方法** Skill，没有任何东西
- * 能真的去检索 —— 设置页里那把 OpenAlex Key 因此一直没有消费者。本套验证守住
- * 补上的这条链路，重点是**失败与可追溯性**，不是"能发出请求"：
- *
- *   1. 请求构造正确（检索式、年份过滤、排序、开放获取、字段裁剪、每页上限）；
- *   2. **密钥只进请求、不进返回值**（否则会被随手写进 `research/evidence/*.md`）；
- *   3. 摘要倒排索引能重建（OpenAlex 不返回纯文本摘要）；
- *   4. 响应映射：总数 ≠ 返回数（覆盖度结论不能只看一页）；
- *   5. 失败**带原因**（无检索式 / HTTP / 网络 / 超时），绝不把失败表现成"没检索到"；
- *   6. 工具已注册且被注入检索依赖（否则 Agent 根本调不到）；
- *   7. **渲染输出含作者** —— 记录里有作者、渲染时却丢掉，等于模型看不到
- *      （曾发生：作者只进了结构化 payload，模型读到的文本里没有）。
- *
- * 用法：
- *   node scripts/verify-literature-search.mjs packages/dsh-convfusion
- */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -53,7 +32,6 @@ function assertEq(a, b, label) {
 
 const SECRET = 'sk-openalex-SUPER-SECRET-value'
 
-/* ── 1. 请求构造 ───────────────────────────────────────────────────── */
 console.log('\n[1] 请求构造')
 {
   const url = LIT.buildOpenAlexUrl({ query: 'visual LiDAR UAV localization', perPage: 10 })
@@ -65,7 +43,6 @@ console.log('\n[1] 请求构造')
   assert((u.searchParams.get('select') ?? '').includes('cited_by_count'), '字段裁剪包含被引数')
   assertEq(u.searchParams.get('sort'), null, '默认不传 sort（才是 OpenAlex 的相关性排序）')
 
-  // 年份
   const yr = new URL(LIT.buildOpenAlexUrl({ query: 'x', yearFrom: 2020, yearTo: 2024 }))
   assertEq(yr.searchParams.get('filter'), 'publication_year:2020-2024', '年份区间过滤')
   const onlyFrom = new URL(LIT.buildOpenAlexUrl({ query: 'x', yearFrom: 2020 }))
@@ -73,7 +50,6 @@ console.log('\n[1] 请求构造')
   const onlyTo = new URL(LIT.buildOpenAlexUrl({ query: 'x', yearTo: 2024 }))
   assertEq(onlyTo.searchParams.get('filter'), 'publication_year:<2025', '只有结束年 → 开区间')
 
-  // 排序 / 开放获取
   assertEq(new URL(LIT.buildOpenAlexUrl({ query: 'x', sort: 'cited' })).searchParams.get('sort'), 'cited_by_count:desc', '按被引排序')
   assertEq(new URL(LIT.buildOpenAlexUrl({ query: 'x', sort: 'recent' })).searchParams.get('sort'), 'publication_date:desc', '按时间排序')
   assertEq(
@@ -82,13 +58,11 @@ console.log('\n[1] 请求构造')
     '只看开放获取',
   )
 
-  // 每页上限（越界收敛）
   assertEq(LIT.normalizePerPage(undefined), LIT.OPENALEX_DEFAULT_PER_PAGE, '缺省每页条数')
   assertEq(LIT.normalizePerPage(9999), LIT.OPENALEX_MAX_PER_PAGE, '每页条数收敛到上限')
   assertEq(LIT.normalizePerPage(-5), 1, '每页条数下限为 1')
   assertEq(LIT.normalizePerPage(3.7), 3, '每页条数取整')
 
-  // key vs mailto
   const withKey = new URL(LIT.buildOpenAlexUrl({ query: 'x' }, SECRET, 'me@example.org'))
   assertEq(withKey.searchParams.get('api_key'), SECRET, '有 Key 时带上 api_key')
   assertEq(withKey.searchParams.get('mailto'), null, '有 Key 时不再传 mailto（Key 已进 polite pool）')
@@ -97,7 +71,6 @@ console.log('\n[1] 请求构造')
   assertEq(noKey.searchParams.get('mailto'), 'me@example.org', '无 Key 时用 mailto 进公共池')
 }
 
-/* ── 2. 密钥不进返回值（这条最容易出错，也最贵）──────────────────── */
 console.log('\n[2] 密钥只进请求，不进返回值')
 {
   const url = LIT.buildOpenAlexUrl({ query: 'x' }, SECRET)
@@ -107,7 +80,6 @@ console.log('\n[2] 密钥只进请求，不进返回值')
   assert(redacted.includes('api_key=***'), 'redact 后以 *** 占位')
   assert(redacted.startsWith('https://api.openalex.org/works?'), '其余部分保持不变')
 
-  // 映射后的结果里也不能出现
   const mapped = LIT.mapOpenAlexResponse(
     { meta: { count: 1 }, results: [] },
     { query: 'x', requestUrl: url, usedApiKey: true },
@@ -117,7 +89,6 @@ console.log('\n[2] 密钥只进请求，不进返回值')
   assert(mapped.requestUrl.includes('api_key=***'), 'provenance 里的 URL 已脱敏')
 }
 
-/* ── 3. 摘要重建 ───────────────────────────────────────────────────── */
 console.log('\n[3] 摘要倒排索引重建')
 {
   const inv = { We: [0], propose: [1], a: [2], method: [3], for: [4], UAV: [5], localization: [6] }
@@ -128,7 +99,6 @@ console.log('\n[3] 摘要倒排索引重建')
   assertEq(LIT.reconstructAbstract({ a: [-1] }), undefined, '非法位置 → undefined')
 }
 
-/* ── 4. 响应映射 ───────────────────────────────────────────────────── */
 console.log('\n[4] 响应映射（总数 ≠ 返回数）')
 {
   const raw = {
@@ -173,7 +143,6 @@ console.log('\n[4] 响应映射（总数 ≠ 返回数）')
   assert(!('garbage' in w), '无关字段不透传')
 }
 
-/* ── 5. 失败必须带原因（绝不冒充"没检索到"）───────────────────────── */
 console.log('\n[5] 失败的四种形态')
 {
   const noKeyDeps = { apiKey: () => '' }
@@ -201,7 +170,6 @@ console.log('\n[5] 失败的四种形态')
   assert(LIT.isLiteratureError(netErr) && netErr.kind === 'network', '网络异常 → kind=network')
   assert(/ENOTFOUND/.test(netErr.message), '保留底层原因')
 
-  // 超时：底层 fetch 永不 settle，也必须返回而不是挂死
   const t0 = Date.now()
   const timedOut = await LIT.searchOpenAlex(
     { query: 'x' },
@@ -211,7 +179,6 @@ console.log('\n[5] 失败的四种形态')
   assert(/超时/.test(timedOut.message), '错误信息说明是超时')
   assert(Date.now() - t0 < 5000, '超时可配置且真的生效')
 
-  // 成功路径
   const ok = await LIT.searchOpenAlex(
     { query: 'uav' },
     {
@@ -223,18 +190,12 @@ console.log('\n[5] 失败的四种形态')
   assertEq(ok.total, 3, '总数正确')
 }
 
-/* ── 6. 工具注册与注入 ─────────────────────────────────────────────── */
 console.log('\n[6] Agent 能不能真的调到')
 {
   assertEq(TOOLS.LITERATURE_TOOL, 'research_literature_search', '工具名符合研究工具命名')
 
   const ws = mkdtempSync(join(tmpdir(), 'cf-lit-tool-'))
-  // 未注入依赖时**也注册**该工具：让 Agent 能发现它，并在调用时得到一句解释。
-  // 静默不注册会让"检索能力存在与否"完全不可见 —— 那正是这次要修的问题。
   const without = TOOLS.defineResearchTools(() => ws)
-  // 工具总数会随研究工具增加而变化（output / paper_download / paper_latex 都是后加的）。
-  // 这里真正要断言的是「文献检索工具**两种情况都注册**」——写死总数会随每次新增工具
-  // 误报失败，反而掩盖真实回归。
   assert(without.length >= 8, `未注入依赖时仍注册研究工具（可发现，实际 ${without.length} 个）`)
   assert(
     without.some((t) => t.name === TOOLS.LITERATURE_TOOL),
@@ -269,15 +230,12 @@ console.log('\n[6] Agent 能不能真的调到')
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ── 8. 检索字段（field）：覆盖度结论必须写明检索有多宽 ─────────────── */
 console.log('\n[7] 检索字段（any / title_abstract / title）')
 {
-  // 默认（any）走全文 search，不能退化成 filter
   const dflt = new URL(LIT.buildOpenAlexUrl({ query: 'solution separation' }))
   assertEq(dflt.searchParams.get('search'), 'solution separation', '默认用全文 search 参数')
   assertEq(dflt.searchParams.get('filter'), null, '默认不带 filter')
 
-  // 受限字段必须走 filter，且**不能**再带 search（否则两个条件会互相稀释）
   const ta = new URL(LIT.buildOpenAlexUrl({ query: 'solution separation', field: 'title_abstract' }))
   assertEq(ta.searchParams.get('search'), null, 'title_abstract 时不再传 search')
   assertEq(ta.searchParams.get('filter'), 'title_and_abstract.search:solution separation', '标题+摘要过滤')
@@ -285,20 +243,17 @@ console.log('\n[7] 检索字段（any / title_abstract / title）')
   const ti = new URL(LIT.buildOpenAlexUrl({ query: 'GRIL-Calib', field: 'title' }))
   assertEq(ti.searchParams.get('filter'), 'title.search:GRIL-Calib', '仅标题过滤（用于"是否已有人以此为题"）')
 
-  // 与年份/开放获取叠加时仍是**一个** filter（OpenAlex 用逗号分隔）
   const both = new URL(
     LIT.buildOpenAlexUrl({ query: 'x', field: 'title', yearFrom: 2020, yearTo: 2024, openAccessOnly: true }),
   )
   assertEq(both.searchParams.get('filter'), 'title.search:x,publication_year:2020-2024,is_oa:true', '字段与年份/OA 合并')
 
-  // 字段名归一化：大小写与未知值都要收敛，不能让拼错静默变宽或变窄
   assertEq(LIT.normalizeField('TITLE'), 'title', '字段名大小写不敏感')
   assertEq(LIT.normalizeField('title_and_abstract'), 'title_abstract', '合法字段直通')
   assertEq(LIT.normalizeField('nonsense'), 'any', '未知字段收敛到 any')
   assertEq(LIT.normalizeField(undefined), 'any', '缺省字段为 any')
   assert(LIT.LITERATURE_FIELDS.includes('title_abstract'), '字段枚举含 title_abstract')
 
-  // provenance 必须记下用了哪个字段：否则"未发现"无法被解释
   const q = LIT.mapOpenAlexResponse(
     { meta: { count: 1 }, results: [] },
     { query: 'x', requestUrl: 'https://api.openalex.org/works?search=x', usedApiKey: false, field: 'title' },
@@ -310,7 +265,6 @@ console.log('\n[7] 检索字段（any / title_abstract / title）')
     '未声明字段时 provenance 记为 any',
   )
 
-  // 工具层：schema 必须暴露 field，且执行时真的传到 URL 上
   const ws = mkdtempSync(join(tmpdir(), 'convfusion-lit-field-'))
   let seenUrl = null
   const withDeps = TOOLS.defineResearchTools(() => ws, {
@@ -332,14 +286,11 @@ console.log('\n[7] 检索字段（any / title_abstract / title）')
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ── 7. Skill 必须指向这个工具 ─────────────────────────────────────── */
 console.log('\n[8] literature-search Skill 指向真实工具')
 {
   const skill = readFileSync(join(PKG, 'skills', 'convfusion-research', 'references', 'literature', 'literature-search.md'), 'utf8')
   assert(skill.includes('research_literature_search'), 'Skill 正文提到该工具（否则选择到了也不知道怎么执行）')
   assert(/never\*{0,2} present an empty result|绝不.*空结果|never present an empty/.test(skill), 'Skill 要求：失败不许伪装成"没检索到"')
-  // 迁移映射的位置随仓库布局而异（monorepo 里包在 packages/<pkg> 下，
-  // 独立仓库里包就是仓库根）——向上找，别写死相对层级。
   const mapPath = (() => {
     let dir = resolve(PKG)
     for (let i = 0; i < 5; i++) {
@@ -353,7 +304,6 @@ console.log('\n[8] literature-search Skill 指向真实工具')
   assert(mapPath !== null && readFileSync(mapPath, 'utf8').includes('research_literature_search'), '迁移映射（生成源）里也有 —— 重新生成不会丢')
 }
 
-/* ── 9. 渲染输出：作者必须出现在模型看到的文本里 ───────────────────── */
 console.log('\n[9] 渲染输出（作者可见）')
 {
   const ws = mkdtempSync(join(tmpdir(), 'convfusion-lit-render-'))
@@ -405,10 +355,8 @@ console.log('\n[9] 渲染输出（作者可见）')
   assert(text.includes('52 cites'), '渲染输出含被引数')
   assert(text.includes('2305.05176'), '渲染输出含全文/DOI 链接')
   assert(text.includes('A One, B Two, C Three, D Four, et al.'), '作者被截断时补 et al.（6 位 → 4 位 + et al.）')
-  // 回归：作者曾经只进结构化 payload，渲染文本以"— 年份"开头，作者无从可见
   assert(!text.includes('— 2023 ·'), '作者排在年份之前（不再以"— 年份"开头）')
 
-  // 失败路径也要渲染出原因，而不是空文本
   const failText = tool.output
     .render({ query: 'x' }, { ok: false, error: 'boom' })
     .map((b) => b.text ?? '')

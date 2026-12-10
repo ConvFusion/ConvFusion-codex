@@ -1,33 +1,3 @@
-/**
- * ConvFusion 2.0 — 研究资产工具（Stage 4）
- *
- * ## 为什么需要这一层
- *
- * Stage 4 的资产（Evidence / Claim / Decision / Research State）必须由 **Agent 在科研
- * 过程中记录**。如果只让模型用原生 `write` 工具直接改 Markdown，会出两个问题：
- *
- * 1. **ID 与引用关系会漂移**：`E001` 的分配、`supports` 与 `evidence` 的双向引用、
- *    `supersedes` 关系，靠模型手写迟早不一致；
- * 2. **State 的改动要留痕**：状态更新以 proposal（`S###.json`）记录，再由 `apply`
- *    应用；每次处置都写进 `applied.json`。直接手写 `research-state.md` 会绕过这条
- *    痕迹链 —— 改了什么都查不到。
- *
- * 因此本模块提供一组**窄接口**工具，让正确的事容易做、错误的事做不出来：
- *
- * | 工具 | 能做什么 | 关键限制 |
- * |---|---|---|
- * | `research_evidence` | 记录/验证/取代 Evidence | 取代走 `superseded`，**不能删已引用的证据** |
- * | `research_claim` | 建立 Claim 并关联证据 | 状态由证据汇总（不凭感觉标 verified） |
- * | `research_decision` | 记录研究决策 | **必须有 reason 或 evidence** |
- * | `research_state_read` | 读取当前研究状态 | 只读 |
- * | `research_state_propose` | 提出 / 列出 / **应用**状态更新 | 应用即写 Research State；处置痕迹记入 `applied.json` |
- * | `research_project` | 查询/更新研究主题 | 主题**必须**带理由与依据；初始输入永久保留，只动 frontmatter |
- * | `research_ir` | Typed Research IR：提案/校验/增量变更/状态推进 | 三层验证不过不落盘；**不写** `research-state.md`；历史不删除 |
- *
- * ## 不允许出现的工具（重要的"没有"）
- *
- * - **没有**任何执行类工具：真实执行仍走 Harness 原生工具（§42 Native Harness）。
- */
 import { defineTool } from '../codex/tool-shim.js';
 import { losslessJson } from '../json.js';
 import { LITERATURE_FIELDS, OPENALEX_MAX_PER_PAGE, isLiteratureError, searchOpenAlex, } from './literature.js';
@@ -57,7 +27,6 @@ import { COLUMN_WIDTH_PT as SCHEMATIC_COLUMN_PT, MIN_LEGIBLE_PT, renderSchematic
 import { listTopicChanges, loadProjectFile, updateProjectDefinition, updateProjectTopic, } from './project.js';
 import { researchWorkName } from './work-name.js';
 import { DECISION_TYPES, EVIDENCE_REQUIREMENT_TYPES, applyDelta, applyTransition, evidenceCoverage, isIRWriteError, listIRRevisions, listIRs, listStates, normalizeIR, parseIR, readIR, readIRRevision, readTrace, saveIR, summarizeDelta, } from './ir/index.js';
-/** 工具名（`research_` 命名空间，与 Skill/Plan 资产一致）。 */
 export const PROJECT_TOOL = 'research_project';
 export const EVIDENCE_TOOL = 'research_evidence';
 export const CLAIM_TOOL = 'research_claim';
@@ -73,24 +42,10 @@ export const ACTION_CONSTRUCTION_TOOL = 'research_action_construction';
 export const DIAGRAM_TOOL = 'research_diagram';
 export const SCHEMATIC_TOOL = 'research_schematic';
 export const IR_TOOL = 'research_ir';
-/** 把错误对象转成工具返回值（不抛异常，让模型看到原因并纠正）。 */
 function fail(error, extra = {}) {
     return losslessJson({ ok: false, error, ...extra });
 }
-/**
- * 构造研究资产工具集。
- *
- * @param resolveWorkspace 解析**本次工具调用所属会话**的研究根目录。
- *        必须按会话解析（参数 = 调用的 `exec.agent`）：研究数据写盘的位置取决于
- *        会话自己的工作区，而不是插件进程的全局"当前 cwd" —— 多会话并行时全局值
- *        可能已被其它会话覆盖，会把研究数据写进别人的工作区（2026-09 事故：一条
- *        state proposal 被写进插件开发仓库根目录的 `research/`）。
- * @param literatureDeps 文献检索依赖（API Key 解析等）；缺省时不注册检索工具。
- *        类型直接复用 {@link LiteratureDeps}，避免此处与 `literature.ts` 重复定义字段。
- * @param downloadDeps 论文全文下载依赖（fetch 实现）；缺省时不注册下载工具
- */
 export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDeps) {
-    /* ── Evidence ───────────────────────────────────────────────────────── */
     const evidenceTool = defineTool({
         name: EVIDENCE_TOOL,
         description: 'Record, validate or supersede a piece of research evidence.\n' +
@@ -197,19 +152,11 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     });
                     if (isEvidenceWriteError(created))
                         return fail(created.error);
-                    // 若声明了 supports/contradicts，顺手在 Evidence 侧固化（双向引用）
                     for (const c of created.supports)
                         linkEvidenceToClaim(ws, created.id, c, 'supports');
                     for (const c of created.contradicts)
                         linkEvidenceToClaim(ws, created.id, c, 'contradicts');
                     const fresh = listEvidence(ws).find((e) => e.id === created.id) ?? created;
-                    /*
-                     * **自进化**：产物落盘后立刻把对应维度汇总进 Research State
-                     * （旧版本先进 `state-history/`，`applied.json` 留痕）。
-                     *
-                     * 为什么在这里而不是"等 Agent 记得 propose"：实测这样不成立 ——
-                     * 8 条决策躺在 `research/decisions/`，状态里连 Decisions 维度都没有。
-                     */
                     const evolved = selfEvolve(ws);
                     const syncNote = evoNote(evolved);
                     return losslessJson({
@@ -223,13 +170,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     const updated = setEvidenceStatus(ws, String(a.id ?? ''), String(a.status ?? 'unverified'));
                     if (isEvidenceWriteError(updated))
                         return fail(updated.error);
-                    /*
-                     * **自进化**：产物落盘后立刻把对应维度汇总进 Research State
-                     * （旧版本先进 `state-history/`，`applied.json` 留痕）。
-                     *
-                     * 为什么在这里而不是"等 Agent 记得 propose"：实测这样不成立 ——
-                     * 8 条决策躺在 `research/decisions/`，状态里连 Decisions 维度都没有。
-                     */
                     const stateSync = syncStateFromArtifacts(ws);
                     const syncNote = 'error' in stateSync
                         ? { stateSync: { error: stateSync.error } }
@@ -242,13 +182,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     const res = supersedeEvidence(ws, String(a.id ?? ''), String(a.superseded_by ?? ''), a.reason ? String(a.reason) : undefined);
                     if (isEvidenceWriteError(res))
                         return fail(res.error);
-                    /*
-                     * **自进化**：产物落盘后立刻把对应维度汇总进 Research State
-                     * （旧版本先进 `state-history/`，`applied.json` 留痕）。
-                     *
-                     * 为什么在这里而不是"等 Agent 记得 propose"：实测这样不成立 ——
-                     * 8 条决策躺在 `research/decisions/`，状态里连 Decisions 维度都没有。
-                     */
                     const stateSync = syncStateFromArtifacts(ws);
                     const syncNote = 'error' in stateSync
                         ? { stateSync: { error: stateSync.error } }
@@ -280,7 +213,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `Evidence · ${a.action ?? ''} ${a.name ?? a.id ?? ''}`.trim(), kind: 'execute' };
         },
     });
-    /* ── Claim ──────────────────────────────────────────────────────────── */
     const claimTool = defineTool({
         name: CLAIM_TOOL,
         description: 'Record or update a research claim — a statement the paper will assert.\n' +
@@ -334,13 +266,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     });
                     if (isIdWriteError(created))
                         return fail(created.error);
-                    /*
-                     * **自进化**：产物落盘后立刻把对应维度汇总进 Research State
-                     * （旧版本先进 `state-history/`，`applied.json` 留痕）。
-                     *
-                     * 为什么在这里而不是"等 Agent 记得 propose"：实测这样不成立 ——
-                     * 8 条决策躺在 `research/decisions/`，状态里连 Decisions 维度都没有。
-                     */
                     const stateSync = syncStateFromArtifacts(ws);
                     const syncNote = 'error' in stateSync
                         ? { stateSync: { error: stateSync.error } }
@@ -367,7 +292,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
         },
         presentCall: () => ({ card: 'generic', title: 'Research claim', kind: 'execute' }),
     });
-    /* ── Decision ───────────────────────────────────────────────────────── */
     const decisionTool = defineTool({
         name: DECISION_TOOL,
         description: 'Record a research decision (choose this dataset, reject that method, abandon a hypothesis).\n' +
@@ -416,7 +340,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     });
                     if (isIdWriteError(created))
                         return fail(created.error);
-                    // 自进化：决策落盘后立刻汇总进 Research State 的 Decisions 维度（见 evidence 段的说明）
                     const evolved = selfEvolve(ws, { dimensions: ['Decisions'] });
                     const syncNote = evoNote(evolved);
                     return losslessJson({ ok: true, decision: { id: created.id, status: created.status }, ...syncNote });
@@ -429,12 +352,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
         },
         presentCall: () => ({ card: 'generic', title: 'Research decision', kind: 'execute' }),
     });
-    /**
-     * 自进化的回执（工具返回值里的 `stateSync` / `topicSync`）。
-     *
-     * 为什么要报：状态与主题是**自动**改的，Agent 必须知道"磁盘上刚刚变了什么"，
-     * 否则它会以为自己没写、又去写一遍（或向用户描述一个已经过期的状态）。
-     */
     const evoNote = (evolved) => {
         const out = {};
         if ('error' in evolved.state)
@@ -448,7 +365,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             out.topicSync = { error: evolved.topic.error };
         return out;
     };
-    /* ── Research State: read ───────────────────────────────────────────── */
     const stateReadTool = defineTool({
         name: STATE_READ_TOOL,
         description: 'Read the current Research State: which dimensions are established, maturity, open questions, ' +
@@ -480,7 +396,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     if (v.gaps.evidenceWithoutRawArtifact.length)
                         lines.push(`Evidence lacking raw artifact: ${v.gaps.evidenceWithoutRawArtifact.join(', ')}`);
                 }
-                // 产物 ↔ 状态：**没有反映进状态的产物**必须报出来（"说同步了但状态里没有"要能发现）
                 const notReflected = (v.artifacts ?? []).filter((r) => r.hasArtifacts && (!r.hasAutoBlock || r.stateEmpty));
                 if (notReflected.length > 0) {
                     lines.push(`Artifacts not reflected in the state: ${notReflected.map((r) => r.dimension).join(', ')}`);
@@ -510,15 +425,7 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         contestedClaims: index.contestedClaims,
                         evidenceWithoutRawArtifact: index.evidenceWithoutRawArtifact,
                     },
-                    /*
-                     * 产物 ↔ 状态对账（v0.6.1）：自动同步之后正常情况下恒为"已反映"；
-                     * 报出来是为了 ① 老工作区一眼看出落后在哪 ② 验证同步真的发生了。
-                     */
                     artifacts: reconcileStateWithArtifacts(ws),
-                    /*
-                     * 主题对齐：`project.md` 的 topic 是否已收敛到论文标题。
-                     * 与"产物 ↔ 状态"同一个道理 —— 显示用的主题必须是**当前**的主题。
-                     */
                     topic: (() => {
                         const project = loadProjectFile(ws);
                         const current = project?.topic ?? '';
@@ -540,7 +447,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
         },
         presentCall: () => ({ card: 'generic', title: 'Research state', kind: 'search' }),
     });
-    /* ── Research State: propose（**不能直接改**）───────────────────────── */
     const stateProposeTool = defineTool({
         name: STATE_PROPOSE_TOOL,
         description: 'Work with Research State updates (the self-evolving record of what the research currently is).\n' +
@@ -637,8 +543,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     const full = readStateProposal(ws, target.id);
                     if (!full)
                         return fail(`Proposal ${target.id} could not be read.`);
-                    // Level overrides are merged into the proposal's own maturity changes,
-                    // because `applyStateUpdate` reads them off the proposal, not off options.
                     const overrides = (a.maturityOverride ?? {});
                     const merged = { ...(full.maturityChanges ?? {}) };
                     for (const [k, v] of Object.entries(overrides)) {
@@ -660,12 +564,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     });
                 }
                 if (action === 'sync') {
-                    /*
-                     * 手动触发一次"产物 → 状态"的自动同步。
-                     *
-                     * 平台在每次 decisions / claims / evidence 写入后已经自动跑同一条路径，
-                     * 这个动作是给"老工作区补一次"和"我刚手工改了产物文件"用的。
-                     */
                     const evolved = selfEvolve(ws, { reason: 'manual sync' });
                     if ('error' in evolved.state)
                         return fail(evolved.state.error);
@@ -699,10 +597,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                 if (Object.keys(changes).length === 0) {
                     return fail('No valid dimension changes supplied.', { validDimensions: [...STATE_DIMENSIONS] });
                 }
-                // The derived maturity levels travel WITH the proposal. Previously they were
-                // computed and reported here but never attached to it, so applying a proposal
-                // could not refresh them — which is why the progress bar stayed at 0% no matter
-                // how far the research actually advanced.
                 const maturitySuggestions = suggestMaturity(ws);
                 const maturityChanges = Object.fromEntries(maturitySuggestions.map((s) => [s.dimension, s.suggested]));
                 const proposal = proposeStateUpdate(ws, {
@@ -748,7 +642,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
         },
         presentCall: () => ({ card: 'generic', title: 'Propose research state update', kind: 'execute' }),
     });
-    /* ── Research Project（主题演进）────────────────────────────────────── */
     const projectTool = defineTool({
         name: PROJECT_TOOL,
         description: 'Work with the research project definition (project.md) — the project topic.\n' +
@@ -917,7 +810,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `Research project · ${a.action ?? 'status'}`, kind: 'execute' };
         },
     });
-    /* ── Research Output（Stage 5.1：专利 / 技术报告 / 演讲）────────────── */
     const outputTool = defineTool({
         name: OUTPUT_TOOL,
         description: 'Work with research outputs other than the paper: patent drafts, technical reports, presentations.\n' +
@@ -1088,7 +980,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `Research output · ${a.action ?? 'status'}`, kind: 'execute' };
         },
     });
-    /* ── Paper（Stage 5：实体 / 缺口 / 能力推荐 / 成熟度 / 修订提案）─────── */
     const paperTool = defineTool({
         name: PAPER_TOOL,
         description: 'Work with the evolving paper entity (not just its manuscript).\n' +
@@ -1247,7 +1138,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             const a = args;
             const action = String(a.action ?? 'status');
             try {
-                // list action 不需要paper参数
                 if (action === 'list') {
                     const papers = listPapers(ws);
                     const activeId = getActivePaperId(ws);
@@ -1265,7 +1155,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         })),
                     });
                 }
-                // switch action 切换激活论文
                 if (action === 'switch') {
                     const targetParam = typeof a.paper === 'string' ? a.paper.trim() : '';
                     if (!targetParam)
@@ -1280,7 +1169,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         summary: paperStatusSummary(ws, resolvedId),
                     });
                 }
-                // 其他action解析paper参数
                 const paperId = resolvePaperParameter(ws, typeof a.paper === 'string' ? a.paper : undefined);
                 if (action === 'status') {
                     if (!readPaper(ws, paperId)) {
@@ -1318,7 +1206,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                 if (action === 'recommend') {
                     const known = listSystemSkills().map((d) => d.id);
                     const existing = listPaperGaps(ws, paperId);
-                    // 没有 Gap 时先跑一次检测，保证推荐有依据
                     if (existing.filter((g) => !g.resolved).length === 0)
                         detectAndRecordGaps(ws, paperId);
                     const recommendations = recommendCapabilities(ws, paperId, known);
@@ -1370,13 +1257,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `Paper · ${a.action ?? 'status'}`, kind: 'execute' };
         },
     });
-    /**
-     * 文献检索工具（v1 Discovery 的检索能力在 v2 的对应物）。
-     *
-     * 为什么必须是**工具**而不是靠通用网页检索：学术检索要的是可复现的检索式、
-     * 结构化记录与检索时间 —— `literature-search` Skill 的 Evidence Requirements
-     * 明确要求 queries / sources / retrieval dates，没有稳定来源就无法追溯。
-     */
     const literatureTool = defineTool({
         name: LITERATURE_TOOL,
         description: 'Search the academic literature via OpenAlex. Use this to build an actual retrieved corpus ' +
@@ -1434,14 +1314,10 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                 const p = v.provenance ?? {};
                 const lines = [
                     `OpenAlex · "${v.query ?? ''}"`,
-                    // 字段必须渲染出来：只放进结构化 payload 的话，"未发现"就无法被解释 ——
-                    // 全文检索没命中与仅标题没命中，可信度完全不同。
                     `hits ${p.total ?? '?'} · returned ${p.returned ?? '?'} · field ${p.field ?? 'any'} · ` +
                         `key ${p.usedApiKey ? 'yes' : 'no'} · ${p.retrievedAt ?? ''}`,
                 ];
                 for (const [i, r] of (v.results ?? []).entries()) {
-                    // 作者是构建参考文献的必需字段：记录里有，就必须渲染出来 ——
-                    // 只放进结构化 payload 而渲染时丢掉，等于模型看不到。
                     const names = (r.authors ?? []).filter(Boolean);
                     const authors = names.length > 0
                         ? names.join(', ') + (r.authorCount !== undefined && r.authorCount > names.length ? ', et al.' : '')
@@ -1453,7 +1329,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         r.citedByCount !== undefined ? `${r.citedByCount} cites` : undefined,
                         r.openAccessStatus ? `OA:${r.openAccessStatus}` : undefined,
                     ].filter(Boolean);
-                    // 论文链接：优先 PDF 直链，其次 OA 全文，再落地页/DOI —— 给下载全文用
                     const link = r.pdfUrl ?? r.openAccessUrl ?? r.landingPageUrl ?? r.doi;
                     const linkTag = link ? ` · ${link}` : '';
                     lines.push(`${i + 1}. ${r.title ?? '(untitled)'} — ${bits.join(' · ')}${linkTag}`);
@@ -1480,7 +1355,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             };
             const outcome = await searchOpenAlex(query, literatureDeps);
             if (isLiteratureError(outcome)) {
-                // 失败**带原因**返回：不能把网络/鉴权失败表现成"没检索到"
                 return fail(outcome.message, { kind: outcome.kind, status: outcome.status ?? null });
             }
             return {
@@ -1507,16 +1381,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             kind: 'execute',
         }),
     });
-    /**
-     * 论文全文下载工具。
-     *
-     * 做基准 / 基线对比时要从论文全文里抽取数据集、指标、实验设置，摘要不够用。
-     * 本工具把 `research_literature_search` 返回的一条记录（或手填的链接）
-     * 变成工作区里的全文文件：解析候选 URL → 下载 → 校验 PDF/HTML → 落盘带序号
-     * → 登记 manifest。拉不到全文则生成同名占位 `.txt`（含候选链接，用户自取替换）。
-     *
-     * 全文落在 `research/literature/fulltext/`，manifest 在 `.../manifest.json`。
-     */
     const paperDownloadTool = defineTool({
         name: PAPER_DOWNLOAD_TOOL,
         description: 'Download the full text of a paper into the workspace, with a stable sequence number, ' +
@@ -1634,7 +1498,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         landingPageUrl: typeof a.landingPageUrl === 'string' ? a.landingPageUrl : undefined,
                         pdfUrl: typeof a.pdfUrl === 'string' ? a.pdfUrl : undefined,
                     };
-                    // 至少要给一个链接锚点，否则无法解析候选
                     if (!links.id && !links.doi && !links.openAccessUrl && !links.landingPageUrl && !links.pdfUrl) {
                         return fail('缺少论文链接：至少提供 openalexId / doi / pdfUrl / openAccessUrl / landingPageUrl 之一。');
                     }
@@ -1666,16 +1529,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `论文下载 · ${a.action ?? ''} ${a.title ?? ''}`.trim(), kind: 'execute' };
         },
     });
-    /**
-     * LaTeX 工具（移植自 ConvFusion-dev `modules/paper/latex`）。
-     *
-     * v2 的论文手稿是 Markdown（`papers/<id>/paper.md`），但最终交付是 LaTeX。
-     * 迁移时只搬来技能、没搬工具，`papers/<id>/latex/` 一直是空目录 —— 本工具补齐这条链路：
-     * 组装（Markdown → main.tex）→ 编译（tectonic → PDF）→ 按日志确定性修复 → 结构化错误（供 Agent 精修）。
-     *
-     * 与旧版的关键差异：旧版有一个自动调 LLM 的 `latex_llm_fixer` 节点；v2 的工具**不能调 LLM**，
-     * 因此这里只产出结构化错误与上下文，由 Agent 自己读日志、改文件（Native Harness 原则）。
-     */
     const paperLatexTool = defineTool({
         name: PAPER_LATEX_TOOL,
         description: 'Compose the Markdown manuscript into a compilable LaTeX document and compile it to PDF.\n' +
@@ -1799,11 +1652,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     const result = composeDocument(input);
                     if (!existsSync(latexDir))
                         mkdirSync(latexDir, { recursive: true });
-                    /**
-                     * 覆盖前检查（2026-10-04 事故后新增）：旧 main.tex 里若有新产物不会再出现的实质内容
-                     * （书目条目、自定义宏、导言区宏包），**拒绝写盘并保持旧文件原样**，而不是先备份再静默抹掉。
-                     * 逃生口：环境变量 CONVFUSION_LATEX_COMPOSE_FORCE=1（或入参 force）。
-                     */
                     if (existsSync(texPath)) {
                         const force = a.force === true || process.env.CONVFUSION_LATEX_COMPOSE_FORCE === '1';
                         if (!force) {
@@ -1839,11 +1687,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                 if (action === 'compile') {
                     if (!existsSync(texPath))
                         return fail('main.tex 不存在 —— 先执行 compose。');
-                    /**
-                     * 缓存放在研究根的 `harness/` 下**共享**，不放在每篇论文的 `latex/` 里：
-                     * tectonic 首次编译要下载约 43 MB 宏包，共享后多篇论文只下一次。
-                     * 且必须避开 `~/Library/Caches`（受限沙箱下写入被拒，实测过）。
-                     */
                     const cacheDir = join(ws, 'harness', '.tectonic-cache');
                     if (!existsSync(cacheDir))
                         mkdirSync(cacheDir, { recursive: true });
@@ -1918,20 +1761,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `LaTeX · ${a.action ?? ''} ${a.paperId ?? ''}`.trim(), kind: 'execute' };
         },
     });
-    /* ── Diagram（C08P07 `paper-diagrams` 的执行通道）────────────────────── */
-    /**
-     * 论文配图：Agent 写 **Diagram IR**，Renderer 确定性地画。
-     *
-     * 为什么必须有这个工具，而不是让 Agent 用 `write` 直接产 SVG：
-     *
-     * 1. **出不了坏图**：校验不过就不写 SVG。这条路径在系统里**不存在**，不是"记得别写"。
-     * 2. **可复现**：同一个 IR 渲染 N 次逐字节相同 —— 图因此可以进 git、可以 review。
-     * 3. **可演化**：改图是改 IR（`read` → 改 → `render`），不是重新画一张。
-     * 4. **风格统一**：样式只能引用内置 token，一篇论文里的图不会各写各的配色与字体。
-     *
-     * `create` 只写 IR（起草阶段拿诊断），`render` 写 IR 并出 SVG（校验通过才写）。
-     * 校验失败时**不覆盖**已有 SVG，并把上一次成功的那份留在 `figures/.last-good/`。
-     */
     const diagramTool = defineTool({
         name: DIAGRAM_TOOL,
         description: 'Create publication figures from a structured **Diagram IR** (paper C08P07 `paper-diagrams`).\n' +
@@ -2065,10 +1894,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         return fail(read.error);
                     return losslessJson({ ok: true, action, irPath: paths.relIr, ir: read.raw });
                 }
-                /**
-                 * `export` 在**读 IR 之前**处理：它转的是**已经渲染好的 SVG**，不需要 IR，
-                 * 也不重新布局。放在 IR 解析之后会导致"没传 ir 就不给导出"这种无理由的限制。
-                 */
                 if (action === 'export') {
                     if (!existsSync(paths.svgPath)) {
                         return fail(`No rendered figure at ${paths.relSvg} — run \`render\` first (and fix any validation errors).`);
@@ -2099,11 +1924,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                 }
                 let raw = a.ir;
                 if (raw === undefined || raw === null) {
-                    /**
-                     * 省略 `ir` 时回落到**已落盘**的 IR：这样"Agent 用原生 `write` 手改了
-                     * `<name>.json`，再 `render` 一次"这条最自然的编辑路径也能走通。
-                     * `create` 例外 —— 没有 IR 就没有要创建的东西。
-                     */
                     if (action === 'validate' || action === 'render') {
                         const read = readDiagramIr(paths);
                         if (!read.ok)
@@ -2122,23 +1942,10 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         return fail(`\`ir\` is not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
                     }
                 }
-                /**
-                 * `knownRefs`：把工作区里**真实存在**的 claim / evidence 编号交给校验器，
-                 * 这样图上印的 `[C3]` 如果是个不存在的编号，会直接报 `UNKNOWN_REF`。
-                 *
-                 * 为什么在这里读、而不是内核里去读：内核是纯函数（同输入同输出、可测），
-                 * "编号存不存在"属于研究记录的事实，只有工具层知道去哪儿读。
-                 */
                 const knownRefs = new Set([
                     ...listClaims(ws).map((c) => c.id),
                     ...listEvidence(ws).map((e) => e.id),
                 ]);
-                // 只在调用者**显式给了布尔**时才传该键：
-                //  · 没给 → 不传，于是 layout 回退到 IR 自己的 `show_descriptions`（重渲染得到同一张图）；
-                //  · 给了 true/false → 显式参数优先，能覆盖 IR（layout.ts 声明的优先级）。
-                // 曾经的错法：把 `options.showDescriptions ?? diagram.showDescriptions === true` 里的
-                // 左值恒等布尔化（永远传 false），IR 里的 show_descriptions:true 被静默忽略，
-                // 实测每个节点只剩标签、描述全丢。
                 const options = {
                     ...(typeof a.show_descriptions === 'boolean' ? { showDescriptions: a.show_descriptions } : {}),
                     knownRefs,
@@ -2156,14 +1963,12 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         summary: formatDiagnostics(inspection.report),
                     });
                 }
-                /* create / render：先校验，再落盘 */
                 const build = buildDiagram(raw, options);
                 const report = build.report;
                 const canonical = build.diagram !== null ? toCanonicalIr(build.diagram) : raw;
                 writeDiagramIr(paths, canonical);
                 let svgWritten = false;
                 let keptPrevious;
-                // `create` 只固化 IR：起草阶段拿诊断，不产图（图由 `render` 出）。
                 if (action !== 'create' && build.svg !== null && build.diagram !== null && build.layout !== null) {
                     writeDiagramSvg(paths, build.svg);
                     saveLastGood(paths, canonical, build.svg);
@@ -2206,12 +2011,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `Diagram · ${a.action ?? ''} ${a.name ?? ''}`.trim(), kind: 'execute' };
         },
     });
-    /* ── 论文示意图（课题组样式；绘图实现随包发行）──────────────────────── */
-    /**
-     * 与 `research_diagram` 的分工：**示意图**用本工具（课题组样式、几何断言、
-     * 单栏 ≥7pt 判据），其绘图实现内联在 `assets/figures_kit/`，任何工作区一致；
-     * Diagram-IR 用于需要自带样式与校验器的结构图。**同一篇论文不要混用两者**。
-     */
     const schematicTool = defineTool({
         name: SCHEMATIC_TOOL,
         description: 'Draw a publication **schematic** in the team\'s fixed style (white boxes, near-black border, ' +
@@ -2347,8 +2146,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                 outDir: paths.dir,
                 latexFiguresDir: join(paths.dir, '..', 'latex', 'figures'),
             };
-            // 全宽图必须按调用者给的实际版面宽度判读性（曾写死单栏 252pt，
-            // 于是 width=\\textwidth 的图被误报 TOO SMALL）。
             const columnWidthPt = typeof a.column_width_pt === 'number' && a.column_width_pt > 0
                 ? a.column_width_pt
                 : SCHEMATIC_COLUMN_PT;
@@ -2373,17 +2170,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             return { card: 'generic', title: `Schematic · ${a.name ?? ''}`.trim(), kind: 'execute' };
         },
     });
-    /* ── Action Construction（Paper 4 的度量，纯计算）────────────────────── */
-    /**
-     * 论文 d4 的度量：一个决策买到的信息量取决于**动作是怎么写下来的**。
-     * 这里只做度量与规范化，不发模型调用——在 DSH 里"写动作"的是当前 agent 本身。
-     *
-     * 在 `/research` 里的用法（实验前）：
-     *   set_state（把这次实验的机制集/组/信念/预算写下来）
-     *     → prompt（拿到该层级的提示词）→ evaluate（打分）→ record（落盘）
-     *   → 预算闸门 + `action-construction` 信号据此判断"这个动作写成了可执行设计、且预算付得起"
-     *     → 才允许发真实调用。
-     */
     const actionConstructionTool = defineTool({
         name: ACTION_CONSTRUCTION_TOOL,
         description: 'Measure how much information a research action buys, as a function of how it was ' +
@@ -2494,7 +2280,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     return [{ type: 'text', text: `Action construction failed: ${v.error ?? ''}` }];
                 const describeState = (s) => `${s.question}\n${s.partial_results}\nBelief: ` +
                     `${s.prior.map((p, i) => `h${i} ${p.toFixed(2)}`).join(' | ')} | budget ${s.budget}`;
-                /* state / set_state / report: the workspace flow around the metric */
                 if (v.action === 'state') {
                     if (v.configured === false) {
                         return [{ type: 'text', text: `${v.hint ?? 'No action state yet.'} (${v.path ?? ''})` }];
@@ -2591,7 +2376,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                 const allowed = ['prompt', 'evaluate', 'sample', 'state', 'set_state', 'record', 'report', 'extract'];
                 if (!allowed.includes(action))
                     return fail(`Unknown action "${action}".`, { allowed });
-                /* ── `state` / `set_state`: the state this workspace scores against ── */
                 if (action === 'state') {
                     const state = acReadState(workspace);
                     if (!state) {
@@ -2642,7 +2426,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                             'expect the workspace state (action="set_state").',
                     });
                 }
-                /* ── state resolution: explicit > workspace > synthetic ── */
                 let state = null;
                 let source = '';
                 if (a.state !== undefined) {
@@ -2666,9 +2449,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     }
                 }
                 if (action === 'extract') {
-                    // Build action objects from actions that already exist in the workspace.  This is
-                    // the path that works before the decision layer exists: plan steps and proposals
-                    // are actions already, they are just not written in a measurable form.
                     const fromActions = Array.isArray(a.actions)
                         ? a.actions.map((x) => `- [ ] ${String(x)}`).join('\n')
                         : '';
@@ -2749,7 +2529,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                         state,
                     });
                 }
-                /* ── evaluate / record ── */
                 if (a.answer === undefined && a.design === undefined) {
                     return fail('`evaluate`/`record` need either `answer` (raw text) or `design` (structured).', {
                         hint: 'Use action="prompt" first to see what the agent is asked to write.',
@@ -2802,7 +2581,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
             };
         },
     });
-    /* ── Research IR Kernel（v0.5.6，dev-notes/v0.5.6-ResearchIR.md）────── */
     const irTool = defineTool({
         name: IR_TOOL,
         description: 'Work with the Research IR — the typed, machine-facing representation that sits between ' +
@@ -2944,7 +2722,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
                     const id = String(a.id ?? '').trim().toUpperCase();
                     const rev = typeof a.revision === 'number' ? a.revision : undefined;
                     const current = readIR(ws, id);
-                    // 当前修订就在 IR###.json；只有历史修订才去 .history/ 找
                     const ir = rev === undefined ? current : current?.revision === rev ? current : readIRRevision(ws, id, rev ?? 0);
                     if (!ir)
                         return fail(`找不到 IR \`${id}\`${rev !== undefined ? ` 修订 r${rev}` : ''}。`, { action });
@@ -3113,14 +2890,6 @@ export function defineResearchTools(resolveWorkspace, literatureDeps, downloadDe
         irTool,
     ];
 }
-/**
- * 从 Markdown 参考文献列表解析 `\bibitem` 条目。
- *
- * 支持 v2 论文里常见的写法：
- *   - `- [smith2024] A. Smith, "Title," Venue, 2024.`
- *   - `[1] A. Smith, ...`（数字引用 → 键 `ref1`，并建 numberToKey 映射）
- *   - `- **[smith2024]** ...`
- */
 export function parseBibEntries(text) {
     const entries = [];
     const numberToKey = {};
@@ -3129,8 +2898,8 @@ export function parseBibEntries(text) {
         let line = raw.trim();
         if (!line)
             continue;
-        line = line.replace(/^[-*+]\s+/, ''); // 列表标记
-        line = line.replace(/\*\*/g, ''); // 粗体包裹（`**[key]**`）
+        line = line.replace(/^[-*+]\s+/, '');
+        line = line.replace(/\*\*/g, '');
         const m = line.match(/^\[([A-Za-z0-9_:\-.]+)\]\s*(.+)$/);
         if (!m)
             continue;
@@ -3146,10 +2915,6 @@ export function parseBibEntries(text) {
         if (seen.has(key))
             continue;
         seen.add(key);
-        // thebibliography 非表格环境：作者列表里的 & / % / # 必须转义，否则
-        // "Misplaced alignment tab character &" 之类的编译错误。
-        // `_` 同理且更容易漏：DOI 里下划线是常态（如 `10.1162/tacl_a_00754`），
-        // 不转义会直接报 "Missing $ inserted"，整篇编译失败。
         const safeText = body
             .replace(/\s+/g, ' ')
             .replace(/(?<!\\)&/g, '\\&')
@@ -3160,19 +2925,6 @@ export function parseBibEntries(text) {
     }
     return { entries, numberToKey };
 }
-/**
- * 把 `paper.md` 组装成 {@link ComposeInput}。
- *
- * 取 `# 标题` 作 title，`## Abstract` 作 abstract，`## References` 作参考文献，
- * 其余章节按原顺序进入正文（v2 论文含 Results / Discussion，模板按需生成 `\section`）。
- */
-/**
- * 从 `metadata.md` 读论文的作者块信息（authors / affiliation / keywords）。
- *
- * 为什么需要它：论文正文（`paper.md`）里**没有**作者声明的位置，作者属于元数据。
- * 不读 metadata，模板就永远渲染默认的 "Authors / Affiliation" —— 论文能编译、
- * 能读，署名却是空的，属于典型的事后才发现型缺陷。
- */
 export function readPaperMeta(paperDir) {
     const p = join(paperDir, PAPER_FILES.metadata);
     if (!existsSync(p))
@@ -3191,10 +2943,6 @@ export function readPaperMeta(paperDir) {
 export function buildComposeInput(source, template, meta = {}) {
     const body = stripFrontmatter(source);
     const parsed = parseSections(body);
-    /**
-     * 后置章节按**前缀**取：论文里常写成 `## Abstract`、`## References (to be compiled ...)`，
-     * `findSection` 是全等匹配，会漏掉带说明文字的那种（实测漏过 References）。
-     */
     const backMatter = (names) => parsed.sections.find((s) => names.some((n) => s.title.trim().toLowerCase().startsWith(n)))?.body ?? '';
     const abstract = backMatter(['abstract']);
     const references = backMatter(['references', 'bibliography']);
@@ -3204,9 +2952,6 @@ export function buildComposeInput(source, template, meta = {}) {
     return {
         template: normalizeTemplate(template),
         title: parsed.title ?? 'Untitled',
-        // 作者信息来自 `metadata.md` —— 论文正文里没有作者块的位置。
-        // 此前这里不读任何来源，模板于是永远渲染默认的 "Authors / Affiliation"：
-        // 论文能编译、能读，署名却是空的，属于典型的"事后才发现"缺陷。
         ...(meta.authors ? { authors: meta.authors } : {}),
         ...(meta.affiliation ? { affiliation: meta.affiliation } : {}),
         ...(meta.keywords && meta.keywords.length > 0 ? { keywords: meta.keywords } : {}),
@@ -3217,6 +2962,5 @@ export function buildComposeInput(source, template, meta = {}) {
         numberToKey: bib.numberToKey,
     };
 }
-/** 供测试/调试：Open Questions（不经过工具层）。 */
 export { openQuestions };
 //# sourceMappingURL=research-tools.js.map

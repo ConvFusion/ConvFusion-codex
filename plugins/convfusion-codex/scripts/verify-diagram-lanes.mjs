@@ -1,19 +1,3 @@
-/**
- * Phase 20 自检 — Diagram IR 的「并排泳道排布」与「线间最小间距」。
- *
- * 用法：
- *   node scripts/verify-diagram-lanes.mjs [path/to/fig-IR.json]
- *
- * 断言（全部从**布局模型**读，不靠肉眼）：
- *   A. `arrange: "lanes"`：两个顶层 group 并排（顶部对齐）、水平间距 ≈ group_gap、
- *      非分组节点全部排在两个泳道框之下。
- *   B. `edge_gap` 越界 clamp + `EDGE_TOO_CLOSE` 能被触发。
- *   C. 缺省（不带新字段）时几何与旧行为一致：新特性必须**只在显式声明时**生效。
- *
- * ⚠️ 默认走**自包含 fixture**，不读 `workspace/`：workspace 是运行数据，
- * 被 `.gitignore` 的「斜杠 + workspace 通配」规则排除，别人 clone 下来这个自检必然 ENOENT ——
- * 等于把"能否自检"绑在某台机器的本地数据上。要拿真实图跑，把路径当 `argv[2]` 传进来。
- */
 import { readFileSync } from 'node:fs'
 import { normalizeIr, inspectNormalized } from '../lib/research/diagram/index.js'
 
@@ -21,14 +5,6 @@ const LAYOUT_DIR = 'layout'
 const GROUP_GAP = 110
 const EDGE_GAP = 8
 
-/**
- * 基础 IR：两条并排泳道 + 泳道外的前后节点。
- *
- * 结构刻意最小：两个顶层 group 各带两个成员，`q` 在泳道前、`tail` 在泳道后，
- * 这样 `arrange: "lanes"` 的三条几何断言（顶部对齐 / 水平间距 / 泳道外节点在下方）
- * 都有一手对象可测；同时保留跨泳道汇聚（`e_a`、`e_b` → `tail`），
- * 好让走线/标签诊断真的有机会触发。
- */
 const FIXTURE_IR = {
   version: '1.0',
   type: 'method-overview',
@@ -78,7 +54,6 @@ function geom(res) {
   return { groups, nodes, width: lay.width, height: lay.height }
 }
 
-/** 全部 diagnostics（errors + warnings）的 code 列表。 */
 function codesOf(res) {
   return [...res.insp.report.errors, ...res.insp.report.warnings].map((d) => d.code)
 }
@@ -89,7 +64,6 @@ const check = (name, ok, detail) => {
   if (!ok) failures += 1
 }
 
-/* ── A. arrange: lanes ─────────────────────────────────────────────── */
 console.log('\n[A] arrange = "lanes"')
 const lanesIr = clone(base)
 lanesIr[LAYOUT_DIR] = { ...(base[LAYOUT_DIR] ?? {}), arrange: 'lanes', group_gap: GROUP_GAP, edge_gap: EDGE_GAP }
@@ -123,7 +97,6 @@ if (lanes === null) {
   console.log(`  info: diagnostics ${JSON.stringify(codes)}`)
 }
 
-/* ── B. edge_gap clamp + trigger ───────────────────────────────────── */
 console.log('\n[B] edge_gap 越界与触发')
 const clampIr = clone(base)
 clampIr[LAYOUT_DIR] = { ...(base[LAYOUT_DIR] ?? {}), edge_gap: 999 }
@@ -131,7 +104,6 @@ const clamped = normalizeIr(clampIr)
 const clampWarn = clamped.diagnostics.filter((d) => /edge_gap/.test(d.message))
 check('edge_gap 越界被 clamp 并 warning', clampWarn.length > 0, clampWarn[0]?.message?.slice(0, 80))
 
-/* ── C. 缺省 = 旧行为 ──────────────────────────────────────────────── */
 console.log('\n[C] 缺省不改变既有几何')
 const plain = run(clone(base))
 if (plain === null) {

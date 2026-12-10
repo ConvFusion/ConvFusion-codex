@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Offline checks for publishing prices and server-resolved download sides. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -105,7 +104,6 @@ try {
   }
   assert.equal(await fetchPriceGuide(base, key, { fetchImpl: async () => json({}, 404) }), null)
 
-  // Upload suggestions compare the project's identity with verified research roots.
   const uploadRoots = ['same', 'different', 'unverified', 'plain'].map((id) => ({ id, path: join(temp, id), title: id }))
   for (const item of uploadRoots) {
     mkdirSync(item.path)
@@ -143,7 +141,6 @@ try {
     assert.ok(fallback.value.items.every((item) => !item.matchesProject))
   }
 
-  // Exercise bookkeeping with actual ZIP writes and an existing matching research.
   for (const served of ['owner', 'mentor', null]) {
     const ws = join(temp, `download-${served}`), root = join(ws, 'workspace')
     mkdirSync(root, { recursive: true })
@@ -217,7 +214,6 @@ try {
       assert.equal(confirm.props.disabled, expectedDisabled, `${direction} input ${priceText}`)
     }
   }
-  // Run the real CommunityTab handlers so preset/custom switching submits the visible amount.
   let active
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
   const hooks = { ...React,

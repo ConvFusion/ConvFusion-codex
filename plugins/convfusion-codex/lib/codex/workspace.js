@@ -25,7 +25,7 @@ function readWorkspaceFile(path) {
         if (isFile(path))
             return readFileSync(path, 'utf8');
     }
-    catch { /* A file may become unreadable after checking it. */ }
+    catch { }
     return undefined;
 }
 function isCodexResearchWorkspace(root) {
@@ -40,7 +40,7 @@ function isCodexResearchWorkspace(root) {
             if (data?.format === FORMAT && data.version === 1)
                 return true;
         }
-        catch { /* Older projects can still be recognized by their research files. */ }
+        catch { }
     }
     const project = readWorkspaceFile(projectPath) ?? '';
     const projectData = parseFrontmatter(project);
@@ -72,7 +72,7 @@ export function readWorkspaceTelemetryPolicy(root) {
         if (data?.telemetry?.policy === 'disabled')
             return 'disabled';
     }
-    catch { /* ignore malformed marker */ }
+    catch { }
     return 'inherit_account';
 }
 export function writeWorkspaceTelemetryPolicy(root, policy) {
@@ -87,7 +87,7 @@ export function writeWorkspaceTelemetryPolicy(root, policy) {
                 existing = { format: FORMAT, version: 1, ...parsed };
             }
         }
-        catch { /* recreate clean marker */ }
+        catch { }
     }
     const next = {
         ...existing,

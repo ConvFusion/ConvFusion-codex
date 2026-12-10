@@ -1,4 +1,3 @@
-/** Private adapter state shared by short-lived hooks and the long-lived MCP process. */
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync, realpathSync, statSync, openSync, closeSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -45,7 +44,7 @@ export function withPrivateLock(path, work) {
                     }
                 }
             }
-            catch { /* another process may have released it already */ }
+            catch { }
             Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
         }
     }
@@ -99,11 +98,11 @@ export function resolveCodexThreadWorkspace(home, metadata) {
                 if (state?.sessionId === sessionId && state.root === root)
                     matches.add(root);
             }
-            catch { /* Missing, moved or unreadable sessions do not establish a binding. */ }
+            catch { }
         }
         if (matches.size === 1)
             return matches.values().next().value;
     }
-    catch { /* An unavailable registry must leave the global workbench usable. */ }
+    catch { }
 }
 //# sourceMappingURL=storage.js.map

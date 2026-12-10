@@ -1,22 +1,3 @@
-/**
- * ConvFusion v0.5.6 — IR Validator（规格 §8：三层验证的前两层 + §16 Repair）
- *
- * ```text
- * IR → Schema Validator（R0xx）→ Scientific Structural Validator（R1xx）
- *    → Transition Validator（R2xx，见 transition.ts）→ Executable IR
- * ```
- *
- * ## 边界（§19）
- *
- * 科研结构层判的是 **"它是否满足一个可执行、可验证的科研结构"**，
- * 不判"这个科研设计是不是科学上正确"。所以这里的每条规则都是
- * 确定性的（字段存在性 / 引用一致性 / 可测量性），不是科学评判。
- *
- * ## Repair（§16）
- *
- * 每条错误都带 `repair` —— 返回结构化的修复动作建议，而不是
- * "你的方案有问题，请重新设计"。Agent 拿到 errors 后按 repair 修，再提交。
- */
 
 import {
   EVIDENCE_REQUIREMENT_TYPES,
@@ -31,9 +12,6 @@ import {
 } from './types.js'
 import { DECISION_TYPES, decisionPolicy } from './policy.js'
 
-/* ════════════════════════════════════════════════════════════════════════
- * 小工具
- * ════════════════════════════════════════════════════════════════════════ */
 
 function issue(
   code: string,
@@ -62,11 +40,7 @@ function isObj(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 解析 / 归一（parser 角色：原始 JSON → Typed IR；id 缺失由内核分配）
- * ════════════════════════════════════════════════════════════════════════ */
 
-/** 归一假设列表；缺失 id 按序号分配（`H01`…）。 */
 function normalizeHypotheses(raw: unknown): Hypothesis[] {
   if (!Array.isArray(raw)) return []
   return raw.map((h, i) => {
@@ -80,7 +54,6 @@ function normalizeHypotheses(raw: unknown): Hypothesis[] {
   })
 }
 
-/** 归一计划步；缺失 id 按序号分配（`step-N`）。 */
 function normalizeSteps(raw: unknown): PlanStep[] {
   if (!Array.isArray(raw)) return []
   return raw.map((s, i) => {
@@ -95,7 +68,6 @@ function normalizeSteps(raw: unknown): PlanStep[] {
   })
 }
 
-/** 归一证据要求；缺失 id 按序号分配（`ER01`…）。 */
 function normalizeRequirements(raw: unknown): EvidenceRequirement[] {
   if (!Array.isArray(raw)) return []
   return raw.map((r, i) => {
@@ -110,7 +82,6 @@ function normalizeRequirements(raw: unknown): EvidenceRequirement[] {
   })
 }
 
-/** 归一决策。 */
 function normalizeDecision(raw: unknown): DecisionIR {
   const o = obj(raw)
   return {
@@ -127,11 +98,6 @@ function normalizeDecision(raw: unknown): DecisionIR {
   }
 }
 
-/**
- * 把原始 JSON 归一成 Typed IR（不报错 —— 语义检查交给 {@link validateIR}）。
- *
- * `id` / `revision` / `provenance` 由 store 分配；缺失时这里给中性缺省。
- */
 export function normalizeIR(raw: unknown): ResearchIR {
   const o = obj(raw)
   const now = new Date().toISOString()
@@ -167,33 +133,26 @@ export function normalizeIR(raw: unknown): ResearchIR {
   }
 }
 
-/** 原始 JSON → 归一 + 校验，一步到位（工具入口用）。 */
 export function parseIR(raw: unknown): { ir: ResearchIR; report: IRValidationReport } {
   const ir = normalizeIR(raw)
   return { ir, report: validateIR(ir) }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Structural Validation（R0xx，§8.1）
- * ════════════════════════════════════════════════════════════════════════ */
 
 function validateStructure(ir: ResearchIR): IRValidationIssue[] {
   const errors: IRValidationIssue[] = []
   const warnings: IRValidationIssue[] = []
 
-  // R005 研究身份
   if (!ir.research.key || !ir.research.title) {
     errors.push(
       issue('R005', 'structural', 'research', 'Missing research identity (key / title).', 'specify_research_identity'),
     )
   }
 
-  // R001 研究问题
   if (!ir.question.statement) {
     errors.push(issue('R001', 'structural', 'question.statement', 'Missing research question.', 'specify_question'))
   }
 
-  // R010 假设陈述
   ir.hypotheses.forEach((h, i) => {
     if (!h.statement) {
       errors.push(
@@ -202,7 +161,6 @@ function validateStructure(ir: ResearchIR): IRValidationIssue[] {
     }
   })
 
-  // R002 决策类型（闭集）
   if (!ir.decision.type) {
     errors.push(issue('R002', 'structural', 'decision.type', 'Missing decision type.', 'specify_decision_type'))
   } else if (!(DECISION_TYPES as readonly string[]).includes(ir.decision.type)) {
@@ -217,7 +175,6 @@ function validateStructure(ir: ResearchIR): IRValidationIssue[] {
     )
   }
 
-  // Policy 必填字段
   const policy = decisionPolicy(ir.decision.type)
   if (policy) {
     for (const field of policy.required) {
@@ -238,12 +195,10 @@ function validateStructure(ir: ResearchIR): IRValidationIssue[] {
     }
   }
 
-  // R006 计划（§3 plan 是核心对象；归一后 steps 恒为数组，"缺计划"= 没有任何执行步）
   if (!ir.plan.steps.length) {
     errors.push(issue('R006', 'structural', 'plan.steps', 'Plan has no steps — decision has no execution projection.', 'specify_plan_steps'))
   }
 
-  // R004 证据要求 + R009 id 唯一
   const seenIds = new Map<string, string>()
   const trackId = (id: string, field: string) => {
     if (!id) return
@@ -284,7 +239,6 @@ function validateStructure(ir: ResearchIR): IRValidationIssue[] {
     }
   })
 
-  // R011 决策引用的假设必须存在
   if (ir.decision.hypotheses?.length) {
     const known = new Set(ir.hypotheses.map((h) => h.id))
     for (const href of ir.decision.hypotheses) {
@@ -299,16 +253,12 @@ function validateStructure(ir: ResearchIR): IRValidationIssue[] {
   return [...errors, ...warnings]
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * Scientific Structural Validation（R1xx，§8.2）
- * ════════════════════════════════════════════════════════════════════════ */
 
 function validateScientific(ir: ResearchIR): IRValidationIssue[] {
   const errors: IRValidationIssue[] = []
   const policy = decisionPolicy(ir.decision.type)
   const constraints = new Set(policy?.constraints ?? [])
 
-  // R106（普适）：selected ⊆ alternatives
   if (ir.decision.alternatives?.length && ir.decision.selected?.length) {
     const alts = new Set(ir.decision.alternatives)
     for (const s of ir.decision.selected) {
@@ -320,21 +270,18 @@ function validateScientific(ir: ResearchIR): IRValidationIssue[] {
     }
   }
 
-  // R104：决策必须有 alternatives
   if (constraints.has('alternatives_required') && !ir.decision.alternatives?.length) {
     errors.push(
       issue('R104', 'scientific', 'decision.alternatives', 'Decision has no alternatives — a decision needs options to choose from.', 'list_alternatives'),
     )
   }
 
-  // R102：实验/比较类必须有 baseline
   if (constraints.has('at_least_one_baseline') && !ir.decision.baseline?.length) {
     errors.push(
       issue('R102', 'scientific', 'decision.baseline', 'Experiment has no baseline — nothing to compare against.', 'add_baseline'),
     )
   }
 
-  // R107：结果可测量（metric 或带产物的执行步）
   if (constraints.has('measurable_outcome_required')) {
     const hasMetric = Boolean(ir.decision.metric?.length)
     const hasArtifactStep = ir.plan.steps.some((s) => Boolean(s.artifact))
@@ -345,7 +292,6 @@ function validateScientific(ir: ResearchIR): IRValidationIssue[] {
     }
   }
 
-  // R103：主张/证据类决策必须声明证据要求
   if (
     (constraints.has('evidence_requirement_required') || constraints.has('evidence_required_before_claim_update')) &&
     !ir.evidenceRequirements.length
@@ -355,7 +301,6 @@ function validateScientific(ir: ResearchIR): IRValidationIssue[] {
     )
   }
 
-  // R101：假设必须有可观察结果
   if (constraints.has('observable_outcome_required')) {
     if (!ir.hypotheses.length) {
       errors.push(
@@ -371,7 +316,6 @@ function validateScientific(ir: ResearchIR): IRValidationIssue[] {
     }
   }
 
-  // R105：证据要求必须可满足（step 引用存在）
   const stepIds = new Set(ir.plan.steps.map((s) => s.id))
   ir.evidenceRequirements.forEach((r, i) => {
     if (r.step && !stepIds.has(r.step)) {
@@ -384,15 +328,7 @@ function validateScientific(ir: ResearchIR): IRValidationIssue[] {
   return errors
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 入口
- * ════════════════════════════════════════════════════════════════════════ */
 
-/**
- * 三层验证的前两层：Structural（R0xx）+ Scientific（R1xx）。
- *
- * 第三层 Transition（R2xx）需要工作区上下文，见 `transition.ts`。
- */
 export function validateIR(ir: ResearchIR): IRValidationReport {
   const all = [...validateStructure(ir), ...validateScientific(ir)]
   const errors = all.filter((i) => !isWarning(i))
@@ -404,18 +340,10 @@ export function validateIR(ir: ResearchIR): IRValidationReport {
   }
 }
 
-/**
- * 非阻断项判定。
- *
- * 当前唯一进入 warnings 的规则：证据要求未链接计划步（R105 提醒版）——
- * 结构仍可执行，只是后续算 coverage 时会缺信息。判据用
- * `repair === 'link_requirement_to_plan_step'`，避免同一错误码在两层间打架。
- */
 function isWarning(i: IRValidationIssue): boolean {
   return i.repair === 'link_requirement_to_plan_step'
 }
 
-/** 把报告渲染成人类可读文本（Repair 循环里给模型看）。 */
 export function formatReport(report: IRValidationReport): string {
   const lines: string[] = [`validation: ${report.status}`]
   for (const e of report.errors) lines.push(`  [${e.code}] ${e.field}: ${e.message} → repair: ${e.repair}`)

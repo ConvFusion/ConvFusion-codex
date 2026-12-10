@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Exercise installed hook JSON contracts across separate processes and the real MCP UI adapter. */
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, rmSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'

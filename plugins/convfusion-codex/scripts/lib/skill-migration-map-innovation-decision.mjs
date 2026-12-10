@@ -1,22 +1,5 @@
-/**
- * 迁移映射表（分段）：innovation-decision
- *
- * 由模块负责人填写；`gen-skill-library.mjs` 会把所有分段合并后生成 Skill Library。
- * 字段说明见 `skill-migration-map.mjs` 顶部。
- *
- * 覆盖旧模块：conception（Innovation）、decision（Research Decision）、
- * resource（成本/资源评估，归入 Research Decision）。
- *
- * 注意：旧模块中以函数内 f-string 形式存在的提示词（conception_dialogue_prompt.py、
- * decision_dialogue_prompt.py、decision_module_prompt.py、resource_dialogue_prompt.py、
- * resource_module_prompt.py）没有模块级三引号常量，生成器无法逐字提取，因此不作为
- * `sources` 列出 —— 它们的语义体现在下面的 `method` 里。
- */
 
 export const SKILLS = [
-  /* ══════════════════════════════════════════════════════════════════
-   * Innovation
-   * ══════════════════════════════════════════════════════════════════ */
   {
     id: 'innovation-gap-analysis',
     category: 'innovation/innovation-gap-analysis',
@@ -207,9 +190,6 @@ export const SKILLS = [
     ],
   },
 
-  /* ══════════════════════════════════════════════════════════════════
-   * Research Decision
-   * ══════════════════════════════════════════════════════════════════ */
   {
     id: 'research-direction-selection',
     category: 'research-decision/research-direction-selection',

@@ -26,7 +26,7 @@ function isFile(path: string): boolean {
 function readWorkspaceFile(path: string): string | undefined {
   try {
     if (isFile(path)) return readFileSync(path, 'utf8')
-  } catch { /* A file may become unreadable after checking it. */ }
+  } catch {   }
   return undefined
 }
 
@@ -39,7 +39,7 @@ function isCodexResearchWorkspace(root: string): boolean {
     try {
       const data = JSON.parse(marker)
       if (data?.format === FORMAT && data.version === 1) return true
-    } catch { /* Older projects can still be recognized by their research files. */ }
+    } catch {   }
   }
 
   const project = readWorkspaceFile(projectPath) ?? ''
@@ -71,7 +71,7 @@ export function readWorkspaceTelemetryPolicy(root: string): WorkspaceTelemetryPo
   try {
     const data = JSON.parse(raw) as { telemetry?: { policy?: unknown } }
     if (data?.telemetry?.policy === 'disabled') return 'disabled'
-  } catch { /* ignore malformed marker */ }
+  } catch {   }
   return 'inherit_account'
 }
 
@@ -86,7 +86,7 @@ export function writeWorkspaceTelemetryPolicy(root: string, policy: WorkspaceTel
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         existing = { format: FORMAT, version: 1, ...parsed }
       }
-    } catch { /* recreate clean marker */ }
+    } catch {   }
   }
   const next = {
     ...existing,

@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — 技能前置依赖（嵌入式编排器）验证（离线）。
- *
- * 守住四件事：
- *
- *   1. **新信号有判定**：`resource-estimate`、`simulation-result` 都在词表内，
- *      且 `judgeSignal` 对它们有专门 case（不走 default）。
- *   2. **解析**：`parsePrerequisites` 取第一个 `requires:` 块；`/` = OR，多行 = AND；
- *      未知信号保留用于展示但不阻塞。
- *   3. **判定复用**：`research-process` 的阶段判定行为不变（`assessWithStages` 仍按
- *      原有 8 信号判定），且 `STAGE_SIGNALS` 仍可经 `research-process` 访问。
- *   4. **定制项**：`Prerequisites` 在 `CUSTOMIZABLE_SECTIONS` 里（用户可覆盖）。
- *   5. **定制覆盖真的生效**：用户写进 `Prerequisites` 的块**优先于**系统库的普适版
- *      （发布版放宽、研究者本地可收紧）。
- *
- * 用法：node scripts/verify-prerequisites.mjs .
- */
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -51,20 +34,16 @@ function assertEq(a, b, label) {
 
 console.log('\n[1] 新信号有判定（不走 default）')
 {
-  const ctx = SIG.buildSignalContext('.') // 空 workspace → 全部未落地
-  // resource-estimate 与 simulation-result 在词表内
+  const ctx = SIG.buildSignalContext('.')
   assert(SIG.STAGE_SIGNALS.includes('resource-estimate'), 'resource-estimate 在词表内')
   assert(SIG.STAGE_SIGNALS.includes('simulation-result'), 'simulation-result 在词表内')
-  // 空 workspace 下两信号都判「未落地」（有专门 case，evidence 文案非 default）
   const r = SIG.judgeSignal(ctx, 'resource-estimate')
   assert(!r.satisfied && !r.evidence.includes('该阶段未声明判定信号'), 'resource-estimate 空 ws 下未落地，且非 default 文案')
   const s = SIG.judgeSignal(ctx, 'simulation-result')
   assert(!s.satisfied && !s.evidence.includes('该阶段未声明判定信号'), 'simulation-result 空 ws 下未落地，且非 default 文案')
-  // paper-outline：章节起草（C08P04）的结构契约 —— 无大纲即未落地，且非 default 文案
   assert(SIG.STAGE_SIGNALS.includes('paper-outline'), 'paper-outline 在词表内')
   const o = SIG.judgeSignal(ctx, 'paper-outline')
   assert(!o.satisfied && !o.evidence.includes('该阶段未声明判定信号'), 'paper-outline 空 ws 下未落地，且非 default 文案')
-  // 原有 8 信号仍由 research-process 暴露（向后兼容）
   assert(PROC.STAGE_SIGNALS.includes('resource-estimate'), 'research-process 仍导出 STAGE_SIGNALS（含新信号）')
 }
 
@@ -83,13 +62,10 @@ console.log('\n[2] 解析：取第一个 requires 块；/ = OR；多行 = AND')
   assertEq(pre[0].signals, ['literature-evidence'], '第 1 行单信号')
   assertEq(pre[1].signals, ['method-plan', 'resource-estimate'], '第 2 行 OR 信号组')
   assertEq(pre[0].note, '先有文献证据', '说明解析正确')
-  // 取第一个块（第二个块的 requires 被忽略）
   const two = '```text\nrequires: claims\n```\n\n```text\nrequires: decisions\n```'
   const pre2 = PRE.parsePrerequisites(two)
   assert(Array.isArray(pre2) && pre2.length === 1 && pre2[0].signals[0] === 'claims', '只取第一个 requires 块')
-  // 无块 → undefined
   assert(PRE.parsePrerequisites('no prerequisites here') === undefined, '无 requires 块 → undefined')
-  // 说明缺省
   const noNote = PRE.parsePrerequisites('```text\nrequires: claims\n```')
   assert(noNote && noNote[0].note === '', '无说明 → note 为空串')
 }
@@ -107,18 +83,15 @@ console.log('\n[3] 未知信号不阻塞（不造成假的未满足）')
 
 console.log('\n[4] 评估：AND/OR 语义')
 {
-  const ctx = SIG.buildSignalContext('.') // 空_workspace → 已知信号全未落地
+  const ctx = SIG.buildSignalContext('.')
   const skills = [
-    { id: 'and-skill', content: '```text\nrequires: claims\nrequires: decisions\n```' }, // 两行 AND
-    { id: 'or-skill', content: '```text\nrequires: claims / decisions\n```' }, // 一行 OR
-    { id: 'free-skill', content: 'no prerequisites' }, // 无前置
+    { id: 'and-skill', content: '```text\nrequires: claims\nrequires: decisions\n```' },
+    { id: 'or-skill', content: '```text\nrequires: claims / decisions\n```' },
+    { id: 'free-skill', content: 'no prerequisites' },
   ]
   const statuses = PRE.assessPrerequisites(skills, ctx)
-  // AND：两行都未满足 → unmet=2
   assert(statuses[0].unmet.length === 2, 'AND 两行全未满足 → unmet=2')
-  // OR：一行内两信号都未满足 → unmet=1（整行算一条）
   assert(statuses[1].unmet.length === 1, 'OR 一行全未满足 → unmet=1')
-  // 无前置 → satisfied
   assert(statuses[2].satisfied === true && statuses[2].unmet.length === 0, '无前置 → satisfied')
 }
 
@@ -126,12 +99,10 @@ console.log('\n[5] 阶段判定行为（research-process 按固定 8 信号判�
 {
   const ws = mkdtempSync(join(tmpdir(), 'cf-pre-'))
   try {
-    // 空 workspace：阶段 1（提出话题）未落地（无 research/topics.md）
     const a = PROC.assessResearchProcess(ws)
     assert(a.current !== undefined, '空 ws 有当前阶段缺口')
     assert(a.stages.length === 8, '默认 8 阶段')
     assert(a.current?.stage.id === 'topics', '空 ws 当前阶段是提出话题（问题随主题在检索之后确定）')
-    // 写入阶段 1 的真实落地物：研究话题落盘文件
     mkdirSync(join(ws, 'research'), { recursive: true })
     writeFileSync(join(ws, 'research', 'topics.md'), '# Research Topics\n\n- 一个松散的研究话题\n')
     const b = PROC.assessResearchProcess(ws)
@@ -170,7 +141,6 @@ console.log('\n[7] 定制层可覆盖 Prerequisites（用户块优先 → 发布
     '定制后：用户块覆盖基线（收紧为两行 AND）',
   )
 
-  // 收紧后的判定真的会拦住（空 workspace 下 fulltext-analyzed 未落地）
   const ws = mkdtempSync(join(tmpdir(), 'cf-pre7-'))
   try {
     const st = PRE.assessPrerequisitesForSkill(ws, {
@@ -194,8 +164,6 @@ console.log('\n[8] 执行闸信号 `experiment-budget`（预算存在 + 不早�
     mkdirSync(join(ws, 'plans'), { recursive: true })
     mkdirSync(join(ws, 'experiments', 'r', 'results'), { recursive: true })
     const budget = join(ws, 'plans', 'run-budget.md')
-    // ⚠️ 产物放在 `results/` **目录**下、文件名本身不含 result —— 判定必须看相对路径，
-    // 只看文件名会漏掉（曾使过期判定形同虚设）。
     const artifact = join(ws, 'experiments', 'r', 'results', 'main_analysis.json')
     const now = Date.now() / 1000
     const budgetOk = () => SIG.judgeSignal(SIG.buildSignalContext(ws), 'experiment-budget').satisfied
@@ -210,7 +178,6 @@ console.log('\n[8] 执行闸信号 `experiment-budget`（预算存在 + 不早�
     utimesSync(artifact, now - 60, now - 60)
     assert(budgetOk() === true, '有效：预算不早于最近实验产物 → 满足')
 
-    // 模板不是授权：更“新”的模板文件不得把预算顶掉
     const tpl = join(ws, 'plans', 'experiment-budget-template.md')
     writeFileSync(tpl, '# 模板')
     utimesSync(tpl, now, now)

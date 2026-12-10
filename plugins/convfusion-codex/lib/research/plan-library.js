@@ -1,45 +1,9 @@
-/**
- * ConvFusion 2.0 — Plan Library（Stage 3 写层）
- *
- * `plans.ts` 负责**单个 Plan 的 Markdown 事实**（解析 / 序列化 / 读取 / 生命周期校验）。
- * 本模块负责**库**这一层：
- *
- * ```text
- * Plan Library
- * ├── Create / Update / Save / Delete / Archive     （§32-A）
- * ├── Lifecycle 转换（draft → reviewed → ready → …）（§10 / §32-E）
- * ├── Versioning（历史版本不可被覆盖）              （§32-F）
- * ├── Skill → Plan（+ Research State + Paper + Intent）（§32-C）
- * ├── Plan → Evidence 关联（Expected Evidence）      （§32-H）
- * ├── Plan → Paper 关联                              （§32-I）
- * └── Library 检索（Search / Filter / Recent）       （§32-J）
- * ```
- *
- * ## 库状态：没有状态文件
- *
- * 早期版本把收藏 / 使用记录 / 演化历史写在 `<workspace>/plan-library.json`。那既不在
- * `v2-Workspace.md` §2 的结构里，也是多余的 —— §28 的 Active / Completed / Archived
- * 完全能由 `plans/*.md` 的 `status` **投影**得出（`loadPlanLibrary()` 就是这么做的）。
- * 因此本模块**不落任何状态文件**。
- *
- * ## 版本历史落在 Plan 资产自己内部
- *
- * 快照写 `plans/history/<id>/vNNN.md`（§19：历史版本不可被当前版本覆盖）。
- * 放在 `plans/` 内部而不是平级：版本历史属于 Plan 这个研究资产，不是工作区顶层概念。
- *
- * ⚠️ **Plan 版本化在真实运行路径上必须自动发生**：Agent 是用原生工具直接改
- * `plans/*.md` 的，插件截不到那次写入。所以 `syncPlanHistory()` 在每次进入研究
- * （`/research`）与每次 Plan handoff 前跑一遍：发现盘上内容与最后一份快照不同，
- * 就补一份快照。**不拦截写入，也能保证历史不被覆盖。**
- */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS_DIR, PLAN_HISTORY_DIR, canTransition, filterPlans, isLegacyStylePlanId, listPlanDocuments, parsePlanDocument, parsePlanFrontmatter, readPlan, serializePlanDocument, toPlanId, transitionError, } from './plans.js';
-/** 某个 Plan 的历史快照目录（绝对路径）。 */
 function planHistoryDir(workspace, id) {
     return join(workspace, PLAN_HISTORY_DIR, id);
 }
-/** 构建 Library 视图（纯投影）。 */
 export function loadPlanLibrary(workspace) {
     const docs = listPlanDocuments(workspace);
     const entries = docs.map((document) => ({
@@ -52,7 +16,6 @@ export function loadPlanLibrary(workspace) {
     }
     return { workspace, entries, counts };
 }
-/** 列出 Plan 摘要（供 Research Context 与命令使用）。 */
 export function listPlans(workspace) {
     return listPlanDocuments(workspace).map((d) => ({
         id: d.id,
@@ -61,7 +24,6 @@ export function listPlans(workspace) {
         path: d.relPath,
     }));
 }
-/** 发现（Search / Filter / Recent）。 */
 export function discoverPlans(workspace, query = {}) {
     const view = loadPlanLibrary(workspace);
     const docs = filterPlans(view.entries.map((e) => e.document), query);
@@ -76,7 +38,6 @@ function ensurePlansDir(workspace) {
     mkdirSync(dir, { recursive: true });
     return dir;
 }
-/** Plan 的默认章节骨架（§5 的弱结构；**按需裁剪**，不强制全填）。 */
 export function planSectionsTemplate(input) {
     const sections = [];
     sections.push({ title: 'Objective', body: input.objective?.trim() || '<!-- 本次任务要达成什么？一句话。 -->' });
@@ -113,12 +74,6 @@ export function planSectionsTemplate(input) {
     sections.push({ title: 'User Notes', body: '<!-- 你的补充、偏好、风险提示 -->' });
     return sections;
 }
-/**
- * 创建一个 Plan（§32-A Create / §32-C Skill → Plan）。
- *
- * 命名约束（§27）：默认由 name 派生 kebab-case id；若派生结果像 `step1` /
- * `module3-plan`，**拒绝**并提示改用能力/任务命名 —— 从文件系统层面摆脱旧结构。
- */
 export function createPlan(workspace, input) {
     const name = input.name.trim();
     if (!name)
@@ -154,7 +109,6 @@ export function createPlan(workspace, input) {
     }), 'utf8');
     return parsePlanDocument(file, `${PLANS_DIR}/${id}.md`) ?? { error: '创建后解析失败。' };
 }
-/** 整体保存正文（编辑器保存路径，§32-D）。**不改** frontmatter。 */
 export function savePlanBody(workspace, id, body) {
     const doc = readPlan(workspace, id);
     if (!doc)
@@ -162,7 +116,6 @@ export function savePlanBody(workspace, id, body) {
     writeFileSync(doc.path, body, 'utf8');
     return parsePlanDocument(doc.path, doc.relPath) ?? { error: '保存后解析失败。' };
 }
-/** 更新元数据（名称 / 类型 / 版本 / 策略 / 关联），正文保持不变。 */
 export function updatePlanMeta(workspace, id, patch) {
     const doc = readPlan(workspace, id);
     if (!doc)
@@ -183,7 +136,6 @@ export function updatePlanMeta(workspace, id, patch) {
     }), 'utf8');
     return parsePlanDocument(doc.path, doc.relPath) ?? { error: '更新后解析失败。' };
 }
-/** 替换单个章节（§32-D：用户可直接改 Objective / Context / … 中的任意一节）。 */
 export function updatePlanSection(workspace, id, title, body) {
     const doc = readPlan(workspace, id);
     if (!doc)
@@ -213,7 +165,6 @@ function writeSections(workspace, doc, sections) {
     }), 'utf8');
     return parsePlanDocument(doc.path, doc.relPath) ?? { error: '写入后解析失败。' };
 }
-/** 删除一个 Plan（同时清理其版本快照）。 */
 export function deletePlan(workspace, id) {
     const doc = readPlan(workspace, id);
     if (!doc)
@@ -227,16 +178,6 @@ export function deletePlan(workspace, id) {
     }
     return { ok: true, id };
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 生命周期（§10 / §11 / §32-E）
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 迁移 Plan 状态（**校验即可**，不驱动流程）。
- *
- * §11 的执行策略在这里体现为数据：`review_policy: auto-execute` 的 Plan
- * 允许从 `draft` 直接进 `ready`（调用方据此免去人工 approve 步骤），
- * 但**不改变**"状态只能按允许集合迁移"这一约束。
- */
 export function setPlanStatus(workspace, id, status) {
     const doc = readPlan(workspace, id);
     if (!doc)
@@ -259,52 +200,31 @@ export function setPlanStatus(workspace, id, status) {
     }), 'utf8');
     return parsePlanDocument(doc.path, doc.relPath) ?? { error: '状态更新后解析失败。' };
 }
-/** §32-E：用户已检查 → `reviewed`。 */
 export function reviewPlan(workspace, id) {
     return setPlanStatus(workspace, id, 'reviewed');
 }
-/** §32-E：用户明确允许执行 → `ready`。 */
 export function approvePlan(workspace, id) {
     return setPlanStatus(workspace, id, 'ready');
 }
-/** 标记为执行中（交接给 Harness 后调用）。 */
 export function markPlanExecuting(workspace, id) {
     return setPlanStatus(workspace, id, 'executing');
 }
-/** 标记完成。 */
 export function completePlan(workspace, id) {
     return setPlanStatus(workspace, id, 'completed');
 }
-/** 归档（不再作为当前任务）。 */
 export function archivePlan(workspace, id) {
     return setPlanStatus(workspace, id, 'archived');
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 版本化（§19 / §32-F）
- * ════════════════════════════════════════════════════════════════════════ */
-/** 递增语义版本：`1.0` → `1.1` → `2.0`。 */
 export function bumpPlanVersion(version, kind = 'minor') {
     const m = version.replace(/^v/i, '').match(/^(\d+)(?:\.(\d+))?/);
     const major = m ? Number(m[1]) : 1;
     const minor = m && m[2] ? Number(m[2]) : 0;
     return kind === 'major' ? `${major + 1}.0` : `${major}.${minor + 1}`;
 }
-/** 归档注释（幂等比较时要剥掉）。 */
 const ARCHIVE_HEADER_RE = /^<!--\s*archived:[\s\S]*?-->\r?\n/;
-/** 剥离归档注释，用于幂等比较。 */
 export function stripPlanArchiveHeader(source) {
     return source.replace(ARCHIVE_HEADER_RE, '');
 }
-/**
- * 快照当前的 Plan 内容（§19：历史版本不可被当前版本覆盖）。
- *
- * 快照名用**单调序号** `vNNN.md`，而不是 Plan 自己的 `version`：Agent 直接编辑
- * `plans/*.md` 时通常不会改 frontmatter 的 `version`，用版本号当文件名就会反复覆盖同一份
- * 快照 —— 那正好违反"历史不可被覆盖"。序号单调则永不重名。Plan 的语义版本仍记在
- * 快照文件自己的 frontmatter 里（`plan_version`）。
- *
- * @returns 快照相对路径；内容与最后一份快照相同则返回 `undefined`（幂等）
- */
 export function archivePlanVersion(workspace, doc, note) {
     const dir = planHistoryDir(workspace, doc.id);
     let current;
@@ -318,7 +238,6 @@ export function archivePlanVersion(workspace, doc, note) {
     const last = existing[existing.length - 1];
     if (last) {
         const previous = readPlanVersion(workspace, doc.id, last.version);
-        // 幂等：剥掉我们自己写的时间戳注释再比较，否则同一内容会被反复追加。
         if (previous !== undefined && stripPlanArchiveHeader(previous).trim() === current.trim())
             return undefined;
     }
@@ -329,14 +248,6 @@ export function archivePlanVersion(workspace, doc, note) {
     writeFileSync(join(dir, `v${seq}.md`), header + current, 'utf8');
     return `${PLAN_HISTORY_DIR}/${doc.id}/v${seq}.md`;
 }
-/**
- * 同步 Plan 历史：**盘上内容变了就补一份快照**。
- *
- * 这是让 §19 在真实运行路径上成立的关键 —— Agent 用原生工具直接改 `plans/*.md`，
- * 插件截不到那次写入，所以改为在"进入研究"与"Plan handoff"这两个必经点上对账。
- *
- * @returns 本次新产生的快照（相对路径），无变化时为空数组
- */
 export function syncPlanHistory(workspace) {
     const created = [];
     for (const doc of listPlanDocuments(workspace)) {
@@ -346,7 +257,6 @@ export function syncPlanHistory(workspace) {
     }
     return created;
 }
-/** 列出全部 Plan 的同步结果（供 `/research` 提示"本次记录了哪些版本"）。 */
 export function syncPlanHistoryDetailed(workspace) {
     const out = [];
     for (const doc of listPlanDocuments(workspace)) {
@@ -356,7 +266,6 @@ export function syncPlanHistoryDetailed(workspace) {
     }
     return out;
 }
-/** 读一个 Plan 的历史版本（`version` 是快照序号，如 `001`）。 */
 export function readPlanVersion(workspace, id, version) {
     const file = join(planHistoryDir(workspace, id), `v${version.replace(/^v/i, '')}.md`);
     try {
@@ -366,7 +275,6 @@ export function readPlanVersion(workspace, id, version) {
         return undefined;
     }
 }
-/** 列出一个 Plan 的历史版本（按序号升序）。 */
 export function listPlanVersions(workspace, id) {
     let files;
     try {
@@ -389,11 +297,6 @@ export function listPlanVersions(workspace, id) {
     })
         .sort((a, b) => Number(a.version) - Number(b.version));
 }
-/**
- * 修订 Plan：**归档当前版本 → 递增版本 → 落盘新内容**（§32-F 的标准路径）。
- *
- * 与 Stage 2 的 `reviseSkill` 同款闭环。
- */
 export function revisePlan(workspace, id, input) {
     const before = readPlan(workspace, id);
     if (!before)
@@ -405,23 +308,12 @@ export function revisePlan(workspace, id, input) {
     const nextVersion = bumpPlanVersion(before.version, input.bump ?? 'minor');
     return updatePlanMeta(workspace, id, { version: nextVersion });
 }
-/* ════════════════════════════════════════════════════════════════════════
- * §32-H Plan → Evidence 关联 / §32-I Plan → Paper 关联
- * ════════════════════════════════════════════════════════════════════════ */
-/**
- * 建立一个 Plan 的 **Expected Evidence** 声明。
- *
- * Stage 3 只负责"声明与保存"；完整的 Evidence 管理（真实证据、linkage、assess）属 Stage 4。
- * 因此本函数的输出是**期望**，不是证据本身 —— 不要把它当成 Evidence System。
- */
 export function setPlanExpectedEvidence(workspace, id, evidence) {
     return updatePlanSection(workspace, id, 'Expected Evidence', evidence);
 }
-/** 关联 Plan 与当前 Paper（§32-I）。完整 Paper Evolution 属 Stage 5。 */
 export function linkPlanToPaper(workspace, id, paper) {
     return updatePlanMeta(workspace, id, { paper });
 }
-/** 汇总一个 Plan 的 provenance（只读）。 */
 export function planProvenance(workspace, id) {
     const doc = readPlan(workspace, id);
     if (!doc)
@@ -440,7 +332,6 @@ export function planProvenance(workspace, id) {
         hasCompletionCriteria: /^##\s+Completion Criteria/im.test(body),
     };
 }
-/** 构造交给 Harness 的 "生成 Plan" 任务文本。 */
 export function buildPlanGenerationText(workspace, request, skill) {
     const suggestedId = request.planId ? toPlanId(request.planId) : toPlanId(`${skill.id}-${request.paper ?? 'plan'}`);
     const suggestedPath = `${PLANS_DIR}/${suggestedId}.md`;

@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — Stage 3 Plan System 离线验证（无 LLM、无 DSH）。
- *
- * 覆盖 v2-Stage3 §32 编程任务与 §34 验收标准：
- *   A. Plan Data Layer（Create/Read/Update/Save/Delete/Archive）
- *   B. Plan Metadata（轻量，不构成 DSL）
- *   C. Skill → Plan（+ Research Context + Paper + Intent）
- *   D. Plan Editor（按章节修改）
- *   E. Plan Review（Draft/Reviewed/Ready + Edit/Approve）
- *   F. Plan Versioning（历史版本不可被覆盖）
- *   G. Plan → Harness（只有 ready/refined 可交接；不建第二套 Runtime）
- *   H. Plan → Evidence（Expected Evidence 声明）
- *   I. Plan → Paper（关联）
- *   J. Plan Library（Search / Filter / Recent）
- *   并验证 §3 / §27 / §33 的**禁止项**
- *
- * 用法：
- *   node scripts/verify-stage3-plan-system.mjs packages/dsh-convfusion
- */
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -52,9 +33,6 @@ function assertEq(a, b, label) {
 
 const ws = mkdtempSync(join(tmpdir(), 'cf-plans-'))
 
-/* ════════════════════════════════════════════════════════════════════════
- * A / B. Plan Data Layer + Metadata
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[A/B] Plan 数据层与 Metadata')
 {
   assertEq(P.PLANS_DIR, 'plans', 'Plan 目录 = plans/（一级研究资产）')
@@ -81,7 +59,6 @@ console.log('\n[A/B] Plan 数据层与 Metadata')
   assertEq(created.relPath, 'plans/experiment-design.md', '落盘在 plans/<id>.md（无 step 层级）')
   assert(existsSync(created.path), '文件真实存在（§4：持久化资产，不是临时 Prompt）')
 
-  // §5 弱结构：章节齐备
   const titles = created.sections.map((s) => s.title)
   for (const want of ['Objective', 'Context', 'Execution Strategy', 'Expected Evidence', 'Completion Criteria']) {
     assert(titles.includes(want), `含章节 ${want}`)
@@ -90,7 +67,6 @@ console.log('\n[A/B] Plan 数据层与 Metadata')
   assert(P.planExpectedEvidence(created).includes('Comparative results'), 'planExpectedEvidence 读取')
   assert(P.planCompletionCriteria(created).includes('rerun'), 'planCompletionCriteria 读取')
 
-  // frontmatter 轻量（§6）：只有 Identity/Lifecycle/Provenance/Indexing/Versioning
   const raw = readFileSync(created.path, 'utf8')
   const fmKeys = Object.keys(P.parsePlanFrontmatter(raw))
   const allowed = new Set([
@@ -99,13 +75,9 @@ console.log('\n[A/B] Plan 数据层与 Metadata')
   ])
   assert(fmKeys.every((k) => allowed.has(k)), `frontmatter 只含许可键（${fmKeys.join(', ')}）`)
 
-  // 重名拒绝
   assert(PL.isPlanWriteError(PL.createPlan(ws, { name: 'Experiment Design' })), '同名创建被拒绝（不覆盖）')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * §3 / §27 禁止项
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[§3/§27] Plan 不是 Workflow 的边界')
 {
   const stepish = PL.createPlan(ws, { name: 'step1' })
@@ -115,7 +87,6 @@ console.log('\n[§3/§27] Plan 不是 Workflow 的边界')
   assert(P.isLegacyStylePlanId('discovery-step-plan'), '识别 discovery-step-plan 为旧风格')
   assert(!P.isLegacyStylePlanId('literature-gap-analysis'), '能力命名不被误判')
 
-  // Plan 类型里没有可执行结构（没有 steps[] / next / engine）
   const doc = P.readPlan(ws, 'experiment-design')
   const keys = Object.keys(doc)
   assert(
@@ -123,7 +94,6 @@ console.log('\n[§3/§27] Plan 不是 Workflow 的边界')
     'Plan 类型无可执行结构（无 steps/next/engine/stage）',
   )
 
-  // 章节里出现 1. 2. 3. 也不算 workflow —— 我们不做任何由此生成的调度
   const planModule = readFileSync(join(PKG, 'lib', 'research', 'plans.js'), 'utf8')
   assert(
     !/setInterval|setTimeout|while\s*\(true\)/.test(planModule),
@@ -131,9 +101,6 @@ console.log('\n[§3/§27] Plan 不是 Workflow 的边界')
   )
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * E. Plan Review / Lifecycle
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[E] Plan Review 与生命周期')
 {
   const id = 'experiment-design'
@@ -151,14 +118,10 @@ console.log('\n[E] Plan Review 与生命周期')
   const back = PL.setPlanStatus(ws, id, 'executing')
   assert(PL.isPlanWriteError(back), 'archived → executing 被拒绝')
   assert(back.error.includes('已归档'), '拒绝理由可读')
-  // 复位
   PL.setPlanStatus(ws, id, 'ready')
   void readdirSync(ws)
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * D. Plan Editor（按章节修改；其余内容不动）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[D] Plan Editor')
 {
   const id = 'experiment-design'
@@ -170,12 +133,10 @@ console.log('\n[D] Plan Editor')
   assertEq(P.planExecutionStrategy(edited), 'REWRITTEN strategy by the user.', '该章节已替换')
   assertEq(P.planObjective(edited), objectiveBefore, '其它章节原样保留（只动目标章节）')
 
-  // 用户自加章节不被丢弃
   const added = PL.updatePlanSection(ws, id, 'My Private Notes', 'Only I care about this.')
   assert(added.sections.some((s) => s.title === 'My Private Notes'), '用户自加章节被保留')
   assertEq(P.planObjective(added), objectiveBefore, '自加章节不影响既有内容')
 
-  // 整体保存正文
   const whole = ['---', 'name: Experiment Design', 'type: research-plan', 'status: ready', 'version: 1.0', '---', '', '# Plan: Experiment Design', '', '## Objective', '', 'Whole-body save.', ''].join('\n')
   const saved = PL.savePlanBody(ws, id, whole)
   assert(!PL.isPlanWriteError(saved), 'savePlanBody 成功')
@@ -183,9 +144,6 @@ console.log('\n[D] Plan Editor')
   assertEq(saved.status, 'ready', '整体保存不改 frontmatter 状态')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * F. Plan Versioning
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[F] Plan Versioning')
 {
   assertEq(PL.bumpPlanVersion('1.0'), '1.1', 'bumpPlanVersion 1.0 → 1.1')
@@ -212,19 +170,15 @@ console.log('\n[F] Plan Versioning')
   const versions = PL.listPlanVersions(ws, id)
   assert(versions.length >= 2, `历史版本被保留（${versions.map((v) => v.path).join(', ')}）`)
   const v001 = PL.readPlanVersion(ws, id, '001')
-  // 第一次 revise 时归档的正是 savePlanBody 写入的原文 —— 历史版本**保留**它，
-  // 而当前版本已被后续 revise 覆盖（这就是"历史不可被当前版本覆盖"）。
   assert(v001 !== undefined && v001.includes('Whole-body save'), 'v001 快照保留当时的原文')
   assert(!P.readPlan(ws, id).body.includes('Whole-body save'), '当前版本已不再含 v001 的旧正文')
   assert(v001.includes('<!-- archived:'), '快照带归档时间戳')
-  // §19：快照落在 Plan 资产**内部**（plans/history/），不是工作区顶层概念
   assert(versions.every((v) => v.path.startsWith('plans/history/')), '快照路径在 plans/history/ 内')
   assertEq(versions.map((v) => v.version), versions.map((v) => v.version).slice().sort(), '快照按序号升序')
   assert(versions.some((v) => v.planVersion === '1.0'), '快照记录 Plan 自己的语义版本')
   assert(!existsSync(join(ws, 'plan-versions')), '不再有 plan-versions/ 顶层目录')
   assert(!P.listPlanDocuments(ws).some((d) => d.id === 'history'), 'plans/history/ 不被当成 Plan 扫描到')
 
-  // 幂等：同一内容重复归档不追加
   const cur = P.readPlan(ws, id)
   PL.archivePlanVersion(ws, cur, 'snap')
   const countAfterSnap = PL.listPlanVersions(ws, id).length
@@ -232,21 +186,16 @@ console.log('\n[F] Plan Versioning')
   assertEq(again, undefined, '同一内容重复归档是幂等的')
   assertEq(PL.listPlanVersions(ws, id).length, countAfterSnap, '幂等时不新增快照文件')
 
-  // 快照不被当成 Plan
   const allIds = P.listPlanDocuments(ws).map((d) => d.id)
   assert(!allIds.some((x) => /^v\d/.test(x)), '版本快照不被当成 Plan 扫描到')
   assert(existsSync(join(ws, 'plans', 'history', id)), '快照目录在 plans/history/<id>/ 内')
 
-  // 版本演化记录（§19 Change History）—— 权威来源是快照本身，不是外部状态文件
   const prov = PL.planProvenance(ws, id)
   assert(prov.versions.length >= 2, 'provenance 汇总历史快照（§19 Change History）')
   assert(prov.versions.every((v) => v.id === id && v.path.startsWith('plans/history/')), '每条快照都指向该 Plan')
   assert(!('evolution' in prov), 'provenance 不再依赖外部状态文件')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * H / I. Plan → Evidence / Paper
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[H/I] Plan → Evidence / Paper')
 {
   const id = 'experiment-design'
@@ -264,9 +213,6 @@ console.log('\n[H/I] Plan → Evidence / Paper')
   assertEq(prov.paper, 'CGBench-v2', 'provenance 记录 paper')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * J. Plan Library（Search / Filter / Recent）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[J] Plan Library')
 {
   PL.createPlan(ws, { name: 'Literature Gap Analysis', sourceSkill: 'research-gap', paper: 'CGBench-v2' })
@@ -293,18 +239,13 @@ console.log('\n[J] Plan Library')
   assert(view.entries.every((e) => typeof e.versionCount === 'number'), '每个 Plan 带历史快照数')
   assert(!('favorite' in view.entries[0]) && !('usageCount' in view.entries[0]), 'Entry 不含收藏/使用字段')
 
-  // Library 是**纯投影**：状态由 plans/*.md 的 status 算出，不落状态文件
   const raw = readFileSync(join(ws, 'plans', 'paper-revision.md'), 'utf8')
   assert(!raw.includes('favorite') && !raw.includes('usage'), '收藏/使用不污染 Plan Markdown')
   assert(!existsSync(join(ws, 'plan-library.json')), '不再产生 plan-library.json（§28 由 frontmatter 投影）')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * §19 自动同步：Agent 直接用原生工具改 Plan，也不丢历史
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[X] §19 Plan 历史自动同步（原生编辑路径）')
 {
-  // 模拟 Agent 用原生工具直接改 `plans/*.md` —— 不经过 revisePlan，插件截不到这次写入
   const before = PL.listPlanVersions(ws, 'paper-revision').length
   appendFileSync(
     join(ws, 'plans', 'paper-revision.md'),
@@ -321,9 +262,6 @@ console.log('\n[X] §19 Plan 历史自动同步（原生编辑路径）')
   assert(content.includes('Edited directly with native tools'), '最新快照就是当前内容')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * C. Skill → Plan（生成请求，不替模型写内容）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[C] Skill → Plan')
 {
   const req = PL.buildPlanGenerationText(
@@ -349,14 +287,10 @@ console.log('\n[C] Skill → Plan')
   )
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * G. Plan → Harness Handoff
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[G] Plan → Harness')
 {
   const id = 'experiment-design'
 
-  // ready → 可交接
   PL.setPlanStatus(ws, id, 'ready')
   const h = HANDOFF.loadPlanHandoff(ws, id)
   assert(!('error' in h), 'ready 的 Plan 可交接')
@@ -366,19 +300,16 @@ console.log('\n[G] Plan → Harness')
   assert(h.text.includes('Completion criteria'), '交接文本强调完成判据（§21）')
   assert(h.text.includes('Evidence to produce'), '交接文本强调应产出的证据（§21）')
 
-  // draft → 拒绝
   PL.createPlan(ws, { name: 'Draft Only Plan' })
   const draftRes = HANDOFF.loadPlanHandoff(ws, 'draft-only-plan')
   assert('error' in draftRes, 'draft 的 Plan 拒绝交接')
   assert(draftRes.error.includes('还不能执行'), '拒绝理由说明原因')
   assert(draftRes.available.length >= 1, '拒绝时列出候选与状态')
 
-  // auto-execute 策略允许 draft 直接执行（§11）
   const auto = PL.createPlan(ws, { name: 'Auto Plan', reviewPolicy: 'auto-execute' })
   assertEq(auto.reviewPolicy, 'auto-execute', 'review_policy 记录')
   assert(!('error' in HANDOFF.loadPlanHandoff(ws, 'auto-plan')), 'auto-execute 的 draft 允许交接（§11）')
 
-  // 提交路径：只调 Harness 原生 followup
   const calls = []
   const fakeAgent = { followup: (m) => calls.push(m) }
   const res = HANDOFF.handoffPlan(ws, fakeAgent, id)
@@ -390,7 +321,6 @@ console.log('\n[G] Plan → Harness')
   assertEq(msg.source.plugin, undefined, '来源由 kind 唯一标识，无独立 plugin 字段')
   assertEq(msg.content[0].type, 'text', '消息内容为 text 块')
 
-  // §33：不存在"ConvFusion 执行 Plan"的路径
   const libFiles = readdirSync(join(PKG, 'lib', 'research'))
   assert(libFiles.includes('plan.js') && libFiles.includes('plans.js'), 'Plan 模块存在')
   const handoffSrc = readFileSync(join(PKG, 'lib', 'research', 'plan.js'), 'utf8')
@@ -404,9 +334,6 @@ console.log('\n[G] Plan → Harness')
   )
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * A. Delete / Archive
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[A] Delete / Archive')
 {
   const del = PL.deletePlan(ws, 'auto-plan')

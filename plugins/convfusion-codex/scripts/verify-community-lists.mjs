@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Exercise the shipped component's hooks/effects with an offline transport. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -128,7 +127,6 @@ const third = mount('task-b')
 await settle(third)
 assert.equal(count('work/mine'), 5, 'another workspace cannot reuse local registry results')
 
-// A response begun for the old account/server must never overwrite the new view.
 let finish
 mineWait = new Promise((resolve) => { finish = resolve })
 await state(third, { ...account, serverUrl: 'https://offline-slow.example' })
@@ -170,7 +168,6 @@ for (const [index, expectedTitle] of expectedTitles.entries()) {
 }
 unmount(third)
 
-// A missing profile in the response must leave the counterpart button usable for either role.
 for (const viewer of ['mentor', 'student']) {
   const ownParty = viewer === 'mentor' ? 'mentor' : 'researcher'
   const otherParty = viewer === 'mentor' ? 'researcher' : 'mentor'
@@ -217,7 +214,6 @@ for (const viewer of ['mentor', 'student']) {
   unmount(page)
 }
 
-// A placeholder and a real descendant can coexist in defensive/legacy input.
 const tree = mod.buildUploadTree([{ relPath: 'papers/', size: 0 }, { relPath: 'papers/main.tex', size: 42 }])
 assert.equal(tree[0].count, 1)
 assert.equal(tree[0].bytes, 42)

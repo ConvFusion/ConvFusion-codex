@@ -1,4 +1,3 @@
-/** English is the canonical key set for the ConvFusion browser UI. */
 export declare const en: {
     readonly 'workbench.settings.title': "Settings";
     readonly 'gpu.title': "GPU hosts";

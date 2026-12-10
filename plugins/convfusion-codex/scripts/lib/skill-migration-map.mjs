@@ -1,31 +1,4 @@
-/**
- * ConvFusion 2.0 — 旧模块提示词 → v2 Skill 的**迁移映射表**
- *
- * ## 这是什么
- *
- * 原 ConvFusion 的 8 个模块共 161 个提示词常量（`SYSTEM_PROMPT` 等）。
- * v2 不再有模块，科研能力按**能力**重新组织为 Skill（Stage 2 §26-I：
- * "不要简单做名称映射"）。本表就是那次重组的人工判断结果：
- *
- * ```text
- * 类别（Category）→ 能力（Skill）→ 逐字提示词（被保留为方法来源）
- * ```
- *
- * ## 为什么表在仓库里而不是读 ConvFusion-dev
- *
- * 迁移必须**可复现**且不依赖外部目录存在。因此映射表是本仓库的事实来源；
- * 生成器只在需要时从 ConvFusion-dev 取逐字正文，并写入 `method`。
- *
- * ## 字段
- *
- * - `id` / `category` / `name`：v2 Skill 的身份（category 用 v2 taxonomy 的规范 id）
- * - `purpose` / `whenToUse`：这个能力解决什么问题、何时该用（**人写，不是抄提示词**）
- * - `method`：研究方法正文（Markdown）
- * - `evidenceRequirements` / `expectedOutput`：证据要求与产出
- * - `sources`：逐字来源（ConvFusion-dev 相对路径 + 常量名），生成器据此取原文
- */
 
-/** 类别（设置面板的一级分组，对应 v2 taxonomy 顶层大类）。 */
 export const CATEGORY = {
   understanding: 'research-understanding',
   literature: 'literature',
@@ -37,15 +10,8 @@ export const CATEGORY = {
   writing: 'academic-writing',
 }
 
-/**
- * Skill 定义表。
- *
- * `sources` 里的路径相对 ConvFusion-dev 根；`const` 缺省取文件里最长的字符串常量。
- */
+/** sources 路径相对旧仓库根。省略 const 时选取文件中最长的字符串常量。 */
 export const SKILLS = [
-  /* ══════════════════════════════════════════════════════════════════
-   * Research Understanding
-   * ══════════════════════════════════════════════════════════════════ */
   {
     id: 'input-understanding',
     category: 'research-understanding/input-understanding',
@@ -208,9 +174,6 @@ export const SKILLS = [
     ],
   },
 
-  /* ══════════════════════════════════════════════════════════════════
-   * Literature
-   * ══════════════════════════════════════════════════════════════════ */
   {
     id: 'literature-search',
     category: 'literature/literature-search',

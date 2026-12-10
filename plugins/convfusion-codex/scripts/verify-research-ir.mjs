@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion — Research IR Kernel 自检（v0.5.6，dev-notes/v0.5.6-ResearchIR.md）。
- *
- * 守的是 IR 内核的**确定性契约**：
- *
- *   [1] 三层验证各自拦得住：Structural(R0xx) / Scientific(R1xx) / Transition(R2xx)
- *   [2] 每条错误都带 `repair`（§16 Repair 机制 —— 没有修复提示等于没修）
- *   [3] IR Delta 只做增量、修订不覆盖（§17 / §10：旧修订归档进 .history）
- *   [4] 非法状态推进必须被拒绝（§8.3），合法推进产生 S 链 + Decision Trace（§18）
- *   [5] Evidence ↔ IR 覆盖率可计算（§11 Required → Produced → Coverage）
- *
- * 用法：node scripts/verify-research-ir.mjs
- */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -42,12 +29,10 @@ function assertEq(actual, expect, label) {
   assert(ok, label)
 }
 
-/** 临时研究根。 */
 function mkWs() {
   return mkdtempSync(join(tmpdir(), 'convfusion-ir-'))
 }
 
-/** 合法 IR 模板（experiment_design：含 baseline / metric / 证据要求 / 可观察结果）。 */
 function validIr() {
   return {
     research: { key: 'dcr', title: 'Decision-Centric Research' },
@@ -79,19 +64,14 @@ function validIr() {
   }
 }
 
-/** 断言报告里出现某个错误码。 */
 function hasCode(report, code, label) {
   assert(report.errors.some((e) => e.code === code), `${label}（期望错误码 ${code}，实际: ${report.errors.map((e) => e.code).join(',') || '无'}）`)
 }
 
-/** 断言报告全部通过。 */
 function valid(report, label) {
   assertEq(report.status, 'valid', label)
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * [1] 合法 IR 走通三层 + propose 落盘
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('· 合法 IR 与 propose 落盘')
 {
   const ws = mkWs()
@@ -107,9 +87,6 @@ console.log('· 合法 IR 与 propose 落盘')
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * [2] Structural（R0xx）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('· Structural R0xx')
 {
   const cases = [
@@ -132,52 +109,42 @@ console.log('· Structural R0xx')
   }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * [3] Scientific（R1xx）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('· Scientific R1xx')
 {
-  // R101 假设无可观察结果
   {
     const ir = validIr()
     ir.decision.type = 'hypothesis_discrimination'
     delete ir.hypotheses[0].observableOutcome
     hasCode(IR.parseIR(ir).report, 'R101', '假设无可观察结果')
   }
-  // R102 实验无 baseline
   {
     const ir = validIr()
     ir.decision.type = 'compare_methods'
     ir.decision.baseline = []
     hasCode(IR.parseIR(ir).report, 'R102', '实验无 baseline')
   }
-  // R103 主张/证据类决策无证据要求
   {
     const ir = validIr()
     ir.decision.type = 'evidence_sufficiency'
     ir.evidenceRequirements = []
     hasCode(IR.parseIR(ir).report, 'R103', '无证据要求')
   }
-  // R104 决策无备选项
   {
     const ir = validIr()
     ir.decision.alternatives = []
     hasCode(IR.parseIR(ir).report, 'R104', '决策无备选项')
   }
-  // R105 证据要求引用不存在的计划步
   {
     const ir = validIr()
     ir.evidenceRequirements[0].step = 'step-99'
     hasCode(IR.parseIR(ir).report, 'R105', '证据要求不可满足')
   }
-  // R106 selected 不在 alternatives 里
   {
     const ir = validIr()
     ir.decision.selected = ['replace_baseline']
     ir.decision.alternatives = ['add_control_condition']
     hasCode(IR.parseIR(ir).report, 'R106', 'selected 不在备选项内')
   }
-  // R107 结果不可测量
   {
     const ir = validIr()
     ir.decision.type = 'method_selection'
@@ -187,9 +154,6 @@ console.log('· Scientific R1xx')
   }
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * [4] 每条错误都有 repair（§16）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('· Repair 提示')
 {
   const ir = validIr()
@@ -206,16 +170,12 @@ console.log('· Repair 提示')
   assert(report.errors.every((e) => e.code && e.field && e.message), '错误结构完整（code/field/message）')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * [5] IR Delta：增量变更 + 修订归档（§17 / §10）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('· IR Delta')
 {
   const ws = mkWs()
   const saved = IR.saveIR(ws, { ...IR.normalizeIR(validIr()), id: '', provenance: { createdAt: new Date().toISOString(), source: 'proposal' } })
   const id = saved.id
 
-  // 合法：update 既有字段 → 修订 2
   const d1 = IR.applyDelta(saved, {
     change: 'update_experiment',
     target: 'decision',
@@ -234,7 +194,6 @@ console.log('· IR Delta')
     assertEq(IR.listIRRevisions(ws, id), [1], '历史修订号列表')
   }
 
-  // 非法：add 已存在字段 → R303
   const d2 = IR.applyDelta(saved, {
     change: 'add_note',
     target: 'decision',
@@ -242,7 +201,6 @@ console.log('· IR Delta')
   })
   assert(d2.ok === false && d2.errors.some((e) => e.code === 'R303'), 'add 已存在字段被拒（R303）')
 
-  // 非法：update 不存在字段 → R304
   const d3 = IR.applyDelta(saved, {
     change: 'update_x',
     target: 'decision',
@@ -250,11 +208,9 @@ console.log('· IR Delta')
   })
   assert(d3.ok === false && d3.errors.some((e) => e.code === 'R304'), 'update 不存在字段被拒（R304）')
 
-  // 非法：未知目标 → R301
   const d4 = IR.applyDelta(saved, { change: 'x', target: 'foo.bar', operations: [{ add: { a: 1 } }] })
   assert(d4.ok === false && d4.errors.some((e) => e.code === 'R301'), '未知目标被拒（R301）')
 
-  // 合法：数组追加元素 + 元素级 update
   const d5 = IR.applyDelta(saved, {
     change: 'add_hypothesis',
     target: 'hypotheses',
@@ -268,47 +224,36 @@ console.log('· IR Delta')
   })
   assert(d6.ok === true && d6.ir.evidenceRequirements[0].description === 'tightened wording', '元素级 update')
 
-  // 非法 delta 不产生新修订
   assertEq(IR.readIR(ws, id)?.revision, 2, '失败的 delta 不改盘上修订')
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * [6] Transition：R2xx 拒绝非法推进 + S 链 / Trace（§8.3 / §9 / §18）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('· State Transition')
 {
   const ws = mkWs()
   const saved = IR.saveIR(ws, { ...IR.normalizeIR(validIr()), id: '', provenance: { createdAt: new Date().toISOString(), source: 'proposal' } })
   const id = saved.id
 
-  // 证据与产物准备
   const e1 = EV.createEvidence(ws, { name: 'Control run', sourceKind: 'experiment', result: '0.307 vs 0.823' })
   assert(Boolean(e1 && e1.id === 'E001'), 'E001 证据建立')
   const c1 = CL.createClaim(ws, { statement: 'The structured state is the mechanism.' })
   assert(Boolean(c1 && c1.id === 'C001'), 'C001 主张建立')
 
-  // R202：不存在的证据
   const t1 = IR.validateTransition(ws, { irId: id, satisfies: [{ requirement: 'ER01', evidence: 'E999' }] })
   hasCode(t1, 'R202', '要求被不存在的证据满足')
 
-  // R204：不存在的要求
   const t2 = IR.validateTransition(ws, { irId: id, satisfies: [{ requirement: 'ER99', evidence: e1.id }] })
   hasCode(t2, 'R204', '引用不存在的证据要求')
 
-  // R203：完成步没有产物
   const t3 = IR.validateTransition(ws, { irId: id, completed: [{ step: 'step-2' }] })
   hasCode(t3, 'R203', '完成步缺产物')
 
-  // R205：过期修订
   const t4 = IR.validateTransition(ws, { irId: id, revision: 99 })
   hasCode(t4, 'R205', '基于过期修订推进')
 
-  // R201：claim 标 supported 但无证据
   const t5 = IR.validateTransition(ws, { irId: id, claims: [{ claim: c1.id, status: 'supported' }] })
   hasCode(t5, 'R201', '主张无证据却标 supported')
 
-  // 合法转移 1：step-1 完成（有产物）+ ER01 被 E001 满足
   mkdirSync(join(ws, 'experiments/dcr/data'), { recursive: true })
   writeFileSync(join(ws, 'experiments/dcr/data/split.json'), '{"seed":11}', 'utf8')
   const ok1 = IR.applyTransition(ws, {
@@ -330,7 +275,6 @@ console.log('· State Transition')
     assertEq(ok1.state.pendingActions, ['step-2'], 'pendingActions 记录未完成步')
   }
 
-  // 合法转移 2：E002 支持 C001 → claim 可标 supported；S002.parent = S001
   const e2 = EV.createEvidence(ws, { name: 'State ablation', sourceKind: 'experiment', supports: [c1.id], result: 'ablation drops to question-only' })
   assert(Boolean(e2 && e2.id === 'E002'), 'E002 证据建立（supports C001）')
   mkdirSync(join(ws, 'experiments/dcr/results'), { recursive: true })
@@ -355,7 +299,6 @@ console.log('· State Transition')
     assertEq(IR.readTrace(ws)[1].parentStateId, 'S001', 'trace 带 parent 链')
   }
 
-  // coverage（§11）：ER01 + ER02 各有在档证据 → 2/2
   const cov = IR.evidenceCoverage(ws, id)
   assert(cov.ok === true, 'coverage 可计算')
   if (cov.ok) {
@@ -368,16 +311,12 @@ console.log('· State Transition')
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * [7] coverage：部分满足 + 悬空引用
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('· Coverage 部分满足')
 {
   const ws = mkWs()
   const base = validIr()
   const saved = IR.saveIR(ws, { ...IR.normalizeIR(base), id: '', provenance: { createdAt: new Date().toISOString(), source: 'proposal' } })
   const e1 = EV.createEvidence(ws, { name: 'Comparison', sourceKind: 'experiment', result: 'x' })
-  // 直接构造：ER01 由 E001 满足；ER02 声称由 E999（悬空）满足
   const next = IR.readIR(ws, saved.id)
   next.evidenceRequirements[0].satisfiedBy = [e1.id]
   next.evidenceRequirements[1].satisfiedBy = ['E999']
@@ -395,9 +334,6 @@ console.log('· Coverage 部分满足')
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 汇总
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('')
 if (failed) {
   console.log(`✗ verify-research-ir: ${failed} failed / ${passed + failed}`)

@@ -1,22 +1,7 @@
-/**
- * ConvFusion — Diagram SVG 渲染（v0.5.5 / C08P07）
- *
- * 这是整条链路里**唯一**把几何变成图形的地方，也是唯一碰 SVG 的地方。
- * Agent 永远不写 SVG（dev-note §2 / §33）。
- *
- * 三条硬约束：
- *
- * 1. **确定性**：同一个 IR 渲染 N 次得到逐字节相同的 SVG。没有时间戳、没有随机数、
- *    没有 Map 迭代顺序依赖（只用数组与按声明顺序插入的 Map）、所有数字 `r3` 取整。
- * 2. **自包含**：不引用外部字体文件、图片或 CSS。字体用系统字体栈，样式用展示属性
- *    （presentation attributes）而不是 `<style>` —— 后者在部分 SVG→PDF 转换器里会被丢。
- * 3. **不改输入**：`layoutDiagram` 的结果只读使用；渲染不产生隐藏状态。
- */
 import { EDGE_TYPES } from './types.js';
 import { FONT_FAMILY, FONT_SIZE, LAYOUT } from './styles.js';
 import { edgeStyle, nodeStyle } from './styles.js';
 import { escapeXml, measureText, polylineToPath, r3, parseLabelRuns, measureRuns, SUB_SUP_SCALE } from './geometry.js';
-/** 渲染成 SVG 字符串。 */
 export function renderSvg(diagram, layout) {
     const parts = [];
     const usedEdgeTypes = new Set(layout.edges.map((e) => e.type));
@@ -25,7 +10,6 @@ export function renderSvg(diagram, layout) {
         `data-cf-diagram-type="${escapeXml(diagram.type)}">`);
     parts.push(`<title>${escapeXml(layout.title ?? diagram.type)}</title>`);
     parts.push(`<desc>${escapeXml(`${diagram.type} diagram with ${layout.nodes.length} nodes and ${layout.edges.length} edges (Diagram IR v${diagram.version}).`)}</desc>`);
-    /* ── 箭头 marker：只为真正用到的边类型生成 ─────────────────────── */
     const markers = [];
     for (const type of EDGE_TYPES) {
         if (!usedEdgeTypes.has(type))
@@ -40,12 +24,10 @@ export function renderSvg(diagram, layout) {
     }
     if (markers.length > 0)
         parts.push(`<defs>${markers.join('')}</defs>`);
-    /* ── 生命线（时序图；在节点与边之下）───────────────────────────── */
     for (const lifeline of layout.lifelines ?? []) {
         parts.push(`<line class="cf-lifeline" data-cf-id="${escapeXml(lifeline.nodeId)}" x1="${r3(lifeline.x)}" y1="${r3(lifeline.y0)}" ` +
             `x2="${r3(lifeline.x)}" y2="${r3(lifeline.y1)}" stroke="#A0AEC0" stroke-width="1" stroke-dasharray="5 4"/>`);
     }
-    /* ── 状态机的初始态标记（`input` 节点左侧的实心圆 + 短箭头）──────── */
     if (diagram.type === 'lifecycle') {
         for (const node of layout.nodes) {
             if (node.type !== 'input')
@@ -60,12 +42,10 @@ export function renderSvg(diagram, layout) {
         for (const node of layout.nodes) {
             if (node.type !== 'output')
                 continue;
-            // 终态：外圈一个细环（UML 记法）
             parts.push(`<circle class="cf-final-state" data-cf-id="${escapeXml(node.id)}" cx="${r3(node.rect.x + node.rect.w / 2)}" ` +
                 `cy="${r3(node.rect.y + node.rect.h / 2)}" r="${r3(Math.min(node.rect.w, node.rect.h) / 2 + 5)}" fill="none" stroke="#1A202C" stroke-width="1.2"/>`);
         }
     }
-    /* ── group 容器（在节点与边之下）───────────────────────────────── */
     for (const group of layout.groups) {
         const st = nodeStyle(group.style);
         parts.push(`<g class="cf-group" data-cf-id="${escapeXml(group.id)}">` +
@@ -76,25 +56,20 @@ export function renderSvg(diagram, layout) {
             `font-size="${FONT_SIZE.groupLabel}" font-weight="600" fill="${st.text}">${escapeXml(group.refText !== undefined ? `${group.label} ${group.refText}` : group.label)}</text>` +
             `</g>`);
     }
-    /* ── 边 ────────────────────────────────────────────────────────── */
     for (const edge of layout.edges) {
         parts.push(renderEdge(edge));
     }
-    /* ── 节点 ──────────────────────────────────────────────────────── */
     for (const node of layout.nodes) {
         parts.push(renderNode(node, diagram.type === 'lifecycle'));
     }
-    /* ── 卡片栏（流程之外）─────────────────────────────────────────── */
     for (const card of layout.cards) {
         parts.push(renderCard(card));
     }
-    /* ── 独立 label ────────────────────────────────────────────────── */
     for (const label of layout.labels) {
         parts.push(`<text class="cf-label" data-cf-id="${escapeXml(label.id)}" x="${r3(label.x)}" y="${r3(label.y)}" ` +
             `text-anchor="${label.anchor}" font-family="${FONT_FAMILY}" font-size="${FONT_SIZE.freeLabel}" ` +
             `fill="#2D3748">${escapeXml(label.text)}</text>`);
     }
-    /* ── 标题 ──────────────────────────────────────────────────────── */
     if (layout.title !== undefined) {
         parts.push(`<text class="cf-title" x="${r3(layout.titleX)}" y="${r3(layout.titleY)}" font-family="${FONT_FAMILY}" ` +
             `font-size="${FONT_SIZE.title}" font-weight="600" fill="#1A202C">${escapeXml(layout.title)}</text>`);
@@ -102,12 +77,8 @@ export function renderSvg(diagram, layout) {
     parts.push('</svg>');
     return `${parts.join('\n')}\n`;
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 单个元素
- * ════════════════════════════════════════════════════════════════════════ */
 function renderNode(node, lifeCycle = false) {
     const st = nodeStyle(node.style);
-    // 状态机的"状态"用更圆的圆角，与流程图的"步骤"在观感上区分开
     const rx = lifeCycle ? Math.min(node.rect.h / 2, 14) : st.rx;
     const cx = node.rect.x + node.rect.w / 2;
     const lineH = FONT_SIZE.nodeLabel * 1.32;
@@ -124,9 +95,6 @@ function renderNode(node, lifeCycle = false) {
             spans.push(`<tspan x="${r3(cx)}" y="${r3(baseline)}">${escapeXml(line)}</tspan>`);
         }
         else {
-            // 混合行：逐 run 定位（父元素是居中对齐，这里显式改回 start + 绝对 x）。
-            // 上下标不用 `baseline-shift`（PyMuPDF 支持不稳），而是显式错位 y + 缩小字号 —— 两条
-            // 渲染路径（浏览器预览 / svg2pdf 出 PDF）都稳。
             let x = cx - measureRuns(runs, FONT_SIZE.nodeLabel) / 2;
             for (const r of runs) {
                 const small = r.kind === 'sub' || r.kind === 'sup';
@@ -164,10 +132,6 @@ function renderNode(node, lifeCycle = false) {
         `font-size="${FONT_SIZE.nodeLabel}" fill="${st.text}">${spans.join('')}</text>` +
         `</g>`);
 }
-/**
- * 卡片：流程之外的一段文字（标题 / 正文 / 引用）。
- * 见 `DiagramCard` —— 想多表达观点时加卡片，而不是加边。
- */
 function renderCard(card) {
     const x = card.rect.x;
     const y = card.rect.y;
@@ -212,12 +176,6 @@ function renderEdge(edge) {
     }
     return `<g class="cf-edge-group">${parts.join('')}</g>`;
 }
-/**
- * 边标签 + 一块底色。
- *
- * 为什么必须加底色：论文图里最容易出的视觉缺陷就是"箭头/线条从文字中间穿过去"。
- * 一块与画布同色的底把线段挡住，比让读者去猜那行字是什么要好得多。
- */
 function renderEdgeLabel(text, pos, anchor) {
     const width = measureText(text, FONT_SIZE.edgeLabel);
     const x0 = anchor === 'middle' ? pos.x - width / 2 : pos.x;
@@ -227,7 +185,6 @@ function renderEdgeLabel(text, pos, anchor) {
         `font-family="${FONT_FAMILY}" font-size="${FONT_SIZE.edgeLabel}" fill="#2D3748">${escapeXml(text)}</text>`;
     return `${bg}${label}`;
 }
-/** 供工具层做 PNG/PDF 导出时复用的几何（第一阶段不导出，仅暴露给测试）。 */
 export function edgePathBounds(edge) {
     const xs = edge.points.map((p) => p.x);
     const ys = edge.points.map((p) => p.y);

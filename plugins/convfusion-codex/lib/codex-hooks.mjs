@@ -408,20 +408,13 @@ function parseListItems(section) {
 var PAPERS_DIR = "papers";
 var DEFAULT_PAPER_ID = "paper-main";
 var PAPER_FILES = {
-  /** 正文（最小 Paper 只需要它）。 */
   manuscript: "paper.md",
   metadata: "metadata.md",
-  /** 演化历史（人类可读的事件叙述）。 */
   evolution: "evolution.md",
-  /** Claim → Evidence 映射。 */
   claims: "claims.md",
-  /** Evidence → Section 映射。 */
   evidence: "evidence.md",
-  /** 研究缺口。 */
   gaps: "gaps.md",
-  /** 修订提案（每个提案一个文件）。 */
   proposalsDir: "proposals",
-  /** 版本快照。 */
   historyDir: "history"
 };
 var PAPER_STATUSES = ["draft", "evolving", "frozen", "archived", "submitted"];
@@ -564,11 +557,6 @@ function loadPaper(workspace, paperId = DEFAULT_PAPER_ID, excerptChars = 4e3) {
 // lib/research/taxonomy.js
 var SYSTEM_TAXONOMY = [
   {
-    /*
-     * C00 全局能力：不专属任何研究阶段，作用域是**整项研究**（跨阶段的前置），
-     * 所以置首而不是置末（对比 C09 工作评阅：它作用于已有资产，故置末）。
-     * 目前只有「研究过程定义」：它规定这套研究怎么推进，也决定进展面板的阶段。
-     */
     group: "global-capabilities",
     name: "Global Capabilities",
     leaves: [["research-process", "Research Process"]]
@@ -673,20 +661,9 @@ var SYSTEM_TAXONOMY = [
     ]
   },
   {
-    /*
-     * C09 工作评阅：对**已有的**研究做系统诊断（`ConvFusion-dsh-Skill-Review.md`）。
-     *
-     * 为什么排在最后而不是插在实验/写作之间：评阅是**横切能力** —— 它作用于某一轮
-     * 研究已经产出的资产（state / evidence / claims / paper），不专属某个阶段。真要在
-     * 中间插一个，就必须重编 C06–C08，而编号是常量表、被导出与界面引用。
-     *
-     * 粒度按该文档 §8「不过度拆分」：只做五个，而不是把 problem/literature/novelty/
-     * evidence/claim/... 拆成一堆微技能 —— 那些是这些技能**内部的方法维度**。
-     */
     group: "review",
     name: "Review",
     leaves: [
-      // 顺序 = **评阅场合从早到晚**：只有方向 → 有研究状态 → 证据链 → 正文 → 投稿包
       ["research-direction-review", "Research Direction Review"],
       ["research-quality-review", "Research Quality Review"],
       ["experimental-evidence-review", "Experimental Evidence Review"],
@@ -756,43 +733,35 @@ import { fileURLToPath } from "node:url";
 
 // lib/research/skill-codes.js
 var SKILL_CODES = {
-  // ── C00 全局能力（跨阶段前置：规定这套研究怎么推进）──
   "research-process": { code: "C00P01", label: "\u7814\u7A76\u8FC7\u7A0B\u5B9A\u4E49" },
-  // ── C01 理解输入 ──
   "input-understanding": { code: "C01P01", label: "\u8F93\u5165\u7406\u89E3" },
   "research-intent-assessment": { code: "C01P02", label: "\u7814\u7A76\u610F\u56FE\u5224\u65AD" },
   "research-topic-proposal": { code: "C01P03", label: "\u63D0\u51FA\u7814\u7A76\u8BDD\u9898" },
   "research-domain-profiling": { code: "C01P04", label: "\u7814\u7A76\u9886\u57DF\u753B\u50CF" },
   "research-foundation-assessment": { code: "C01P05", label: "\u7814\u7A76\u57FA\u7840\u8BC4\u4F30" },
   "research-direction-steering": { code: "C01P06", label: "\u7814\u7A76\u65B9\u5411\u5F15\u5BFC" },
-  // ── C02 文献调研 ──
   "literature-search": { code: "C02P01", label: "\u6587\u732E\u68C0\u7D22" },
   "literature-screening": { code: "C02P02", label: "\u6587\u732E\u7B5B\u9009" },
   "paper-fulltext-download": { code: "C02P03", label: "\u8BBA\u6587\u5168\u6587\u4E0B\u8F7D" },
   "literature-review": { code: "C02P04", label: "\u6587\u732E\u7EFC\u8FF0" },
   "research-landscape": { code: "C02P05", label: "\u7814\u7A76\u5168\u666F" },
-  // ── C03 创新与假设 ──
   "research-theme-generation": { code: "C03P01", label: "\u751F\u6210\u7814\u7A76\u4E3B\u9898" },
   "innovation-gap-analysis": { code: "C03P02", label: "\u521B\u65B0\u7F3A\u53E3\u5206\u6790" },
   "idea-novelty-assessment": { code: "C03P03", label: "\u65B0\u9896\u6027\u8BC4\u4F30" },
   "hypothesis-formulation": { code: "C03P04", label: "\u5047\u8BBE\u5F62\u5F0F\u5316" },
   "contribution-design": { code: "C03P05", label: "\u8D21\u732E\u8BBE\u8BA1" },
-  // ── C04 研究计划 ──
   "research-strategy-portfolio": { code: "C04P01", label: "\u7814\u7A76\u7B56\u7565\u7EC4\u5408" },
   "research-method-design": { code: "C04P02", label: "\u7814\u7A76\u65B9\u6CD5\u8BBE\u8BA1" },
   "experiment-pipeline-design": { code: "C04P03", label: "\u5B9E\u9A8C\u6D41\u6C34\u7EBF\u8BBE\u8BA1" },
   "plan-risk-assessment": { code: "C04P04", label: "\u8BA1\u5212\u98CE\u9669\u8BC4\u4F30" },
   "research-risk-assessment": { code: "C04P05", label: "\u7814\u7A76\u98CE\u9669\u8BC4\u4F30" },
-  // ── C05 资源估计 ──
   "resource-requirement-estimation": { code: "C05P01", label: "\u8D44\u6E90\u9700\u6C42\u4F30\u7B97" },
   "infrastructure-cost-selection": { code: "C05P02", label: "\u57FA\u7840\u8BBE\u65BD\u9009\u578B" },
   "feasibility-cost-and-resource-plan": { code: "C05P03", label: "\u53EF\u884C\u6027\u4E0E\u8D44\u6E90\u89C4\u5212" },
-  // ── C06 研究决策（实验前：决定做研究）──
   "research-topic-ranking": { code: "C06P01", label: "\u7814\u7A76\u4E3B\u9898\u6392\u5E8F" },
   "research-direction": { code: "C06P02", label: "\u7814\u7A76\u65B9\u5411\u6536\u655B" },
   "research-direction-selection": { code: "C06P03", label: "\u7814\u7A76\u65B9\u5411\u9009\u62E9" },
   "go-no-go-decision": { code: "C06P04", label: "\u7EE7\u7EED/\u653E\u5F03\u51B3\u7B56" },
-  // ── C07 实验验证（含仿真与结果分析）──
   "experiment-design": { code: "C07P01", label: "\u5B9E\u9A8C\u8BBE\u8BA1" },
   "simulation-baseline": { code: "C07P02", label: "\u4EFF\u771F\u5B9E\u9A8C" },
   "dataset-selection": { code: "C07P03", label: "\u6570\u636E\u96C6\u9009\u62E9" },
@@ -804,7 +773,6 @@ var SKILL_CODES = {
   "result-analysis": { code: "C07P08", label: "\u7ED3\u679C\u5206\u6790" },
   "comparative-analysis": { code: "C07P09", label: "\u5BF9\u6BD4\u5206\u6790" },
   "evidence-assessment": { code: "C07P10", label: "\u8BC1\u636E\u8BC4\u4F30" },
-  // ── C08 论文写作（草稿 → 正式稿）──
   "venue-fit-decision": { code: "C08P01", label: "\u6295\u7A3F\u6E20\u9053\u51B3\u7B56" },
   "paper-architecture": { code: "C08P02", label: "\u8BBA\u6587\u67B6\u6784" },
   "research-narrative": { code: "C08P03", label: "\u7814\u7A76\u53D9\u4E8B" },
@@ -817,11 +785,6 @@ var SKILL_CODES = {
   "technical-report-writing": { code: "C08P10", label: "\u6280\u672F\u62A5\u544A\u5199\u4F5C" },
   "patent-drafting": { code: "C08P11", label: "\u4E13\u5229\u64B0\u5199" },
   "presentation-design": { code: "C08P12", label: "\u6F14\u8BB2\u8BBE\u8BA1" },
-  // ── C09 工作评阅 ──
-  // 顺序 = **评阅场合从早到晚**，不是按重要性：
-  //   只有方向 → 有研究状态 → 证据链 → 正文表达 → 面向投稿包/期刊政策
-  // P05 不算把 P04 拆细：它审的是"能不能投、投出去会怎么被拒"，
-  // 输出是编辑建议 / 评分卡 / 整改计划，与"研究工作本身好不好"是两个问题。
   "research-direction-review": { code: "C09P01", label: "\u9009\u9898\u65B9\u5411\u8BC4\u9605" },
   "research-quality-review": { code: "C09P02", label: "\u7814\u7A76\u5DE5\u4F5C\u8D28\u91CF\u8BC4\u9605" },
   "experimental-evidence-review": { code: "C09P03", label: "\u5B9E\u9A8C\u4E0E\u8BC1\u636E\u8BC4\u9605" },
@@ -929,7 +892,6 @@ function parseSkillDocument(absPath, relPath, typeDefault = "system") {
     body,
     path: absPath,
     relPath,
-    // 系统库由我们维护，运行时**只读**
     editable: false
   };
 }
@@ -961,11 +923,8 @@ function systemSkillRoot() {
   const hereDir = dirname2(fileURLToPath(new URL("./research/skills.js", import.meta.url).href));
   const candidates = [
     join3(hereDir, "..", "..", "skills", "convfusion-research", "references"),
-    // Codex method library
     join3(hereDir, "..", "..", SKILLS_DIR),
-    // lib/research → 包根
     join3(hereDir, "..", "..", "..", SKILLS_DIR),
-    // 布局变化兜底
     join3(process.cwd(), SKILLS_DIR)
   ];
   for (const c of candidates) {
@@ -1209,8 +1168,6 @@ function parseEvidenceDocument(absPath, relPath) {
       ...fm.citation ? { citation: fm.citation } : {},
       ...fm.source && !EVIDENCE_SOURCES.includes(fm.source) ? { source: fm.source } : {},
       ...fm.paper ? { paper: fm.paper } : {},
-      // ⚠️ 两种载体要分别解析：frontmatter 里是 `a | b`，Markdown 章节里是列表项。
-      // 混用同一个解析器会把 frontmatter 形式解析成空数组（曾经的真 bug）。
       rawArtifacts: fm.raw_artifacts ? splitDelimited(fm.raw_artifacts) : parseArtifacts(findSection(parsed.sections, "Supporting Data"))
     },
     ...fm.created_at ? { createdAt: fm.created_at } : {},
@@ -1423,7 +1380,6 @@ function parsePlanDocument(absPath, relPath) {
     id,
     name: parsed.title || fm.name || id,
     type: fm.type || "research-plan",
-    // 状态：frontmatter `status:` 优先；缺省时回退到正文 `- 状态：` 行（研究工作流约定）
     status: normalizeStatus3(fm.status ?? parseBodyStatusLine(body)),
     version: fm.version || "1.0",
     ...fm.source_skill || fm.sourceSkill ? { sourceSkill: fm.source_skill || fm.sourceSkill } : {},
@@ -1481,34 +1437,26 @@ var OUTPUT_MAIN_FILE = {
 // lib/research/workspace-layout.js
 var REVIEW_DIR = "review";
 var WORKSPACE_LAYOUT = [
-  // ── Research Definition（§2 根文件；由 project.ts / research-state.ts 写入）──
   { path: PROJECT_FILE, category: "definition", kind: "core", duty: "\u5B9A\u4E49\u7814\u7A76\u662F\u4EC0\u4E48" },
   { path: RESEARCH_STATE_FILE, category: "definition", kind: "core", duty: "\u63CF\u8FF0\u5F53\u524D\u7814\u7A76\u72B6\u6001" },
-  // ── Research Inputs（§4：原始附件，保持原样，不静默修改）──
   { path: "attachments", category: "inputs", kind: "optional", duty: "\u539F\u59CB\u8F93\u5165\u6750\u6599" },
   { path: "attachments/papers", category: "inputs", kind: "optional", duty: "\u8BBA\u6587/\u6587\u732E\u539F\u4EF6" },
   { path: "attachments/datasets", category: "inputs", kind: "optional", duty: "\u6570\u636E\u96C6\u539F\u4EF6" },
   { path: "attachments/figures", category: "inputs", kind: "optional", duty: "\u56FE\u7247\u539F\u4EF6" },
   { path: "attachments/reference", category: "inputs", kind: "optional", duty: "\u53C2\u8003\u8D44\u6599\u539F\u4EF6" },
-  // ── Research Assets ──
   { path: "plans", category: "assets", kind: "core", duty: "\u9488\u5BF9\u5F53\u524D\u7814\u7A76\u7684\u5177\u4F53\u7814\u7A76\u8BA1\u5212" },
   { path: "experiments", category: "assets", kind: "optional", duty: "\u5B9E\u9A8C\u4EE3\u7801/\u914D\u7F6E/\u6570\u636E/\u7ED3\u679C" },
-  // 评阅记录：与 `research/` 平级（`REVIEW_DIR` 同时是服务器对关系方保留的前缀）
   { path: REVIEW_DIR, category: "assets", kind: "optional", duty: "\u8BC4\u9605\u8BB0\u5F55\uFF1A\u8BCA\u65AD\u3001\u53D1\u73B0\u4E0E\u6307\u5BFC" },
   { path: RESEARCH_DIR, category: "assets", kind: "core", duty: "\u7ED3\u6784\u5316\u7814\u7A76\u8D44\u4EA7\u6839" },
   { path: `${RESEARCH_DIR}/evidence`, category: "assets", kind: "core", duty: "\u7ECF\u8FC7\u786E\u8BA4\u7684\u79D1\u5B66\u8BC1\u636E" },
   { path: `${RESEARCH_DIR}/claims`, category: "assets", kind: "core", duty: "\u79D1\u5B66\u4E3B\u5F20" },
   { path: `${RESEARCH_DIR}/decisions`, category: "assets", kind: "core", duty: "\u7814\u7A76\u51B3\u7B56\u53CA\u5176\u4F9D\u636E" },
   { path: `${RESEARCH_DIR}/state-history`, category: "assets", kind: "core", duty: "Research State \u5386\u53F2\u7248\u672C" },
-  // Research IR Kernel（v0.5.6）：machine-facing 的 Typed IR + 状态版本 + Decision Trace。
-  // 按需产生 —— 不用 IR 内核的研究不该凭空多出这个目录。
   { path: `${RESEARCH_DIR}/ir`, category: "assets", kind: "optional", duty: "Typed Research IR\uFF08IR###.json / states / trace\uFF09" },
-  // ── Harness Runtime（§3：执行过程与原始运行产物）──
   { path: "harness", category: "runtime", kind: "optional", duty: "Harness \u6267\u884C\u8FC7\u7A0B\u4E0E\u539F\u59CB\u4EA7\u7269\u6839" },
   { path: "harness/sessions", category: "runtime", kind: "optional", duty: "\u4F1A\u8BDD\u8BB0\u5F55" },
   { path: "harness/events", category: "runtime", kind: "optional", duty: "\u8FD0\u884C\u4E8B\u4EF6" },
   { path: "harness/artifacts", category: "runtime", kind: "optional", duty: "\u539F\u59CB\u8FD0\u884C\u4EA7\u7269" },
-  // ── Research Outputs ──
   { path: "papers", category: "outputs", kind: "optional", duty: "Paper \u53CA\u5176\u6F14\u5316" },
   { path: OUTPUTS_DIR, category: "outputs", kind: "optional", duty: "\u5176\u4ED6\u6210\u679C\u6839" },
   { path: `${OUTPUTS_DIR}/patents`, category: "outputs", kind: "optional", duty: "Patent" },
@@ -1859,14 +1807,11 @@ var STAGE_SIGNALS = [
   "settled-evidence",
   "decisions",
   "manuscript",
-  // ── 技能前置依赖新增（阶段模型未覆盖）──
   "resource-estimate",
   "simulation-result",
   "fulltext-analyzed",
   "experiment-budget",
-  // ── 章节起草：论文大纲是否存在且不早于正文（结构契约，见 C08P04）──
   "paper-outline",
-  // ── 动作构造（论文 d4）：动作是否被写成可执行设计，且预算付得起 ──
   "action-construction"
 ];
 function buildSignalContext(workspace) {
@@ -1998,7 +1943,6 @@ function judgeSignal(ctx, signal) {
       return { satisfied: ctx.decisions.length > 0, evidence: ctx.decisions.length > 0 ? `${ctx.decisions.length} \u6761\u51B3\u7B56\u8BB0\u5F55` : "\u5C1A\u65E0\u51B3\u7B56\u8BB0\u5F55" };
     case "manuscript":
       return { satisfied: ctx.hasManuscript, evidence: ctx.hasManuscript ? "\u5B58\u5728\u8BBA\u6587\u6B63\u6587" : "\u5C1A\u65E0\u8BBA\u6587\u6B63\u6587" };
-    // ── 技能前置依赖新增信号 ──
     case "resource-estimate": {
       const resourcePlans = ctx.plans.filter((p) => /resource|cost|feasibility|infrastructure/i.test(p.id) || /资源|成本|可行性|基础设施/.test(p.name));
       return {
@@ -2362,8 +2306,6 @@ var GAP_SKILL_HINTS = {
   "missing-section": "paper-architecture",
   "thin-section": "section-drafting",
   "unreferenced-evidence": "section-drafting",
-  // Claim/Evidence 映射资产还没建立：要先把"哪条证据支撑哪一节"记下来，
-  // 之后 §9 的"删掉这条证据会影响哪里"才答得出来。
   "no-claim-map": "section-drafting",
   "outdated-related-work": "literature-review",
   reproducibility: "reproducible-implementation-spec"
@@ -3065,8 +3007,6 @@ function collectResearchContext(source) {
   }
   return {
     ...rootPrefix ? { rootPrefix } : {},
-    // 绝对路径：渲染时与 `rootPrefix` 一起给出，避免模型 `cd` 后按相对路径扑空
-    // （`resolve` 兜住调用方传相对路径的测试/边界情况 —— 提示里写的是"绝对根"）
     researchRoot: resolve2(ws),
     project: loadProjectFile(ws),
     activePaperId,

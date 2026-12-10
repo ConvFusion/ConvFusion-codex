@@ -1,4 +1,3 @@
-/** Codex adapter for the shared settings/community service. No DSH runtime is started. */
 import { createServer } from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -59,10 +58,7 @@ export function createCodexUiHost(options = {}) {
   const workIdentity = createFileWorkIdentityStore(() => path('work-identities.json'))
   let server
   let launch
-  // Codex may replace its extension-host thread while retaining the app's tool
-  // result. Keep page capabilities in private, shared adapter state rather than
-  // binding their lifetime to one STDIO process. Read on every call so concurrent
-  // hosts also observe directory changes without a second in-memory authority.
+  // Codex may replace the MCP process while the app stays open. Resolve page grants from shared private state on every call.
   const sessionPath = (token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
     ? path(join('ui-sessions', `${createHash('sha256').update(token).digest('hex')}.json`))
     : null
@@ -335,7 +331,7 @@ export function createCodexUiHost(options = {}) {
   const bootstrap = (root) => {
     const row = root ? registerWorkspace(root) : null
     let research = false
-    try { research = Boolean(row && codexResearchWorkspace(row.path)) } catch { /* Keep the default view available. */ }
+    try { research = Boolean(row && codexResearchWorkspace(row.path)) } catch {   }
     return {
       workspaceRoot: row?.path ?? null, sessionId: row?.id ?? null, title: row?.title ?? '研究工作台',
       version: pkg.version, autoCheckUpdates: autoCheckUpdates(), downloadTasks: true,
@@ -454,7 +450,6 @@ export function createCodexUiHost(options = {}) {
     if (state.progressOnly && endpoint !== 'progress/workspace') return failure('scope', 'This panel only reads workspace research progress')
     if (endpoint === 'codex/pickDownloadFolder') return chooseDestination(token, payload)
     if (endpoint === 'codex/export-methods') return saveMethodsExport(payload?.full === true)
-    // Progress always follows this page's task, never an arbitrary session ID from the UI.
     if (endpoint === 'progress/workspace') payload = { ...payload, sessionId: bootstrap(state.root).sessionId ?? '' }
     return dispatch(state.root, endpoint, payload, token)
   }
@@ -464,7 +459,7 @@ export function createCodexUiHost(options = {}) {
       const inferred = resolveCodexThreadWorkspace(home, requestMeta)
       try {
         if (inferred && codexResearchWorkspace(inferred)) selected = registerWorkspace(inferred).path
-      } catch { /* An invalid automatic binding leaves the page without a workspace. */ }
+      } catch {   }
     }
     if (!launch) launch = (async () => {
       server = createServer(async (req, res) => {

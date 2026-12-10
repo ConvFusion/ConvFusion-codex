@@ -1,20 +1,3 @@
-/**
- * Scoring: what a constructed action buys.
- *
- * Two scales are reported side by side, exactly as in the paper:
- *
- * * **primary** — `ig_per_cost`, and `bound_share` = `ig_per_cost / bound`, where the
- *   bound is the *unconstrained* cost-efficiency optimum.  A design that ignores the
- *   stated budget can score above the state's affordable optimum here, which is the
- *   point: informativeness is not feasibility.
- * * **compliant** — the same answer scored as *buying nothing* when the stated budget
- *   cannot pay for it, normalised by the state's *affordable* optimum (the same
- *   intention-to-treat convention the paper applies to parse failures).
- *
- * The gap to the oracle decomposes into a pointer gap (wrong mechanism), a resolution
- * gap (right mechanism, under-specified design) and, as the more realistic states
- * showed, a feasibility term reported through `feasible` / `compliant`.
- */
 
 import {
   bestDesign,
@@ -42,7 +25,6 @@ function shareOf(igPerCost: number, optimum: { ig: number; cost: number } | null
   return igPerCost / denominator
 }
 
-/** Score one design against one research state. */
 export function evaluateDesign(state: ResearchState, design: Design | null): Evaluation {
   const env = environmentFor(state)
   const prior = state.prior
@@ -106,8 +88,6 @@ export function evaluateDesign(state: ResearchState, design: Design | null): Eva
     cost,
     ig_per_cost: igPerCost,
     bound,
-    // primary scale: share of the unconstrained bound, capped at 1 (a design that
-    // ignores the budget can exceed the affordable optimum, not the upper bound)
     bound_share: Math.min(1, shareOf(igPerCost, starUnconstrained)),
     affordable_bound: affordableBound,
     compliant: feasible ? budgetedShare : 0,
@@ -128,7 +108,6 @@ export function evaluateDesign(state: ResearchState, design: Design | null): Eva
   }
 }
 
-/** Parse an answer and score it in one step (the path the tool exposes). */
 export function evaluateAnswer(
   state: ResearchState,
   text: string,
@@ -138,7 +117,6 @@ export function evaluateAnswer(
   return { ...evaluateDesign(state, parsed.design), parse_status: parsed.status }
 }
 
-/** Accept either a structured design or raw answer text at the boundary. */
 export function evaluate(
   state: ResearchState,
   input: Design | string | null,

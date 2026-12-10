@@ -84,7 +84,6 @@ export function GpuHostsPanel({ send, t }: { send: SettingsSend; t: Translate })
         const confirmed = await send('gpu/workspaces', {}, controller.signal)
         if (!controller.signal.aborted) applyList(confirmed)
       } catch {
-        // The visible cards still describe the last authenticated inventory.
       } finally {
         if (!controller.signal.aborted) setCheckingIdentity(false)
       }

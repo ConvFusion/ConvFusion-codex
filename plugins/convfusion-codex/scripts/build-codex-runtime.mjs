@@ -1,5 +1,4 @@
 import { writeBundleNotices } from './lib/bundle-notices.mjs'
-/** Bundle runtime dependencies while preserving every module's package-relative resource paths. */
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -26,7 +25,6 @@ for (const [entry, output] of [['convfusion-mcp.mjs', 'codex-mcp.mjs'], ['convfu
     }],
     metafile: true,
   }).then((result) => {
-    // Store an auditable build manifest without machine paths or source content.
     const inputs = Object.keys(result.metafile.inputs).map((name) => name.replaceAll('\\', '/'))
     const kind = output === 'codex-mcp.mjs' ? 'codex-runtime' : 'codex-hooks'
     const dependencies = writeBundleNotices(root, result.metafile, kind)
@@ -35,8 +33,6 @@ for (const [entry, output] of [['convfusion-mcp.mjs', 'codex-mcp.mjs'], ['convfu
   console.log(`${output} built (${(readFileSync(out).length / 1024).toFixed(0)} KiB).`)
 }
 
-// TypeScript may emit trailing spaces around multiline parameter comments.
-// Normalize generated text as part of the reproducible build, not by hand after delivery.
 function normalizeGenerated(dir) {
   for (const item of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, item.name)

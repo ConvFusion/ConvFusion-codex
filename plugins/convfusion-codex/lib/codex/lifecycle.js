@@ -1,4 +1,3 @@
-/** Native Codex lifecycle adapter. It observes assets and requests native continuation; no agent loop. */
 import { isAbsolute, join, resolve, relative, sep } from 'node:path';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -63,7 +62,7 @@ export function handleLifecycle(input, env = process.env) {
         try {
             writeCodexWorkspaceMarker(ws);
         }
-        catch { /* Read-only folders still work through legacy detection. */ }
+        catch { }
     }
     const home = resolve(codexHome(env));
     registerCodexWorkspace(home, root);
@@ -175,7 +174,6 @@ export async function serveLifecycle() {
         process.stdout.write(JSON.stringify(handleLifecycle(JSON.parse(data))) + '\n');
     }
     catch {
-        // Observation failures must not break the native agent; never echo prompts or credentials.
         process.stdout.write(JSON.stringify({ systemMessage: 'ConvFusion could not refresh research context; use research_context and check the local adapter state.' }) + '\n');
     }
 }

@@ -1,4 +1,3 @@
-/** Beijing time recorded when the workbench bundle is built. */
 export function clientBuildStamp(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',

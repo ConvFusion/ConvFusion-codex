@@ -1,4 +1,3 @@
-/** Simplified Chinese dictionary; the type rejects missing and extra keys. */
 export declare const zh: {
     'workbench.settings.title': string;
     'gpu.title': string;

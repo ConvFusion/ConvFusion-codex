@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         return fail(f"input is not an .svg file: {args.svg}")
 
     try:
-        import fitz  # PyMuPDF
+        import fitz
     except Exception as exc:  # pragma: no cover - 环境缺依赖时给出可执行的一句话
         return fail(
             "PyMuPDF is not importable in this interpreter — install it with "
@@ -97,14 +97,13 @@ def main(argv: list[str] | None = None) -> int:
 
     started = time.time()
     try:
-        # 打开 SVG：MuPDF 自带 SVG 解析器，不依赖任何系统图形库。
         doc = fitz.open(args.svg)
         if doc.page_count != 1:
             return fail(f"expected exactly one page in the SVG, got {doc.page_count}")
         page = doc[0]
         width_pt, height_pt = float(page.rect.width), float(page.rect.height)
 
-        # 逐字节可复现的关键：MuPDF 的 SVG→PDF 不写 CreationDate / ModDate / ID。
+        # MuPDF 不写 PDF 创建时间或随机 ID，输出可逐字节复现。
         pdf_bytes = doc.convert_to_pdf()
 
         out_dir = os.path.dirname(os.path.abspath(args.pdf))
@@ -113,7 +112,6 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.pdf, "wb") as handle:
             handle.write(pdf_bytes)
 
-        # 回读一次：确认写出来的真是一份能打开的 PDF，而不是一堆字节。
         check = fitz.open(args.pdf)
         text = check[0].get_text().strip()
         fonts = [{"name": f[3], "ext": f[1], "embedded": bool(f[1])} for f in check[0].get_fonts(full=True)]
@@ -121,7 +119,6 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         return fail(f"conversion failed: {type(exc).__name__}: {exc}")
 
-    # ── 字号换算：图在论文里被缩到 target_width_pt 后，节点文字还剩多少 pt ──
     scale = args.target_width_pt / width_pt if width_pt > 0 else 0.0
     effective_node_pt = round(args.node_font_pt * scale, 2)
     max_units_for_7pt = round(args.node_font_pt * args.target_width_pt / 7.0, 1)
@@ -139,7 +136,6 @@ def main(argv: list[str] | None = None) -> int:
         "fonts": fonts,
         "allFontsEmbedded": all(f["embedded"] for f in fonts) if fonts else False,
         "seconds": round(time.time() - started, 4),
-        # 论文里的可读性：节点文字缩到 target 宽度后还剩多少 pt
         "targetWidthPt": args.target_width_pt,
         "scale": round(scale, 4),
         "effectiveNodePt": effective_node_pt,

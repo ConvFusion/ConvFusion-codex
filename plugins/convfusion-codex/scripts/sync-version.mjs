@@ -25,7 +25,6 @@ function assertBaseline(version) {
   if (!existsSync(paths.baseline)) throw new Error('Missing assets/dsh-baseline.json; verify the DSH synchronization baseline first.')
   const base = version.split('-codex.')[0]
   const baseline = readJson(paths.baseline)
-  // An explicitly chosen Codex release number can differ from the recorded DSH sync.
   if (baseline.version !== base && baseline.codexVersionOverride !== version) throw new Error(`Version base ${base} does not match the synchronized DSH baseline ${baseline.version}. Change the base only as part of an explicitly requested DSH synchronization.`)
 }
 function assertSynchronized(version) {
@@ -46,7 +45,6 @@ if (typeof version !== 'string' || !versionPattern.test(version)) {
 } else {
   assertBaseline(version)
   if (!checkOnly) {
-    // Validate every target before writing any file, so a missing README marker cannot leave a partial bump.
     const updates = [paths.packageJson, paths.pluginManifest].map((path) => ({
       path, text: replaceExactlyOnce(readFileSync(path, 'utf8'), /^(\s*"version"\s*:\s*)"[^"]+"/m, `$1"${version}"`, `${path} version`),
     }))

@@ -1,29 +1,4 @@
 #!/usr/bin/env node
-/**
- * Build action objects from actions that already exist — plan steps, a list of texts, or
- * the actions an agent proposed — and score them.
- *
- * This is the path that works *before* the decision layer (paper 1) exists: the actions are
- * already written down, they are just not written in a measurable form.  The script
- * extracts them, constructs the object (using the fields the text states, else the
- * executor's completion rule), scores both, and — optionally — records the ones you are
- * about to run so the experiment gate can see them.
- *
- *     # a plan's steps
- *     node scripts/extract-actions.mjs --plan workspace/plans/paper4-e6-human-anchor-spec.md
- *
- *     # explicit known actions
- *     node scripts/extract-actions.mjs \
- *       --actions "TARGET: h1 | ARMS: 0,1,2,3,4,5 | SEEDS: 11" \
- *       --actions "对比 memory 与 attention 两个模块（两两对比），8 seeds"
- *
- *     # against your own workspace state, and record the first affordable one
- *     node scripts/extract-actions.mjs --workspace workspace --plan plans/xxx.md --record
- *
- * State: by default the script scores against `workspace/research/action-state.json`.  Use
- * `--state-fixture <index>` to score against a state from the Python panel instead (demo /
- * testing only — it is not the project's own state).
- */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -59,7 +34,6 @@ if (!planArg && actionsArg.length === 0 && !actionsFile) {
   process.exit(0)
 }
 
-/* ── workspace + state ──────────────────────────────────────────────────── */
 
 let workspace = workspaceArg ? resolve(workspaceArg) : join(ROOT, 'workspace')
 let temp = null
@@ -76,7 +50,6 @@ if (stateFixture !== null) {
   console.log(`state: Python panel state #${index} (demo only — not the project's own state)\n`)
 }
 
-/* ── inputs ─────────────────────────────────────────────────────────────── */
 
 const markdownParts = []
 if (planArg) {
@@ -99,11 +72,8 @@ if (actionsFile) {
   )
   console.log(`actions file: ${actionsFile}`)
 }
-// `--actions` travel as their own parameter: sending them twice (here and in `actions`)
-// would extract every one of them twice.
 const markdown = markdownParts.join('\n')
 
-/* ── run through the tool so this script exercises the shipped path ─────── */
 
 const tool = TOOLS.defineResearchTools(() => workspace).find((t) => t.name === TOOLS.ACTION_CONSTRUCTION_TOOL)
 const args = {
@@ -114,22 +84,18 @@ const args = {
   ...(record ? { record: true } : {}),
   ...(ids ? { ids: String(ids).split(',').map((s) => s.trim()) } : {}),
 }
-// a plan is read from disk by the tool; explicit text/actions are passed inline
 if (planArg) {
   const planPath = isAbsolute(planArg) ? planArg : join(ROOT, planArg)
   args.plan = planPath
   delete args.text
-  // the tool resolves `plan` relative to the workspace; hand it an absolute path instead
   args.plan = planPath
 }
 
-// The tool wants a lossless JSON object: never pass `undefined` fields through.
 const cleanArgs = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined))
 let result
 if (planArg) {
-  // the plan may live outside the workspace (`workspace/plans/...`), so inline its text
   const text = readFileSync(isAbsolute(planArg) ? planArg : join(ROOT, planArg), 'utf8')
-  delete cleanArgs.plan            // the text is passed inline; the tool need not resolve a path
+  delete cleanArgs.plan
   result = await tool.execute({ ...cleanArgs, text }, {})
 } else {
   result = await tool.execute(cleanArgs, {})

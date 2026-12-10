@@ -1,4 +1,3 @@
-/** Standalone and MCP Apps frontend. All business operations use the shared RPC service. */
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from '@modelcontextprotocol/ext-apps'
@@ -22,7 +21,6 @@ const transport: SettingsSend = async (endpoint, payload, signal) => {
     if (!session) await ready
     const result = await app.callServerTool({ name: 'research_ui_action', arguments: { ...(session!.workspaceRoot ? { workspace_root: session!.workspaceRoot } : {}), ui_session: session!.uiSession, endpoint, payload: payload ?? {} } }, {
       signal,
-      // Allow time for the system save dialog to close before the RPC times out.
       ...(endpoint === 'codex/export-methods' ? { timeout: 130_000 } : {}),
     })
     const value = result.structuredContent
@@ -108,7 +106,6 @@ function Workbench({ initial }: { initial: Session }): JSX.Element {
     setAutoCheckUpdates(enabled)
   }
   React.useEffect(() => {
-    // Supply the task workspace as app data for the next turn, without sending a chat message.
     void app?.updateModelContext({ structuredContent: { plugin: 'ConvFusion', workspace_root: current.workspaceRoot, scope: current.uiScope } }).catch(() => {})
   }, [current.workspaceRoot, current.uiScope])
   const t: Translate = React.useCallback((key, params) => translate(language, key, params), [language])

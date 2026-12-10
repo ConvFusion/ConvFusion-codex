@@ -1,13 +1,3 @@
-/**
- * 迁移映射表（分段）：research output transformation（Stage 5.1 §15 / Task 4）
- *
- * ⚠️ 这三个 Skill **没有旧提示词来源** —— 旧 ConvFusion 的 Paper 模块只做论文，
- * 没有专利 / 技术报告 / 演讲的提示词。因此它们的 `method` 是**新写的**，
- * `sources` 为空（生成器不会为它们写逐字来源章节）。
- *
- * 它们的依据是 Stage 5.1 的 Profile 约束（`src/research/output-profiles.ts`）：
- * Profile 说明"这种成果长什么样、要满足什么"，Skill 说明"如何做这种转换"。
- */
 
 export const SKILLS = [
   {

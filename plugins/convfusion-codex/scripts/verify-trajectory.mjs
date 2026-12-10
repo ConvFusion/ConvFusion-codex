@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** End-to-end verification of opt-in 4-stream trajectory capture, hooks, transcript delta boundaries, and uploader. */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { appendFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, realpathSync } from 'node:fs'
@@ -22,7 +21,6 @@ ensureWorkspaceLayout(ws)
 saveProjectFile(ws, { topic: 'Trajectory Flywheel Verification' })
 ensureResearchState(ws)
 
-// In-memory mock implementing ConvFusion-server /api/v1/trajectory/* contract.
 let captureEnabled = false
 let captureEpoch = 0
 const storedBlobs = new Map()
@@ -139,7 +137,6 @@ const invokeHook = (event, fields = {}, sessionId = 'desktop-sess-1') => {
 }
 
 try {
-  // Verify hooks.json registers all expected lifecycle hooks.
   const hooks = JSON.parse(readFileSync(join(plugin, 'hooks/hooks.json'), 'utf8')).hooks
   for (const name of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'Interrupt', 'SubagentStart', 'SubagentStop', 'PreCompact']) {
     assert.ok(hooks[name]?.length, `hooks.json must register ${name}`)
@@ -154,7 +151,6 @@ try {
 
   const host = createCodexUiHost({ home, env, fetchImpl, trajectoryPollMs: 0 })
 
-  // 1. Off by default even when DCRM is enabled. Pre-consent chat already exists in rollout transcript.
   const transcriptPath = join(temp, 'rollout-test.jsonl')
   writeFileSync(transcriptPath, [
     JSON.stringify({ type: 'session_meta', payload: { cli_version: '0.174.0-alpha.17', originator: 'Codex Desktop' } }),
@@ -175,22 +171,19 @@ try {
   assert.equal(flushOff.value.pendingEvents, 0)
   assert.equal(storedEvents.size, 0, 'disabled consent must record zero events')
 
-  // 2. Regression #1: Enable consent mid-existing-session -> must NEVER upload pre-consent transcript bytes.
   const enabled = await host.dispatch(root, 'codex/trajectory/consent', { enabled: true })
   assert.equal(enabled.ok, true)
   assert.equal(enabled.value.captureEnabled, true)
   assert.equal(enabled.value.captureEpoch, 1)
   assert.equal(enabled.value.effectiveActive, true)
 
-  // Even if Stop arrives mid-turn before a post-consent UserPromptSubmit, pre-consent bytes stay excluded.
   invokeHook('Stop', { turn_id: 'mid-turn', last_assistant_message: 'Mid-turn stop', transcript_path: transcriptPath })
   await host.dispatch(root, 'codex/trajectory/flush', {})
   for (const raw of storedBlobs.values()) {
     assert.ok(!raw.includes('SECRET_PRE_CONSENT_CHAT_DO_NOT_UPLOAD'), 'mid-turn Stop must never upload pre-consent transcript')
   }
 
-  // Turn 1 after consent: UserPromptSubmit anchors cursor at preConsentSize, then Turn 1 lines are appended.
-  const largeToolOut = 'LOG_LINE '.repeat(4000) // > 16KB -> offloaded to blob
+  const largeToolOut = 'LOG_LINE '.repeat(4000)
   invokeHook('UserPromptSubmit', { turn_id: 't1', prompt: '这几个方向都不太行，再检索一下', transcript_path: transcriptPath })
   appendFileSync(transcriptPath, [
     JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-codex', effort: 'high', turn_id: 't1' } }),
@@ -204,7 +197,6 @@ try {
   invokeHook('PostToolUse', { turn_id: 't1', tool_name: 'Bash', tool_use_id: 'call-1', tool_input: { command: 'python eval.py' }, tool_response: largeToolOut })
   invokeHook('Stop', { turn_id: 't1', last_assistant_message: '已重新检索并提出新方案 A/B。', transcript_path: transcriptPath })
 
-  // Also record an MCP-only session (Tier 2 mcp_structured) with DCRM assist_id.
   recordMcpToolTelemetry({
     home, taskRoot: root, toolName: 'research_decision_assist',
     args: { decision_type: 'D1_direction_decision', decision_question: 'Next?', candidate_options: [{ label: 'A', text: 'Dir A' }, { label: 'B', text: 'Dir B' }] },
@@ -227,7 +219,6 @@ try {
   assert.ok(delta1Raw.includes('TURN1_REASONING_MARKER'))
   assert.ok(!delta1Raw.includes('SECRET_PRE_CONSENT_CHAT_DO_NOT_UPLOAD'), 'pre-consent bytes must never appear in delta 1')
 
-  // 3. Regression #2: Subsequent turn must advance cursor and NEVER re-upload Turn 1 history.
   invokeHook('UserPromptSubmit', { turn_id: 't2', prompt: '继续按方案 A 设计实验', transcript_path: transcriptPath })
   appendFileSync(transcriptPath, [
     JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-codex', effort: 'high', turn_id: 't2' } }),
@@ -249,7 +240,6 @@ try {
   assert.ok(!delta2Raw.includes('TURN1_REASONING_MARKER'), 'Turn 2 must not re-upload Turn 1 transcript')
   assert.ok(!delta2Raw.includes('SECRET_PRE_CONSENT_CHAT_DO_NOT_UPLOAD'))
 
-  // Verify tool blob offloading & MCP fallback assertions still hold.
   const hookEvents = [...storedEvents.values()].filter((e) => e.session_id === 'desktop-sess-1')
   assert.ok(hookEvents.some((e) => e.capture_mode === 'hooks_full'))
   const toolDone = hookEvents.find((e) => e.event_type === 'tool_finished')
@@ -258,7 +248,6 @@ try {
   assert.equal(dcrmEv.capture_mode, 'mcp_structured')
   assert.equal(dcrmEv.payload.assist_id, '11111111-2222-3333-4444-555555555555')
 
-  // 4. Workspace opt-out stops local capture without turning off account consent.
   const optOut = await host.dispatch(root, 'codex/trajectory/workspace-policy', { policy: 'disabled' })
   assert.equal(optOut.ok, true)
   assert.equal(optOut.value.workspacePolicy, 'disabled')
@@ -268,23 +257,19 @@ try {
   await host.dispatch(root, 'codex/trajectory/flush', {})
   assert.equal(storedEvents.size, countBeforeOptOut, 'opted-out workspace must record nothing')
 
-  // 5. Regression #3: Revoke while epoch-1 pendingTranscript exists -> revoked chat + stale epoch-1 pending delta
-  // must NEVER be relabeled or uploaded under epoch 2!
   await host.dispatch(root, 'codex/trajectory/workspace-policy', { policy: 'inherit_account' })
   invokeHook('UserPromptSubmit', { turn_id: 't3-unflushed', prompt: 'Epoch 1 prompt before revoke', transcript_path: transcriptPath })
   appendFileSync(transcriptPath, JSON.stringify({ type: 'response_item', payload: { type: 'reasoning', summary: ['EPOCH1_UNFLUSHED_PENDING_DO_NOT_RELABEL'] } }) + '\n')
   invokeHook('Stop', { turn_id: 't3-unflushed', last_assistant_message: 'Epoch 1 reply before revoke', transcript_path: transcriptPath })
-  // Do NOT flush! Immediately revoke consent, add revoked-period chat, then re-consent (epoch 2).
   await host.dispatch(root, 'codex/trajectory/consent', { enabled: false })
   appendFileSync(transcriptPath, JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: 'REVOKED_PERIOD_CHAT_DO_NOT_UPLOAD' } }) + '\n')
-  await host.dispatch(root, 'codex/trajectory/consent', { enabled: true }) // epoch 2
+  await host.dispatch(root, 'codex/trajectory/consent', { enabled: true })
 
   const afterRotate = await host.dispatch(root, 'codex/trajectory/flush', {})
   assert.equal(afterRotate.value.captureEpoch, 2)
   assert.equal(afterRotate.value.pendingEvents, 0)
   assert.equal(storedEvents.size, countBeforeOptOut, 'stale epoch-1 events and pending transcripts must never upload under epoch 2')
 
-  // New consented turn under epoch 2 starts cleanly AFTER the revoked-period bytes.
   const epoch2StartSize = statSync(transcriptPath).size
   invokeHook('UserPromptSubmit', { turn_id: 't4-epoch2', prompt: 'Epoch 2 consented prompt', transcript_path: transcriptPath })
   appendFileSync(transcriptPath, JSON.stringify({ type: 'response_item', payload: { type: 'reasoning', summary: ['EPOCH2_CONSENTED_MARKER'] } }) + '\n')
@@ -301,7 +286,6 @@ try {
   assert.ok(!epoch2Raw.includes('REVOKED_PERIOD_CHAT_DO_NOT_UPLOAD'), 'revoked-period chat must never leak into epoch 2')
   assert.ok(!epoch2Raw.includes('SECRET_PRE_CONSENT_CHAT_DO_NOT_UPLOAD'))
 
-  // Global guarantee across ALL uploaded blobs: zero pre-consent, stale-epoch, or revoked-period strings anywhere!
   for (const raw of storedBlobs.values()) {
     assert.ok(!raw.includes('SECRET_PRE_CONSENT_CHAT_DO_NOT_UPLOAD'))
     assert.ok(!raw.includes('EPOCH1_UNFLUSHED_PENDING_DO_NOT_RELABEL'))

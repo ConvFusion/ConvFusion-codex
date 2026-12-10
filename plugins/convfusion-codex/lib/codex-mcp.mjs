@@ -172,11 +172,8 @@ function openDownloadPart(dir, nameHint = "download") {
 import { readdirSync as readdirSync2, statSync as statSync2 } from "node:fs";
 import { join as join2, relative as relative2, sep as sep2 } from "node:path";
 var UPLOAD_LIMITS = {
-  /** 单文件上限（`MAX_FILE_SIZE`）。 */
   maxFileBytes: 100 * 1024 * 1024,
-  /** 单次请求文件数（`MAX_FILES_PER_REQUEST`）。 */
   maxFilesPerRequest: 20,
-  /** 单次请求总量（`MAX_UPLOAD_SIZE`）。 */
   maxRequestBytes: 200 * 1024 * 1024
 };
 var LARGE_FILE_BYTES = 10 * 1024 * 1024;
@@ -221,19 +218,11 @@ var JUNK_DIRS = /* @__PURE__ */ new Set([
   ".tectonic-cache",
   ".venv",
   "venv",
-  /*
-   * 插件自己的元数据目录（研究根下的 `.convfusion/`，放 `work.json` = "这项研究是谁"）。
-   *
-   * 为什么必须在这里：它是**插件**的本机记忆，不是研究事实 —— 传上去只会让导师那一侧
-   * 多出一个与他的研究无关的文件；而它又必须留在工作区里（换机器/被复制后要能自证身份，
-   * 见 `work-identity.ts`）。所以"留在工作区、但不参与上传"。
-   */
   ".convfusion",
   ".mypy_cache",
   ".pytest_cache",
   ".ruff_cache",
   ".ipynb_checkpoints",
-  // Node/npm 系缓存（`.npmcache` 是 npm 在自定义 cache 目录下自建的）
   ".npmcache",
   "_cacache",
   ".cache",
@@ -457,8 +446,6 @@ function buildUploadPlan(root, purpose = "publish") {
     root,
     categories,
     totals: {
-      // ⚠️ 分类的 bytes 已包含"整枝跳过的机器产物目录"的实测体积（见上面 cat.bytes +=），
-      // 所以这里**不能**再加一次，否则总账会翻倍（第一版就是这样）。
       allBytes: all.bytes + optional.bytes + excluded.bytes,
       allFiles: all.files + optional.files + excluded.files,
       recommendedBytes: all.bytes,
@@ -1581,7 +1568,6 @@ function resolveDevTooling(env = process.env) {
   const serverDir = (env.CONVFUSION_SERVER_DIR ?? "").trim() || cfg.dev.serverDir;
   return {
     ...serverDir ? { serverDir: resolve3(serverDir) } : {},
-    // 解释器：环境变量 > 配置文件 > PATH 上的 python3（**不写死任何机器路径**）
     python: (env.CONVFUSION_PYTHON ?? "").trim() || cfg.dev.python || "python3",
     host: (env.CONVFUSION_HOST ?? "").trim() || cfg.dev.host || "127.0.0.1",
     port: Number(env.CONVFUSION_TEST_PORT ?? "") || cfg.dev.port || 8123
@@ -1914,26 +1900,13 @@ function parseDirection(raw) {
 }
 var ServerError = class extends Error {
   code;
-  /** HTTP 状态码（网络层失败时缺省）。 */
   httpStatus;
-  /** 服务器自己的 `error.code`（如 `API_KEY_REVOKED`），仅用于诊断。 */
   serverCode;
-  /** 429 的 `details.retry_after_seconds`。 */
   retryAfterSeconds;
-  /** 402 的 `details.required`（本次需要多少 Token）。 */
   requiredTokens;
-  /** 402 的 `details.available`（当前可用多少 Token）。 */
   availableTokens;
-  /**
-   * 402（**资金池专属**路径）的 `details.funded`：资金池当前有多少。
-   *
-   * 它出现就说明这次失败是"赠送额度不能付给导师"，而不是"一分钱都没有"——
-   * 界面据此说清话（并提示找管理员发放），而不是笼统说余额不足。
-   */
   fundedTokens;
-  /** 402（资金池专属路径）的 `details.grant`：同一次失败里赠送额度有多少。 */
   grantTokens;
-  /** 409 STATE_VERSION_CONFLICT 的 `details.current_version`（重基时用它）。 */
   currentVersion;
   constructor(code, message, extra2 = {}) {
     super(message);
@@ -2015,24 +1988,14 @@ function mapHttpError(status, body) {
     const available = typeof details.available === "number" ? details.available : void 0;
     const funded = typeof details.funded === "number" ? details.funded : void 0;
     const grant = typeof details.grant === "number" ? details.grant : void 0;
-    const balance = required === void 0 || available === void 0 ? "Token \u4F59\u989D\u4E0D\u8DB3\u3002" : funded === void 0 ? `Token \u4F59\u989D\u4E0D\u8DB3\uFF1A\u672C\u6B21\u9700\u8981 ${required} \u4E2A\uFF0C\u5F53\u524D\u53EF\u7528 ${available} \u4E2A\u3002` : (
-      // 赠送额度**只在服务器真给了这个数**时才提（拿不到就不编一个 0 出来）
-      `\u8D44\u91D1\u6C60\u4E0D\u8DB3\uFF1A\u672C\u6B21\u9700\u8981 ${required} \u4E2A\uFF0C\u8D44\u91D1\u6C60\u53EF\u7528 ${funded} \u4E2A\uFF08` + (grant === void 0 ? "" : `\u53E6\u6709\u8D60\u9001\u989D\u5EA6 ${grant} \u4E2A\uFF0C`) + "\u8D60\u9001\u989D\u5EA6\u4E0D\u80FD\u4ED8\u7ED9\u5BFC\u5E08\u3001\u4E5F\u4E0D\u80FD\u63D0\u73B0\uFF09\u3002"
-    );
-    return new ServerError(
-      "insufficient-tokens",
-      // ⚠️ 不要在这条**用户可见**的文案里写 markdown（`**` 会原样显示成星号）。
-      // 自助付费尚未开通（见 community.token.renewHint）→ 唯一动作是找管理员发放，
-      // 这句话必须出现在**错误本身**里，界面直接展示 message 时也不会漏掉动作。
-      `${balance}\u6D4B\u8BD5\u9636\u6BB5\u8BF7\u8054\u7CFB\u7BA1\u7406\u5458\u53D1\u653E Token\uFF1B\u62FF\u5230\u540E\u91CD\u8BD5\u5373\u53EF\uFF0C\u4E0D\u4F1A\u91CD\u590D\u6263\u8D39\u3002`,
-      {
-        ...withCode,
-        ...required === void 0 ? {} : { requiredTokens: required },
-        ...available === void 0 ? {} : { availableTokens: available },
-        ...funded === void 0 ? {} : { fundedTokens: funded },
-        ...grant === void 0 ? {} : { grantTokens: grant }
-      }
-    );
+    const balance = required === void 0 || available === void 0 ? "Token \u4F59\u989D\u4E0D\u8DB3\u3002" : funded === void 0 ? `Token \u4F59\u989D\u4E0D\u8DB3\uFF1A\u672C\u6B21\u9700\u8981 ${required} \u4E2A\uFF0C\u5F53\u524D\u53EF\u7528 ${available} \u4E2A\u3002` : `\u8D44\u91D1\u6C60\u4E0D\u8DB3\uFF1A\u672C\u6B21\u9700\u8981 ${required} \u4E2A\uFF0C\u8D44\u91D1\u6C60\u53EF\u7528 ${funded} \u4E2A\uFF08` + (grant === void 0 ? "" : `\u53E6\u6709\u8D60\u9001\u989D\u5EA6 ${grant} \u4E2A\uFF0C`) + "\u8D60\u9001\u989D\u5EA6\u4E0D\u80FD\u4ED8\u7ED9\u5BFC\u5E08\u3001\u4E5F\u4E0D\u80FD\u63D0\u73B0\uFF09\u3002";
+    return new ServerError("insufficient-tokens", `${balance}\u6D4B\u8BD5\u9636\u6BB5\u8BF7\u8054\u7CFB\u7BA1\u7406\u5458\u53D1\u653E Token\uFF1B\u62FF\u5230\u540E\u91CD\u8BD5\u5373\u53EF\uFF0C\u4E0D\u4F1A\u91CD\u590D\u6263\u8D39\u3002`, {
+      ...withCode,
+      ...required === void 0 ? {} : { requiredTokens: required },
+      ...available === void 0 ? {} : { availableTokens: available },
+      ...funded === void 0 ? {} : { fundedTokens: funded },
+      ...grant === void 0 ? {} : { grantTokens: grant }
+    });
   }
   if (status === 403) {
     if (serverCode === "FULL_STATE_ACCESS_REQUIRED") {
@@ -2124,9 +2087,8 @@ async function requestJson(base, path, init, options, label) {
           accept: "application/json",
           ...init.body === void 0 || init.body instanceof FormData ? {} : { "content-type": "application/json" },
           ...init.apiKey ? { authorization: `Bearer ${init.apiKey}` } : {},
-          // 幂等键：**同一次业务意图**重试必须复用（402 后充值再试就靠它不重复扣费）
+          // 同一次业务意图重试时复用幂等键，避免重复扣费。
           ...init.idempotencyKey ? { "idempotency-key": init.idempotencyKey } : {},
-          // 这项工作是谁：服务器据此拒绝"往别人的项目里写"（老服务器忽略该头）
           ...options.workspaceId ? { "x-workspace-id": options.workspaceId } : {}
         },
         ...init.body === void 0 ? {} : { body: init.body instanceof FormData ? init.body : JSON.stringify(init.body) },
@@ -2253,10 +2215,7 @@ async function fetchTokenBalance(base, apiKey, options = {}) {
   return {
     available,
     frozen,
-    // 服务器会给 total；真缺了就自己加，但服务器给的值优先
     total: b.total_balance === void 0 ? available + frozen : asNumber(b.total_balance),
-    // ⚠️ 两池是**三态**：缺字段读作 null（旧服务器不分开说），不能读成 0 ——
-    // 读成 0 会让界面把"能付导师"说成 0，把一个好好的账号拦在【接受】外面。
     grant: optionalNumber(b.grant_balance),
     funded: optionalNumber(b.funded_balance)
   };
@@ -2418,7 +2377,6 @@ async function fetchPriceGuide(base, apiKey, options = {}) {
       });
     }
     return {
-      // 硬下限由服务器给（当前 1），这里不写死：平台若调整，界面跟着走
       minAllowed: Math.max(1, Math.trunc(asNumber(root.min_allowed, 1))),
       recommendedMin: Math.trunc(asNumber(root.recommended_min, 0)),
       recommendedMax: Math.trunc(asNumber(root.recommended_max, 0)),
@@ -2477,10 +2435,8 @@ async function postProjectFiles(base, apiKey, projectId, files, options, timeout
     res = await Promise.race([
       fetchImpl(`${apiBase(base)}/projects/${encodeURIComponent(id)}/files`, {
         method: "POST",
-        // ⚠️ 不设 content-type：multipart 的 boundary 由运行时生成
         headers: {
           authorization: `Bearer ${key}`,
-          // 这项工作是谁：与 JSON 写请求同一个头（服务器据此拒绝"往别人的项目里写"）
           ...workspaceId ? { "x-workspace-id": workspaceId } : {}
         },
         body: form,
@@ -2764,7 +2720,6 @@ function parseProject(raw) {
     direction: parseDirection(b.direction),
     workName: parseTriText(b.work_name),
     ...b.workspace_id === void 0 ? {} : { workspaceId: normalizeWorkspaceId(b.workspace_id) },
-    // 挂牌价三态：缺字段（旧服务器）→ undefined；显式 null → null（没挂牌价）
     ...b.asking_fee === void 0 ? {} : { askingFee: parseTriFee(b.asking_fee) },
     updatedAt: asString2(b.updated_at)
   };
@@ -2781,16 +2736,8 @@ async function createProject(base, apiKey, input, options = {}) {
       title,
       ...input.creationId ? { creation_id: input.creationId } : {},
       ...input.description ? { description: input.description } : {},
-      // ⚠️ 只在明确给了方向时才发这个字段：默认方向由服务器拥有，
-      // 客户端抄一份默认值只会在平台改默认时悄悄漂移。
       ...input.direction ? { direction: input.direction } : {},
-      /*
-       * 本机已经知道这项研究的身份（之前发布过 / 下载时记下过）→ 沿用，
-       * 否则同一项研究重新发布会被服务器当成**另一项研究**（新 id），
-       * 而"另一项研究"在下一次下载判定里意味着"禁止写进这个工作区"。
-       */
       ...input.workspaceId ? { workspace_id: input.workspaceId } : {},
-      // 与方向同理：没标价就不发这个字段（服务器侧 `NULL` = 没挂牌价）
       ...typeof input.askingFee === "number" ? { asking_fee: input.askingFee } : {}
     }
   }, options, "\u5EFA\u9879\u76EE");
@@ -2809,13 +2756,6 @@ async function updateProject(base, apiKey, projectId, input, options = {}) {
     apiKey: key,
     body: {
       title,
-      /*
-       * 挂牌价：只在明确给了数字时才发。
-       *
-       * ⚠️ 传 `null` **不会清空**（服务层跳过 `None`，与 title/description/status 的既有语义
-       * 一致，见 `payment-system.md` §3.2.5 的"改价的限制"）——所以这里根本不发 null，
-       * 免得界面上出现"以为能撤掉挂牌价"的假象。
-       */
       ...typeof input.askingFee === "number" ? { asking_fee: input.askingFee } : {}
     }
   }, options, "\u6539\u9879\u76EE");
@@ -2924,11 +2864,8 @@ function parseWorkItem(raw) {
     updatedAt: asString2(b.updated_at),
     direction: parseDirection(b.direction),
     workName: parseTriText(b.work_name),
-    // `brief_paid`：打开这项简报还会不会再扣 Token（服务器按支付记录 / owner 判定）。
-    // 只有真的是布尔才采信；字段缺失或类型不对 → null（= 不知道，界面会照常提醒）。
     briefPaid: typeof b.brief_paid === "boolean" ? b.brief_paid : null,
     owner: parseWorkOwner(b.owner),
-    // 挂牌价三态：缺字段（旧服务器）→ 不带这个键；显式 null → null（没挂牌价）
     ...b.asking_fee === void 0 ? {} : { askingFee: parseTriFee(b.asking_fee) }
   };
 }
@@ -2951,8 +2888,6 @@ function parseWorkBrief(raw) {
     methodOverview: asString2(b.method_overview) || null,
     keyEvidence: asStringArray(b.key_evidence),
     openProblems: asStringArray(b.open_problems),
-    // `charged_tokens`：本次调用花掉的 Token（0 = 自己的项目 / 已经买过）。
-    // 字段缺失/不是数字 → null（界面据此退回"按余额差值"），不谎报 0。
     chargedTokens: typeof b.charged_tokens === "number" && Number.isFinite(b.charged_tokens) && b.charged_tokens >= 0 ? b.charged_tokens : null
   };
 }
@@ -3026,13 +2961,7 @@ function parseParty(raw, fallbackId) {
   const displayName = b ? asString2(b.display_name) : "";
   return {
     id,
-    // 后端还没 enrich 身份字段时回退成短 id，界面仍然有东西可显示、可区分
     displayName: displayName || id.slice(0, 8),
-    /*
-     * ⚠️ 只在**键存在**时才给 `profile`：`undefined`（键不在）= 服务器不给你看这一方的
-     * 资料；`null` = 投影了但对方没填。合并成 `null` 会让界面在"不该有入口"的那一侧
-     * 也显示【导师】/【学生】按钮（点开只能说"尚未填写"）。
-     */
     ...b && "profile" in b ? { profile: parseProfile(b.profile) } : {}
   };
 }
@@ -3082,13 +3011,10 @@ function parseProposal(raw) {
     id,
     projectId: asString2(b.project_id),
     direction: parseDirection(b.direction),
-    // `proposed_by_id`：谁发起的。缺失（旧服务器）→ null，界面按方向推断。
     proposedById: asString2(b.proposed_by_id) || null,
     projectTitle: asString2(b.project_title) || null,
     workName: parseTriText(b.work_name),
     ...b.asking_fee === void 0 ? {} : { askingFee: parseTriFee(b.asking_fee) },
-    // 后端 enrich 之后 `mentor` / `researcher` 是内嵌对象；没 enrich 时退回顶层
-    // `mentor_id` / `researcher_id`（UUID），界面用短 id 显示 —— 至少能分出"哪边是我"。
     mentor: parseParty(b.mentor, b.mentor_id),
     researcher: parseParty(b.researcher, b.researcher_id),
     guidanceScope: asString2(b.guidance_scope),
@@ -3573,11 +3499,6 @@ import { fileURLToPath as fileURLToPath2 } from "node:url";
 // lib/research/taxonomy.js
 var SYSTEM_TAXONOMY = [
   {
-    /*
-     * C00 全局能力：不专属任何研究阶段，作用域是**整项研究**（跨阶段的前置），
-     * 所以置首而不是置末（对比 C09 工作评阅：它作用于已有资产，故置末）。
-     * 目前只有「研究过程定义」：它规定这套研究怎么推进，也决定进展面板的阶段。
-     */
     group: "global-capabilities",
     name: "Global Capabilities",
     leaves: [["research-process", "Research Process"]]
@@ -3682,20 +3603,9 @@ var SYSTEM_TAXONOMY = [
     ]
   },
   {
-    /*
-     * C09 工作评阅：对**已有的**研究做系统诊断（`ConvFusion-dsh-Skill-Review.md`）。
-     *
-     * 为什么排在最后而不是插在实验/写作之间：评阅是**横切能力** —— 它作用于某一轮
-     * 研究已经产出的资产（state / evidence / claims / paper），不专属某个阶段。真要在
-     * 中间插一个，就必须重编 C06–C08，而编号是常量表、被导出与界面引用。
-     *
-     * 粒度按该文档 §8「不过度拆分」：只做五个，而不是把 problem/literature/novelty/
-     * evidence/claim/... 拆成一堆微技能 —— 那些是这些技能**内部的方法维度**。
-     */
     group: "review",
     name: "Review",
     leaves: [
-      // 顺序 = **评阅场合从早到晚**：只有方向 → 有研究状态 → 证据链 → 正文 → 投稿包
       ["research-direction-review", "Research Direction Review"],
       ["research-quality-review", "Research Quality Review"],
       ["experimental-evidence-review", "Experimental Evidence Review"],
@@ -3904,47 +3814,38 @@ var CATEGORY_CODES = [
   { categoryId: "research-decision", code: "C06", order: 6, label: "\u7814\u7A76\u51B3\u7B56", labelEn: "Research Decision" },
   { categoryId: "experiment", code: "C07", order: 7, label: "\u5B9E\u9A8C\u9A8C\u8BC1", labelEn: "Experiment" },
   { categoryId: "academic-writing", code: "C08", order: 8, label: "\u8BBA\u6587\u5199\u4F5C", labelEn: "Academic Writing" },
-  // C09 工作评阅：横切能力（作用于已有研究资产），故排在最后 —— 理由见 taxonomy.ts
   { categoryId: "review", code: "C09", order: 9, label: "\u5DE5\u4F5C\u8BC4\u9605", labelEn: "Review" }
 ];
 var SKILL_CODES = {
-  // ── C00 全局能力（跨阶段前置：规定这套研究怎么推进）──
   "research-process": { code: "C00P01", label: "\u7814\u7A76\u8FC7\u7A0B\u5B9A\u4E49" },
-  // ── C01 理解输入 ──
   "input-understanding": { code: "C01P01", label: "\u8F93\u5165\u7406\u89E3" },
   "research-intent-assessment": { code: "C01P02", label: "\u7814\u7A76\u610F\u56FE\u5224\u65AD" },
   "research-topic-proposal": { code: "C01P03", label: "\u63D0\u51FA\u7814\u7A76\u8BDD\u9898" },
   "research-domain-profiling": { code: "C01P04", label: "\u7814\u7A76\u9886\u57DF\u753B\u50CF" },
   "research-foundation-assessment": { code: "C01P05", label: "\u7814\u7A76\u57FA\u7840\u8BC4\u4F30" },
   "research-direction-steering": { code: "C01P06", label: "\u7814\u7A76\u65B9\u5411\u5F15\u5BFC" },
-  // ── C02 文献调研 ──
   "literature-search": { code: "C02P01", label: "\u6587\u732E\u68C0\u7D22" },
   "literature-screening": { code: "C02P02", label: "\u6587\u732E\u7B5B\u9009" },
   "paper-fulltext-download": { code: "C02P03", label: "\u8BBA\u6587\u5168\u6587\u4E0B\u8F7D" },
   "literature-review": { code: "C02P04", label: "\u6587\u732E\u7EFC\u8FF0" },
   "research-landscape": { code: "C02P05", label: "\u7814\u7A76\u5168\u666F" },
-  // ── C03 创新与假设 ──
   "research-theme-generation": { code: "C03P01", label: "\u751F\u6210\u7814\u7A76\u4E3B\u9898" },
   "innovation-gap-analysis": { code: "C03P02", label: "\u521B\u65B0\u7F3A\u53E3\u5206\u6790" },
   "idea-novelty-assessment": { code: "C03P03", label: "\u65B0\u9896\u6027\u8BC4\u4F30" },
   "hypothesis-formulation": { code: "C03P04", label: "\u5047\u8BBE\u5F62\u5F0F\u5316" },
   "contribution-design": { code: "C03P05", label: "\u8D21\u732E\u8BBE\u8BA1" },
-  // ── C04 研究计划 ──
   "research-strategy-portfolio": { code: "C04P01", label: "\u7814\u7A76\u7B56\u7565\u7EC4\u5408" },
   "research-method-design": { code: "C04P02", label: "\u7814\u7A76\u65B9\u6CD5\u8BBE\u8BA1" },
   "experiment-pipeline-design": { code: "C04P03", label: "\u5B9E\u9A8C\u6D41\u6C34\u7EBF\u8BBE\u8BA1" },
   "plan-risk-assessment": { code: "C04P04", label: "\u8BA1\u5212\u98CE\u9669\u8BC4\u4F30" },
   "research-risk-assessment": { code: "C04P05", label: "\u7814\u7A76\u98CE\u9669\u8BC4\u4F30" },
-  // ── C05 资源估计 ──
   "resource-requirement-estimation": { code: "C05P01", label: "\u8D44\u6E90\u9700\u6C42\u4F30\u7B97" },
   "infrastructure-cost-selection": { code: "C05P02", label: "\u57FA\u7840\u8BBE\u65BD\u9009\u578B" },
   "feasibility-cost-and-resource-plan": { code: "C05P03", label: "\u53EF\u884C\u6027\u4E0E\u8D44\u6E90\u89C4\u5212" },
-  // ── C06 研究决策（实验前：决定做研究）──
   "research-topic-ranking": { code: "C06P01", label: "\u7814\u7A76\u4E3B\u9898\u6392\u5E8F" },
   "research-direction": { code: "C06P02", label: "\u7814\u7A76\u65B9\u5411\u6536\u655B" },
   "research-direction-selection": { code: "C06P03", label: "\u7814\u7A76\u65B9\u5411\u9009\u62E9" },
   "go-no-go-decision": { code: "C06P04", label: "\u7EE7\u7EED/\u653E\u5F03\u51B3\u7B56" },
-  // ── C07 实验验证（含仿真与结果分析）──
   "experiment-design": { code: "C07P01", label: "\u5B9E\u9A8C\u8BBE\u8BA1" },
   "simulation-baseline": { code: "C07P02", label: "\u4EFF\u771F\u5B9E\u9A8C" },
   "dataset-selection": { code: "C07P03", label: "\u6570\u636E\u96C6\u9009\u62E9" },
@@ -3956,7 +3857,6 @@ var SKILL_CODES = {
   "result-analysis": { code: "C07P08", label: "\u7ED3\u679C\u5206\u6790" },
   "comparative-analysis": { code: "C07P09", label: "\u5BF9\u6BD4\u5206\u6790" },
   "evidence-assessment": { code: "C07P10", label: "\u8BC1\u636E\u8BC4\u4F30" },
-  // ── C08 论文写作（草稿 → 正式稿）──
   "venue-fit-decision": { code: "C08P01", label: "\u6295\u7A3F\u6E20\u9053\u51B3\u7B56" },
   "paper-architecture": { code: "C08P02", label: "\u8BBA\u6587\u67B6\u6784" },
   "research-narrative": { code: "C08P03", label: "\u7814\u7A76\u53D9\u4E8B" },
@@ -3969,11 +3869,6 @@ var SKILL_CODES = {
   "technical-report-writing": { code: "C08P10", label: "\u6280\u672F\u62A5\u544A\u5199\u4F5C" },
   "patent-drafting": { code: "C08P11", label: "\u4E13\u5229\u64B0\u5199" },
   "presentation-design": { code: "C08P12", label: "\u6F14\u8BB2\u8BBE\u8BA1" },
-  // ── C09 工作评阅 ──
-  // 顺序 = **评阅场合从早到晚**，不是按重要性：
-  //   只有方向 → 有研究状态 → 证据链 → 正文表达 → 面向投稿包/期刊政策
-  // P05 不算把 P04 拆细：它审的是"能不能投、投出去会怎么被拒"，
-  // 输出是编辑建议 / 评分卡 / 整改计划，与"研究工作本身好不好"是两个问题。
   "research-direction-review": { code: "C09P01", label: "\u9009\u9898\u65B9\u5411\u8BC4\u9605" },
   "research-quality-review": { code: "C09P02", label: "\u7814\u7A76\u5DE5\u4F5C\u8D28\u91CF\u8BC4\u9605" },
   "experimental-evidence-review": { code: "C09P03", label: "\u5B9E\u9A8C\u4E0E\u8BC1\u636E\u8BC4\u9605" },
@@ -4087,7 +3982,6 @@ function parseSkillDocument(absPath, relPath, typeDefault = "system") {
     body,
     path: absPath,
     relPath,
-    // 系统库由我们维护，运行时**只读**
     editable: false
   };
 }
@@ -4119,11 +4013,8 @@ function systemSkillRoot() {
   const hereDir = dirname4(fileURLToPath2(new URL("./research/skills.js", import.meta.url).href));
   const candidates = [
     join6(hereDir, "..", "..", "skills", "convfusion-research", "references"),
-    // Codex method library
     join6(hereDir, "..", "..", SKILLS_DIR),
-    // lib/research → 包根
     join6(hereDir, "..", "..", "..", SKILLS_DIR),
-    // 布局变化兜底
     join6(process.cwd(), SKILLS_DIR)
   ];
   for (const c of candidates) {
@@ -4313,12 +4204,6 @@ function listCustomizationPoints(workspace, customizations) {
       categoryId,
       categoryName: categoryName(categoryId),
       ...info ? { categoryCode: info.code, categoryLabel: info.label } : {},
-      // ⚠️ 技能按**编号**排序（CxxPyy），不是 skillName 字母序 ——
-      // 字母序会把消融（实验阶段）排到理解输入之前，与做研究的顺序无关。
-      // 技能内的章节按 `CUSTOMIZABLE_SECTIONS` 的**规范顺序**（Purpose 在前）——
-      // 曾经用 `section.localeCompare`，于是每个能力的首个章节恒为
-      // `Evidence Requirements`：设置页 ③ 的默认项对几乎所有能力都一样，切能力时
-      // 看起来"③ 没反应"。规范顺序同时决定 ③ 的下拉顺序与默认项。
       points: points.sort((a, b) => skillSortKey(a.skillId).localeCompare(skillSortKey(b.skillId)) || sectionOrderIndex(a.section) - sectionOrderIndex(b.section) || a.section.localeCompare(b.section)),
       overriddenCount: points.filter((p) => p.overridden).length
     };
@@ -4512,20 +4397,13 @@ var RESEARCH_INDEX_FILE = `${RESEARCH_DIR}/index.json`;
 var PAPERS_DIR = "papers";
 var DEFAULT_PAPER_ID = "paper-main";
 var PAPER_FILES = {
-  /** 正文（最小 Paper 只需要它）。 */
   manuscript: "paper.md",
   metadata: "metadata.md",
-  /** 演化历史（人类可读的事件叙述）。 */
   evolution: "evolution.md",
-  /** Claim → Evidence 映射。 */
   claims: "claims.md",
-  /** Evidence → Section 映射。 */
   evidence: "evidence.md",
-  /** 研究缺口。 */
   gaps: "gaps.md",
-  /** 修订提案（每个提案一个文件）。 */
   proposalsDir: "proposals",
-  /** 版本快照。 */
   historyDir: "history"
 };
 var PAPER_STATUSES = ["draft", "evolving", "frozen", "archived", "submitted"];
@@ -4634,7 +4512,6 @@ function serializeProject(input) {
   const front = renderFrontmatter({
     type: "research-project",
     topic: input.topic,
-    // 初始输入主题：创建时等于 topic；主题演进后与 topic 不同（追溯"怎么演进的"）
     initial_topic: input.initialTopic ?? input.topic,
     domain: input.domain,
     created_at: input.createdAt,
@@ -4654,7 +4531,6 @@ function saveProjectFile(workspace, input) {
   const existing = loadProjectFile(workspace);
   const merged = {
     topic: input.topic.trim(),
-    // 初始主题只允许"首次确定"：已有值（含前次演进保留下来的）绝不覆盖
     initialTopic: existing?.initialTopic ?? input.topic.trim(),
     ...input.domain ?? existing?.domain ? { domain: input.domain ?? existing?.domain } : {},
     ...input.goal ?? existing?.goal ? { goal: input.goal ?? existing?.goal } : {},
@@ -8064,8 +7940,6 @@ function parseEvidenceDocument(absPath, relPath) {
       ...fm.citation ? { citation: fm.citation } : {},
       ...fm.source && !EVIDENCE_SOURCES.includes(fm.source) ? { source: fm.source } : {},
       ...fm.paper ? { paper: fm.paper } : {},
-      // ⚠️ 两种载体要分别解析：frontmatter 里是 `a | b`，Markdown 章节里是列表项。
-      // 混用同一个解析器会把 frontmatter 形式解析成空数组（曾经的真 bug）。
       rawArtifacts: fm.raw_artifacts ? splitDelimited(fm.raw_artifacts) : parseArtifacts(findSection(parsed.sections, "Supporting Data"))
     },
     ...fm.created_at ? { createdAt: fm.created_at } : {},
@@ -8621,7 +8495,6 @@ function parsePlanDocument(absPath, relPath) {
     id,
     name: parsed.title || fm.name || id,
     type: fm.type || "research-plan",
-    // 状态：frontmatter `status:` 优先；缺省时回退到正文 `- 状态：` 行（研究工作流约定）
     status: normalizeStatus3(fm.status ?? parseBodyStatusLine(body)),
     version: fm.version || "1.0",
     ...fm.source_skill || fm.sourceSkill ? { sourceSkill: fm.source_skill || fm.sourceSkill } : {},
@@ -9122,34 +8995,26 @@ var OUTPUT_AUX_DIRS = {
 // lib/research/workspace-layout.js
 var REVIEW_DIR = "review";
 var WORKSPACE_LAYOUT = [
-  // ── Research Definition（§2 根文件；由 project.ts / research-state.ts 写入）──
   { path: PROJECT_FILE, category: "definition", kind: "core", duty: "\u5B9A\u4E49\u7814\u7A76\u662F\u4EC0\u4E48" },
   { path: RESEARCH_STATE_FILE, category: "definition", kind: "core", duty: "\u63CF\u8FF0\u5F53\u524D\u7814\u7A76\u72B6\u6001" },
-  // ── Research Inputs（§4：原始附件，保持原样，不静默修改）──
   { path: "attachments", category: "inputs", kind: "optional", duty: "\u539F\u59CB\u8F93\u5165\u6750\u6599" },
   { path: "attachments/papers", category: "inputs", kind: "optional", duty: "\u8BBA\u6587/\u6587\u732E\u539F\u4EF6" },
   { path: "attachments/datasets", category: "inputs", kind: "optional", duty: "\u6570\u636E\u96C6\u539F\u4EF6" },
   { path: "attachments/figures", category: "inputs", kind: "optional", duty: "\u56FE\u7247\u539F\u4EF6" },
   { path: "attachments/reference", category: "inputs", kind: "optional", duty: "\u53C2\u8003\u8D44\u6599\u539F\u4EF6" },
-  // ── Research Assets ──
   { path: "plans", category: "assets", kind: "core", duty: "\u9488\u5BF9\u5F53\u524D\u7814\u7A76\u7684\u5177\u4F53\u7814\u7A76\u8BA1\u5212" },
   { path: "experiments", category: "assets", kind: "optional", duty: "\u5B9E\u9A8C\u4EE3\u7801/\u914D\u7F6E/\u6570\u636E/\u7ED3\u679C" },
-  // 评阅记录：与 `research/` 平级（`REVIEW_DIR` 同时是服务器对关系方保留的前缀）
   { path: REVIEW_DIR, category: "assets", kind: "optional", duty: "\u8BC4\u9605\u8BB0\u5F55\uFF1A\u8BCA\u65AD\u3001\u53D1\u73B0\u4E0E\u6307\u5BFC" },
   { path: RESEARCH_DIR, category: "assets", kind: "core", duty: "\u7ED3\u6784\u5316\u7814\u7A76\u8D44\u4EA7\u6839" },
   { path: `${RESEARCH_DIR}/evidence`, category: "assets", kind: "core", duty: "\u7ECF\u8FC7\u786E\u8BA4\u7684\u79D1\u5B66\u8BC1\u636E" },
   { path: `${RESEARCH_DIR}/claims`, category: "assets", kind: "core", duty: "\u79D1\u5B66\u4E3B\u5F20" },
   { path: `${RESEARCH_DIR}/decisions`, category: "assets", kind: "core", duty: "\u7814\u7A76\u51B3\u7B56\u53CA\u5176\u4F9D\u636E" },
   { path: `${RESEARCH_DIR}/state-history`, category: "assets", kind: "core", duty: "Research State \u5386\u53F2\u7248\u672C" },
-  // Research IR Kernel（v0.5.6）：machine-facing 的 Typed IR + 状态版本 + Decision Trace。
-  // 按需产生 —— 不用 IR 内核的研究不该凭空多出这个目录。
   { path: `${RESEARCH_DIR}/ir`, category: "assets", kind: "optional", duty: "Typed Research IR\uFF08IR###.json / states / trace\uFF09" },
-  // ── Harness Runtime（§3：执行过程与原始运行产物）──
   { path: "harness", category: "runtime", kind: "optional", duty: "Harness \u6267\u884C\u8FC7\u7A0B\u4E0E\u539F\u59CB\u4EA7\u7269\u6839" },
   { path: "harness/sessions", category: "runtime", kind: "optional", duty: "\u4F1A\u8BDD\u8BB0\u5F55" },
   { path: "harness/events", category: "runtime", kind: "optional", duty: "\u8FD0\u884C\u4E8B\u4EF6" },
   { path: "harness/artifacts", category: "runtime", kind: "optional", duty: "\u539F\u59CB\u8FD0\u884C\u4EA7\u7269" },
-  // ── Research Outputs ──
   { path: "papers", category: "outputs", kind: "optional", duty: "Paper \u53CA\u5176\u6F14\u5316" },
   { path: OUTPUTS_DIR, category: "outputs", kind: "optional", duty: "\u5176\u4ED6\u6210\u679C\u6839" },
   { path: `${OUTPUTS_DIR}/patents`, category: "outputs", kind: "optional", duty: "Patent" },
@@ -9186,7 +9051,6 @@ function ensurePaperLayout(workspace, paperId) {
 var ALLOWED_TOP_LEVEL = /* @__PURE__ */ new Set([
   PROJECT_FILE,
   RESEARCH_STATE_FILE,
-  // 研究数据根目录（新布局：会话工作区下多一层 `workspace/`，v2-Workspace.md §2）
   "workspace",
   "attachments",
   "plans",
@@ -9195,7 +9059,6 @@ var ALLOWED_TOP_LEVEL = /* @__PURE__ */ new Set([
   "harness",
   "papers",
   OUTPUTS_DIR,
-  // 会话/工具自身的工作区文件（Harness 或用户产生，不属于 ConvFusion 规范）
   "skills",
   ".git",
   ".DS_Store",
@@ -10471,8 +10334,6 @@ function evaluateDesign(state, design) {
     cost,
     ig_per_cost: igPerCost,
     bound,
-    // primary scale: share of the unconstrained bound, capped at 1 (a design that
-    // ignores the budget can exceed the affordable optimum, not the upper bound)
     bound_share: Math.min(1, shareOf(igPerCost, starUnconstrained)),
     affordable_bound: affordableBound,
     compliant: feasible ? budgetedShare : 0,
@@ -10501,9 +10362,6 @@ function evaluateAnswer(state, text, level = "L4") {
 var TYPE_PATTERNS = [
   { type: "factorial", patterns: /全因子|因子设计|factorial|网格搜索|grid search|矩阵设计/i },
   { type: "binary_contrast", patterns: /两两|成对|对比实验|对照实验|消融对比|contrast|pairwise|A\/B|对比.{0,14}(?:与|和|及)|(?:与|和|及).{0,14}对比/i },
-  // 术语以**论文用词**为准（`plans/deck-conventions.md` §9）：实验条件叫**组**（group），
-  // 所以识别以「全组/逐组/单组」为主。中文里「臂」只作为**兼容别名**保留——
-  // 一是历史文本可能这么写，二是本工具 IR 的英文字段本就叫 `arms`。不要在新文案里用「臂」。
   { type: "component_scan", patterns: /扫描|全组|所有组|逐组|全臂|所有臂|逐臂|消融扫描|scan|sweep|逐组件|组件消融/i },
   { type: "single_ablation", patterns: /单组|单臂|单一消融|单个消融|单点|ablat(e|ion)|消融/i }
 ];
@@ -10773,7 +10631,6 @@ function drawState(rng) {
     prior,
     budget: choice(rng, BUDGET_POOL),
     true_h: trueH2,
-    // h -> active arm is the identity: arm i ablates mechanism i
     truth: null
   };
 }
@@ -10921,14 +10778,11 @@ var STAGE_SIGNALS = [
   "settled-evidence",
   "decisions",
   "manuscript",
-  // ── 技能前置依赖新增（阶段模型未覆盖）──
   "resource-estimate",
   "simulation-result",
   "fulltext-analyzed",
   "experiment-budget",
-  // ── 章节起草：论文大纲是否存在且不早于正文（结构契约，见 C08P04）──
   "paper-outline",
-  // ── 动作构造（论文 d4）：动作是否被写成可执行设计，且预算付得起 ──
   "action-construction"
 ];
 function buildSignalContext(workspace) {
@@ -11060,7 +10914,6 @@ function judgeSignal(ctx, signal) {
       return { satisfied: ctx.decisions.length > 0, evidence: ctx.decisions.length > 0 ? `${ctx.decisions.length} \u6761\u51B3\u7B56\u8BB0\u5F55` : "\u5C1A\u65E0\u51B3\u7B56\u8BB0\u5F55" };
     case "manuscript":
       return { satisfied: ctx.hasManuscript, evidence: ctx.hasManuscript ? "\u5B58\u5728\u8BBA\u6587\u6B63\u6587" : "\u5C1A\u65E0\u8BBA\u6587\u6B63\u6587" };
-    // ── 技能前置依赖新增信号 ──
     case "resource-estimate": {
       const resourcePlans = ctx.plans.filter((p) => /resource|cost|feasibility|infrastructure/i.test(p.id) || /资源|成本|可行性|基础设施/.test(p.name));
       return {
@@ -12065,8 +11918,6 @@ var GAP_SKILL_HINTS = {
   "missing-section": "paper-architecture",
   "thin-section": "section-drafting",
   "unreferenced-evidence": "section-drafting",
-  // Claim/Evidence 映射资产还没建立：要先把"哪条证据支撑哪一节"记下来，
-  // 之后 §9 的"删掉这条证据会影响哪里"才答得出来。
   "no-claim-map": "section-drafting",
   "outdated-related-work": "literature-review",
   reproducibility: "reproducible-implementation-spec"
@@ -12926,16 +12777,12 @@ function researchWorkName(researchRoot2, fallback) {
 // lib/research/publish-content.js
 var PROCESS_STAGE_TO_SERVER_STAGE = {
   problem: "IDEA",
-  // 问题定义 → 想法
   literature: "LITERATURE",
   innovation: "HYPOTHESIS",
-  // 创新与假设 → 假设
   method: "PLANNING",
-  // 方法设计 → 规划（服务器把"实现"单列为 IMPLEMENTATION，本机过程无此阶段）
   experiment: "EXPERIMENT",
   analysis: "ANALYSIS",
   decision: "ANALYSIS",
-  // 研究决策建立在分析之上；服务器没有"决策"阶段
   writing: "WRITING"
 };
 var PUBLISH_FIELD_LIMIT = 2e3;
@@ -12989,7 +12836,6 @@ function buildPublishContent(input) {
     ...evidence.length ? { evidence: evidence.slice(0, PUBLISH_EVIDENCE_LIMIT).map((e) => ({ id: e.id, name: e.name, status: e.status })) } : {},
     paper: {
       present: input.progress.paper,
-      // 论文标题只在**确实读到**时给（`work.source === 'paper'`）——不编
       ...work.paperTitle ? { title: work.paperTitle } : {}
     },
     ...fields.length ? { research_fields: fields } : {},
@@ -13064,10 +12910,8 @@ function parseRecord2(raw) {
   if (!projectId || !serverUrl)
     return void 0;
   return {
-    // 缺方向 = 旧记录（那时只有 SEEK_MENTOR 一个方向），不猜成导师出题
     direction: raw.direction === "SEEK_STUDENT" ? "SEEK_STUDENT" : "SEEK_MENTOR",
     ...typeof raw.title === "string" && raw.title.trim() ? { title: raw.title.trim() } : {},
-    // 挂牌价：只认 >=1 的整数（与服务器 CHECK 一致）；旧记录没有这个字段 → 不读
     ...typeof raw.askingFee === "number" && Number.isInteger(raw.askingFee) && raw.askingFee >= 1 ? { askingFee: raw.askingFee } : {},
     projectId,
     ...workId ? { workId } : {},
@@ -13200,11 +13044,6 @@ function createMemoryPublishedStore(seed = {}, scope = {}) {
     table[publishedStoreKey(parsed.researchRoot, direction)] = { ...record2, direction };
   }
   return {
-    /*
-     * ⚠️ `load()` 返回的就是这张表本身，`set` / `remove` 已经在上面改完了 →
-     * `save` 必须是**空操作**。第一版写成"清空再赋值"，而传入的对象就是 `table`，
-     * 于是每次写入都把自己清空（整批记录消失，自检当场抓到）。
-     */
     ...scopedOps(() => table, () => void 0, scope),
     all: () => ({ ...table }),
     path: "(memory)"
@@ -13447,7 +13286,6 @@ function repairLatex(latex, errors) {
   return { latex: out, fixedCount, remaining };
 }
 var KNOWN_COMMANDS = /* @__PURE__ */ new Set([
-  // 文档结构
   "documentclass",
   "usepackage",
   "begin",
@@ -13461,14 +13299,12 @@ var KNOWN_COMMANDS = /* @__PURE__ */ new Set([
   "and",
   "thanks",
   "footnote",
-  // 章节
   "section",
   "subsection",
   "subsubsection",
   "paragraph",
   "subparagraph",
   "appendix",
-  // 文本
   "textbf",
   "textit",
   "emph",
@@ -13494,7 +13330,6 @@ var KNOWN_COMMANDS = /* @__PURE__ */ new Set([
   "pagebreak",
   "noindent",
   "centering",
-  // 引用与标签
   "cite",
   "citep",
   "citet",
@@ -13504,7 +13339,6 @@ var KNOWN_COMMANDS = /* @__PURE__ */ new Set([
   "bibitem",
   "bibliographystyle",
   "bibliography",
-  // 图与表
   "includegraphics",
   "caption",
   "centering",
@@ -13513,7 +13347,6 @@ var KNOWN_COMMANDS = /* @__PURE__ */ new Set([
   "midrule",
   "bottomrule",
   "cline",
-  // 数学
   "frac",
   "sqrt",
   "sum",
@@ -13621,12 +13454,10 @@ var KNOWN_COMMANDS = /* @__PURE__ */ new Set([
   "rceil",
   "lfloor",
   "rfloor",
-  // IEEEtran 专有
   "IEEEauthorblockN",
   "IEEEauthorblockA",
   "IEEEkeywords",
   "IEEEeqnarray",
-  // 其他常用
   "url",
   "href",
   "input",
@@ -13737,7 +13568,6 @@ function inspectDownloadTarget(path) {
   return {
     exists: isDir,
     canonical,
-    // ⚠️ 没有研究时**也**给出根目录（"将会是"）：整理提示词的目标就是它
     researchRoot: root,
     layout
   };
@@ -13830,8 +13660,6 @@ function buildSettingsState(config, store, resolvePath = resolveCustomizationPat
       categoryName: cat.categoryName,
       ...cat.categoryCode ? { code: cat.categoryCode } : {},
       ...cat.categoryLabel ? { label: cat.categoryLabel } : {},
-      // ⚠️ 按**编号**排序（`CxxPyy`），不是 skillName 字母序 ——
-      // 这是设置页技能列表的实际顺序来源；字母序会让实验阶段的方法排到最前面。
       skills: [...bySkill.values()].sort((a, b) => (a.code ?? "Z").localeCompare(b.code ?? "Z")),
       overriddenCount: cat.overriddenCount,
       pointCount: cat.points.length
@@ -13845,23 +13673,17 @@ function buildSettingsState(config, store, resolvePath = resolveCustomizationPat
     exists = false;
   }
   return {
-    // 宿主内存中的协议版本（与客户端 bundle 内联的那份对比，见 protocol.ts）
     [HOST_PROTOCOL_FIELD]: HOST_PROTOCOL,
     version: version2,
-    // 注意 redactConfig：这条路不经过 DSH 的远端脱敏，必须自己摘掉 secret
     config: redactConfig(config),
     file: { path, exists, skillCount: Object.keys(customizations).length, entryCount },
     library: systemLibraryStatus(),
     customizableSections: [...CUSTOMIZABLE_SECTIONS],
     categories,
     retrieval: {
-      // ⚠️ 把 `env` 传进去：与 `buildAccountState(config, env)` 同一个口径。
-      // 漏传时它会回落到 `process.env`（生产行为一样，但测试注入的 env 会被无视，
-      // 于是"环境变量回退"这条分支在自检里测不到）。
       ...describeOpenAlexKey(config, env),
       envVar: OPENALEX_API_KEY_ENV
     },
-    // 【ConvFusion.com】：只给"服务器地址 + 有没有凭据"。⚠️ 不联网、不带凭据。
     account: buildAccountState(config, env),
     dependencies: probeDependencies()
   };
@@ -14267,12 +14089,9 @@ function createSettingsRpcHandler(deps) {
       const workId = identity.workspaceId;
       items.push({
         id: w.id,
-        // 缺省标题用**会话工作区**的目录名（`.../proj-b`），不是研究根
-        // —— 研究根永远叫 `workspace`，拿它当标题等于每个项目同名
         title,
         workName,
         workId,
-        // path 保留注册表里的**登记值**；researchRoot 是真身路径上的研究根
         path: w.path,
         researchRoot: root,
         missingDir,
@@ -14399,38 +14218,8 @@ function createSettingsRpcHandler(deps) {
       switch (endpoint) {
         case "state":
           return { ok: true, value: state() };
-        /**
-         * 重新探测本地外部依赖。
-         *
-         * 用户可能刚装完 tectonic 就回到设置页 —— 整页 `state` 重载较重，
-         * 这里只返回依赖检测结果，供"重新检查"按钮就地刷新。
-         */
         case "dependencies/check":
           return { ok: true, value: describeLocalDependencies() };
-        /*
-         * ── OpenAlex 检索凭据（2026-10 修：改由**宿主**落盘）──────────────
-         *
-         * ⚠️ 这两条端点的存在理由是一个实测出来的故障：**浏览器那侧的
-         * `configForm.set()` 会静默不写**。
-         *
-         * `dsh-client-ui-settings` 只在**页面来源是 loopback** 时把写入交给宿主：
-         *
-         * ```js
-         * const persistence = ctx.remote.$host.isLoopback ? "host" : "memory"
-         * …
-         * enqueue(op) { if (this.persistence === "memory") return Promise.resolve(false) }
-         * ```
-         *
-         * 即：非 loopback 页面上 `set()` 不抛错、只是 resolve `false` 且**一个字节都不写**。
-         * 而界面当时忽略了这个布尔值、照样回一句「已保存」并清空输入框 —— 用户看到的
-         * 就是"明明设置了 OpenAlex API Key，却总是显示未配置"（2026-10 用户实测报告）。
-         *
-         * 宿主这条路是**本来就在用**的：`account/login` 就是用 `deps.setConfig` 把
-         * `serverUrl` / `convfusionProdApiKey` 落进 profile 配置（本机 profile 里有实证）。
-         * 走它有三个好处：① 不依赖页面来源；② 凭据只在「profile 配置 ↔ 宿主内存」之间
-         * 流动，不回浏览器（同 `account/*` 的纪律）；③ 写完能立刻回一个**准确的**
-         * 检索状态，界面不用等下一次整页读。
-         */
         case "retrieval/saveKey": {
           const apiKey = asString3(p.apiKey).trim();
           if (!apiKey)
@@ -14448,22 +14237,6 @@ function createSettingsRpcHandler(deps) {
         }
         case "version/check":
           return { ok: true, value: await checkGitHubVersion(p.refresh === true) };
-        /* ── 研究进展（顶部「研究进展」按钮的面板）─────────────────────────
-         *
-         * `v2-Progress.md` 的三段式，但改由**顶部按钮**承载（2026-09 用户拍板）：
-         * 回合尾部的链式槽位（`conversation.chat.turnTail`）的 selector **拿不到会话身份**
-         * （owner 只有 `{turn, seq, openFile}`），只能靠进程级全局变量猜"当前是不是研究会话"，
-         * 于是会命中**所有**会话；按钮挂在 `conversation.session.header.utilities`
-         * （session 作用域，组件拿得到自己的 `sessionId`），判定天然按会话正确。
-         *
-         * 端点只落在**当前会话自己的工作区**上（`ctx.sessions.get(id).header.cwd`）：
-         *
-         * ```text
-         * research=false → report/lastTurn 都是 null，界面连按钮都不显示
-         * research=true  → report = 从磁盘重算的"现在到哪了"
-         *                  lastTurn = 本会话最近一轮的"这轮改变了什么"（可能还没有）
-         * ```
-         */
         case "progress/workspace": {
           const sessionId = asString3(p.sessionId);
           const sessionWorkspace = deps.resolveSessionWorkspace?.(sessionId);
@@ -14526,16 +14299,6 @@ function createSettingsRpcHandler(deps) {
           clearAllCustomizations(deps.store);
           return { ok: true, value: state() };
         }
-        /* ── ConvFusion.com 登录（账号）──────────────────────────────────────
-         *
-         * 服务器**没有口令登录**：账号是邀请制，唯一凭据是 API Key。所以这里的两条入口是
-         * 「已有 Key → 验证身份」与「有邀请码 → 注册并直接拿到 Key」。
-         *
-         * 三件事必须始终成立：
-         *   ① 网络请求只在这里发（宿主侧；服务器未开 CORS）；
-         *   ② 明文 Key 只在 `deps.getConfig()` / patch 里流动，**绝不进入返回值**；
-         *   ③ 任何失败都**不改动**已保存的凭据（只有成功才写盘）。
-         */
         case "account/state":
           return { ok: true, value: buildAccountState(deps.getConfig(), env(), null) };
         case "account/gpu-hosts": {
@@ -14599,7 +14362,6 @@ function createSettingsRpcHandler(deps) {
             const opts = netOptions() ?? {};
             await probeServerHealth(base, {
               ...opts,
-              // 探活是**按钮上的一次反馈**，不能让人等 30 秒：最长 8 秒就下结论
               timeoutMs: Math.min(opts.timeoutMs ?? SERVER_TIMEOUT_MS, SERVER_TIMEOUT_MS)
             });
             return { ok: true, value: { reachable: true, url: base, reason: null } };
@@ -14610,22 +14372,6 @@ function createSettingsRpcHandler(deps) {
             };
           }
         }
-        /*
-         * ── 保存服务器地址（2026-09 用户要求）──────────────────────────────
-         *
-         * 之前地址**只在登录 / 注册时**才落盘，于是"点【互联网服务器】按钮 → 刷新又变回
-         * localhost"——按钮看起来生效了，其实只改了输入框里的草稿（`serverDraft`），
-         * 一个字都没写进配置。这条端点把"改地址"做成一个**独立动作**。
-         *
-         * 语义：
-         *   - 有值 → 归一后落盘（用户可能粘贴带 `/api`、`/docs` 的地址）；
-         *   - 空串 → **清除覆盖**，回到"跟随环境配置"（界面清空输入框就是这个意思）。
-         *
-         * ⚠️ 只改地址、**不动凭据**。换服务器后原 Key 很可能不属于那台服务器，但清掉它
-         * 是破坏性的（用户会失去已保存的 Key，切回去还得重新输入）。所以这里落盘后返回
-         * `account: null`（**不猜**身份），由界面紧接着调一次 `account/verify` 去实打实
-         * 验证 —— 通了显示"已登录"，没通就把服务器的原因摆出来。
-         */
         case "account/serverUrl": {
           const raw = asString3(p.serverUrl).trim();
           let base = "";
@@ -14714,15 +14460,6 @@ function createSettingsRpcHandler(deps) {
             return serverFail(e);
           }
         }
-        /*
-         * 用量与配额（`GET /usage`）：存储空间已用 / 总额、项目阶梯、下次发布花费。
-         * 【账号】卡片的仪表板用它画"存储空间 / 项目"那两块。
-         *
-         * ⚠️ 与发布预检（`work/uploadPlan`）里那一份是**同一个调用**（`fetchUsage`），
-         * 而它是**尽力而为**的：失败返回 null（服务器没答 / 字段不对）。
-         * 这里也照此返回 `{ usage: null }` —— 界面显示"未知"，**绝不**画成 0
-         * （把"读不到"画成"还剩 0 字节"是同一类假信息，见协议 v7 的余额口径）。
-         */
         case "account/usage": {
           const config = deps.getConfig();
           const apiKey = resolveConvFusionApiKey(config, env());
@@ -14776,16 +14513,6 @@ function createSettingsRpcHandler(deps) {
           const slot = serverSlotOf(resolveServerUrl(config, env()).url, env());
           return await persist(slot === "development" ? { convfusionDevApiKey: "", convfusionApiKey: "" } : { convfusionProdApiKey: "" }, null);
         }
-        /*
-         * ── 续费申请（Token 不够时向管理员要）──────────────────────────────
-         *
-         * 两个动作都不动余额：`submit` 只往服务器的 `token_recharge_requests` 写一条
-         * `PENDING`，真正发 Token 要等管理员批准（服务器侧 `admin/users/{id}/recharge-requests/*`）。
-         *
-         * ⚠️ 服务器 `submit` **不幂等**（每次 POST 新增一条），所以防重复申请是**客户端**
-         * 的责任：先 `list` 看有没有还没处理的 `PENDING`，有就不让再提交。
-         * 这里不在宿主侧做去重 —— 宿主无状态，跨会话/多窗口去重会漏。
-         */
         case "account/recharge-request": {
           const config = deps.getConfig();
           const apiKey = resolveConvFusionApiKey(config, env());
@@ -14820,32 +14547,6 @@ function createSettingsRpcHandler(deps) {
             return serverFail(e);
           }
         }
-        /* ── 研究工作（发现网络）──────────────────────────────────────────
-         *
-         * 服务器的分享对象是**研究项目**，披露分三层：摘要（免费）/ 简报（1 Token）/
-         * 完整状态（需导师关系）。本轮接前两层 —— 完整状态需要关系，没有入口就先不做。
-         *
-         * 这三条都需要凭据：未登录时界面**自己**显示示例列表（不发请求），
-         * 所以这里的 `not-configured` 是给"凭据刚被清掉"这种竞态兜底的。
-         */
-        /* ── 研究工作 · 我的（**本机**）───────────────────────────────────
-         *
-         * 数据源是 DSH 的工作区注册表（`ctx.workspaceRegistry`），过滤条件是
-         * "该工作区里存在有效的 research workspace"（`project.md` 或
-         * `research-state.md`，见 `isResearchWorkspace`）。
-         *
-         * ⚠️ 这一条**不联网、不需要登录**：本机有哪几个研究项目是本地事实。
-         * 服务器上"我发布了什么"是另一回事（需要先有上传 / 发布流程）。
-         */
-        /* ── 研究工作 · 我的（**本机**）───────────────────────────────────
-         *
-         * 数据源是 DSH 的工作区注册表（`ctx.workspaceRegistry`），过滤条件是
-         * "该工作区里存在有效的 research workspace"（`project.md` 或
-         * `research-state.md`，见 `isResearchWorkspace`）。
-         *
-         * ⚠️ 这一条**不联网、不需要登录**：本机有哪几个研究项目是本地事实。
-         * 服务器上"我发布了什么"是另一回事（见 `work/publish`）。
-         */
         case "work/mine": {
           const listed = await collectLocalWorks();
           const config = deps.getConfig();
@@ -14942,7 +14643,6 @@ function createSettingsRpcHandler(deps) {
               title: name,
               workName: name,
               workId: record2.workId ?? null,
-              // 没有研究根：它现在不在这个会话工作区里
               path: "",
               researchRoot: "",
               missingDir: true,
@@ -14967,24 +14667,6 @@ function createSettingsRpcHandler(deps) {
             }
           };
         }
-        /* ── 发布本机研究到网络（「寻找指导」）──────────────────────────────
-         *
-         * 用户的点法：在【研究工作 · 我的】里点**这一项**的「寻找指导」——
-         * **只有这时**才把该项目的研究状态发到服务器（不是后台自动上传）。
-         *
-         * 顺序照 `docs/projects.md` §6：建项目 → 传状态 → 发布。
-         * 文档明确警告：**不要发布没有状态的项目**（网络里会出现空卡片），
-         * 所以这里把三件事当成一次操作，上传失败就绝不发布。
-         */
-        /* ── 发布前的上传计划（对话框的数据源）────────────────────────────
-         *
-         * 返回**体积核算 + 默认选择 + 记住的选择 + 用量/成本**，一次拿全 ——
-         * 对话框打开即可显示"这次传什么、多少、要花几个 Token、服务器还剩多少空间"。
-         *
-         * ⚠️ 计划里包含 `excluded` 分类（机器产物），但**界面不显示它们**
-         * （2026-09 用户要求：排除项直接不出现，不影响选择）。保留在数据里是为了
-         * 对账（"全部 = 推荐 + 可选 + 排除"）与将来做"高级模式"。
-         */
         case "work/uploadPlan": {
           const id = asString3(p.id);
           if (!id)
@@ -15029,41 +14711,20 @@ function createSettingsRpcHandler(deps) {
             value: {
               projectId: id,
               root: source.root,
-              /** 要发布的名字 = 这项研究工作自己的名字（有论文用论文标题）。 */
               title: workName.name,
-              /** 本机工作区名（注册表标题）—— 与 `title` 不同时界面用它指认"是哪个工作区"。 */
               workspaceTitle: source.title,
-              /** 名字是从哪来的（`paper` / `topic` / `fallback`），诊断与回执用。 */
               workNameSource: workName.source,
-              /** 本次要发布到哪个方向（界面把它显示在标题上，免得两个按钮分不清）。 */
               direction,
               publicationTarget,
               identityConflict: localIdentity.conflict,
               canPublishAsNew: Boolean(localIdentity.conflict || localIdentity.workspaceId || record2),
               plan,
-              /** 对话框的初始勾选。 */
               selection: effective,
               remembered: remembered !== null,
-              /** 与"上次已上传"相比的变化（新增 + 内容变化）；空数组 = 无变化。 */
               changed: changedAll,
               unchangedCount: diff.unchanged.filter((r) => effective.includes(r)).length,
               usage,
-              /*
-               * **挂牌价或预算**：数值取自本机发布记录
-               * （上次发布时用的价格），用于把对话框预填成"现在网络上挂的那个价"。
-               * `null` = 还没挂过价。旧记录没有这个字段 → 也是 `null`，界面用价目参考的默认档。
-               */
               askingFee: typeof record2?.askingFee === "number" ? record2.askingFee : null,
-              /**
-               * **价目参考**（服务器 `/mentorship/price-guide`）：下拉列表的档位来源。
-               *
-               * ⚠️ 客户端**不自带价目表**（服务器文档明确要求）：平台调价那天，写死价目的
-               * 界面会撒谎且没人立刻发现。取不到（旧服务器 / 网络抖动）→ `null`，
-               * 界面退化成"直接填价格"，不挡发布。
-               *
-               * **两个方向都取**：导师出题看的是"开价"，学生发题看的是"预算 / 出价" ——
-               * 服务器同一份价目参考对两者都适用（同一个 `asking_fee` 字段、同一套档位）。
-               */
               priceGuide: apiKey ? await fetchPriceGuide(resolveServerUrl(config, env()).url, apiKey, netOptions()) : null
             }
           };
@@ -15161,9 +14822,7 @@ function createSettingsRpcHandler(deps) {
                 projectId,
                 serverUrl: base,
                 accountId: me.id,
-                // 发布方 = 这项研究的 owner（学生自己的工作是 owner；导师出题也是 owner）
                 role: "owner",
-                // 注册表按路径存 → 记下"这条身份属于当时住在这里的那项研究"
                 ...fingerprint ? { rootFingerprint: fingerprint } : {}
               });
               try {
@@ -15185,16 +14844,11 @@ function createSettingsRpcHandler(deps) {
                 publishAsNew ? target : workIdForWrite
               ])).digest("hex").slice(0, 32) : void 0;
               const project = await createProject(base, apiKey, {
-                // **这项研究工作自己的名字**（有论文用论文标题）——不是本机工作区名：
-                // 网络里的列表都显示它，而看列表的人本机不一定有这份 workspace。
                 title: workName,
                 ...creationId ? { creationId } : {},
                 description: content.summary ? content.summary : void 0,
-                // 只在非默认方向时显式发：默认方向归服务器所有（见 createProject 注释）
                 ...direction === "SEEK_STUDENT" ? { direction } : {},
-                // 已有身份 → 沿用（服务器保证同一 id 跨项目生命周期不变）
                 ...workIdForWrite ? { workspaceId: workIdForWrite } : {},
-                // 界面给了值才写入挂牌价或预算
                 ...askingFee !== void 0 ? { askingFee } : {}
               }, netOptions());
               created = true;
@@ -15354,7 +15008,6 @@ function createSettingsRpcHandler(deps) {
             const record2 = {
               direction,
               projectId,
-              // 这次用的名字（下次用它判断"要不要改名"）
               title: renameFailed ? previous?.title : workName,
               serverUrl: base,
               accountId: me.id,
@@ -15362,10 +15015,8 @@ function createSettingsRpcHandler(deps) {
               contentHash: uploaded.contentHash,
               publishedAt: reusable ? previous?.publishedAt || now : now,
               updatedAt: now,
-              // 已上传附件的指纹（增量上传的依据）
               files: digests,
               ...askingFee !== void 0 && !renameFailed ? { askingFee } : reusable && !created && previous?.askingFee !== void 0 ? { askingFee: previous.askingFee } : {},
-              // 「记住这次选择」：下次不弹窗时沿用它（新文件仍会按规则并入）
               ...remember ? { selection: selected } : {}
             };
             checkDirectory();
@@ -15376,34 +15027,23 @@ function createSettingsRpcHandler(deps) {
               ok: true,
               value: {
                 published: {
-                  /** 本次发布到哪个方向（界面据此把回执说对）。 */
                   direction,
-                  /** 这次在网络里用的名字（回执显示它 —— 用户点完就知道名字对不对）。 */
                   title: workName,
-                  /**
-                   * 名字**没改成功**的原因（`null` / 缺省 = 改好了或不需要改）。
-                   *
-                   * 界面据此如实补一句 —— 否则回执会显示一个新名字，而网络里还是旧名字。
-                   */
                   ...renameFailed ? { renameFailed } : {},
                   projectId,
                   version: uploaded.version,
                   visibility,
                   created,
                   updatedAt: now,
-                  /** 本次真实扣费（0 = 该项目此前已付费，重复发布免费）。 */
                   chargedTokens
                 },
-                /** 本次附件上传统计（增量：`skippedExisting` = 内容未变、跳过的）。 */
                 attachments: {
                   selected: selected.length,
                   uploaded: uploadedFiles,
                   uploadedBytes,
                   skippedExisting,
-                  /** 超过服务器单文件上限（100 MB）而没能上传的。 */
                   oversize: skipped2
                 },
-                /** 本机没有的字段（界面据此如实说明"网络上只看得到哪几项"）。 */
                 missing
               }
             };
@@ -15660,10 +15300,8 @@ function createSettingsRpcHandler(deps) {
             ok: true,
             value: {
               available: listed?.available ?? false,
-              // ⚠️ 读不到 ≠ 没有：`reason` 必须说清是"读不到"（否则界面会显示成"本机没有研究工作区"）
               reason: listed?.reason ?? (listed ? null : "\u5BBF\u4E3B\u672A\u63D0\u4F9B\u5DE5\u4F5C\u533A\u6CE8\u518C\u8868\u8BFB\u53D6\u63A5\u53E3"),
               items,
-              /** 当前会话所在工作区的注册表 id。 */
               currentWorkspaceId: current?.id ?? null
             }
           };
@@ -15787,7 +15425,6 @@ function createSettingsRpcHandler(deps) {
                 if (payload2.length === 0)
                   continue;
                 const results = await uploadWorkspaceFiles(base, apiKey, projectId, payload2, {
-                  // 慢 ≠ 死：这批字节按最低吞吐折算超时（见 uploadTimeoutForBytes）
                   timeoutMs: uploadTimeoutForBytes(batchBytes),
                   ...netOptions()
                 });
@@ -15802,13 +15439,10 @@ function createSettingsRpcHandler(deps) {
             return {
               ok: true,
               value: {
-                /** 选中的文件数（界面据此说"其中 N 个没变，跳过"）。 */
                 selected: picked.length,
                 uploaded: uploadedFiles,
                 uploadedBytes,
-                /** 内容与服务器一致、没有重复上传的。 */
                 skippedExisting: unchanged,
-                /** 超过服务器单文件上限（100 MB）而传不上去的。 */
                 oversize: skipped2
               }
             };
@@ -15870,18 +15504,10 @@ function createSettingsRpcHandler(deps) {
                 downloadRevision,
                 available: listed?.available ?? false,
                 reason: listed?.reason ?? null,
-                // 有侧别时使用 Codex 的本地归档名，其余请求仍按前缀估算。
                 expectedName: archiveName ?? `${safeDirName(asString3(p.prefix), "workspace")}${source === "mentor" ? "-mentor" : ""}.zip`,
                 items: built.map(toWireTarget),
-                /** 本次下载项在服务器上的身份；`null` = 服务器没给（界面按"无法校验"处理）。 */
                 remoteWorkspaceId,
-                /** 当前会话所在工作区的注册表 id（界面预选 + 决定提示词能不能填）。 */
                 currentWorkspaceId: current?.id ?? null,
-                /**
-                 * 宿主协议号：界面据此判断"这个宿主会不会校验"。
-                 * < 23 的旧宿主不返回这一坨字段 → 界面**完全不显示状态**（退回旧行为，
-                 * 不假装校验过）。
-                 */
                 [HOST_PROTOCOL_FIELD]: HOST_PROTOCOL
               }
             };
@@ -15960,9 +15586,7 @@ function createSettingsRpcHandler(deps) {
                   projectId,
                   serverUrl: base,
                   accountId: await resolveAccountId(base, apiKey) ?? "",
-                  // 下 `owner` 侧 = 我在别人的研究里当导师（拿的是学生的工作区）；反之亦然
                   role: servedSide === "owner" ? "mentor" : "owner",
-                  // 注册表按路径存 → 记下"这条身份属于当时住在这里的那项研究"
                   ...researchRootFingerprint(settled.researchRoot) ? { rootFingerprint: researchRootFingerprint(settled.researchRoot) } : {}
                 });
                 try {
@@ -15980,7 +15604,6 @@ function createSettingsRpcHandler(deps) {
                 projectId,
                 projectTitle: asString3(p.projectTitle) || null,
                 serverUrl: base,
-                // 同上：便签存**具体侧**（`counterpart` 是相对的，留着重读时无从解释）
                 source: servedSide,
                 savedAt: (/* @__PURE__ */ new Date()).toISOString()
               });
@@ -15993,10 +15616,8 @@ function createSettingsRpcHandler(deps) {
               value: {
                 dir: target.path,
                 ...saved,
-                // 界面用它组织"整合提示词"（目标研究根 / 身份 / 是不是新建）
                 researchRoot: settled.researchRoot,
                 workspaceStatus: settled.status,
-                /** 布局（提示词在旧布局下要换一套备份说法）。 */
                 workspaceLayout: settled.layout,
                 workspaceId: identityId
               }
@@ -16748,8 +16369,6 @@ function collectResearchContext(source) {
   }
   return {
     ...rootPrefix ? { rootPrefix } : {},
-    // 绝对路径：渲染时与 `rootPrefix` 一起给出，避免模型 `cd` 后按相对路径扑空
-    // （`resolve` 兜住调用方传相对路径的测试/边界情况 —— 提示里写的是"绝对根"）
     researchRoot: resolve7(ws),
     project: loadProjectFile(ws),
     activePaperId,
@@ -23102,8 +22721,6 @@ async function searchOpenAlex(query, deps) {
   const mailtoForUA = (deps.mailto?.() ?? "no-mailto").trim() || "no-mailto";
   const productUA = (deps.userAgent ?? "ConvFusion (no-version)").trim() || "ConvFusion (no-version)";
   const headers = {
-    // OpenAlex 要求可识别的 UA；带 mailto 的 UA 还能进 polite pool。
-    // 版本字符串由装配层注入（见 LiteratureDeps.userAgent），此处不再硬编码。
     "user-agent": `${productUA} (${mailtoForUA})`,
     accept: "application/json"
   };
@@ -23893,7 +23510,6 @@ function splitAutoBlock(body) {
     return { head: body.trim(), block: null };
   return {
     head: body.slice(0, at).trim(),
-    // 小标题之后就是自动段正文（含我们写的那句维护说明）
     block: body.slice(at).trim()
   };
 }
@@ -23940,7 +23556,7 @@ function syncStateFromArtifacts(workspace, options = {}) {
   writeFileSync24(current.path, serializeResearchState({
     version: to,
     dimensions,
-    // ⚠️ 成熟度**不动**：它是研究方法的判断，不是产物清单能推出来的
+    // 产物同步不能推断研究成熟度，保留已有判断。
     maturity: current.maturity,
     createdAt: current.createdAt,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -24076,7 +23692,6 @@ var FONT_SIZE = {
   groupLabel: 12,
   nodeLabel: 13,
   nodeDescription: 11,
-  /** 引用角标（`[C1 · E008]`）：比说明再小一档，视觉上属于"附注"。 */
   nodeRef: 9,
   cardTitle: 12,
   cardBody: 10,
@@ -24123,30 +23738,21 @@ function edgeStyle(type) {
   return EDGE_STYLES[type ?? "data-flow"] ?? EDGE_STYLES["data-flow"];
 }
 var LAYOUT = {
-  /** 画布四周留白。 */
   canvasMargin: 24,
-  /** 标题与内容之间的间距（有标题时才占）。 */
   titleBand: 34,
-  /** 同层相邻 node 的间距。 */
   nodeGap: 22,
-  /** 层与层之间的间距（也 ≥ 边标签需要的宽度）。 */
   layerGap: 64,
-  /** group 容器相对成员的外扩（含顶部标签带）。 */
   groupPadding: 16,
   groupLabelBand: 20,
-  /** node 内边距与最大宽度（超过就换行，而不是把盒子撑长）。 */
   nodePaddingX: 12,
   nodePaddingY: 10,
-  /** 卡片栏：宽度 / 内边距 / 卡片间距 / 与流程的间距（见 `DiagramCard`）。 */
   cardWidth: 250,
   cardPaddingX: 12,
   cardPaddingY: 10,
   cardGap: 14,
   cardPanelGap: 28,
-  /** 自环（`source === target`）：向外折出的宽度与折回的高度。 */
   selfLoopW: 26,
   selfLoopH: 22,
-  /** 时序图：列间距 / 参与者头与生命线起点间距 / 每行消息的间距 / 生命线尾巴 / 自消息环。 */
   sequenceColumnGap: 44,
   sequenceHeaderGap: 16,
   sequenceRowGap: 34,
@@ -24156,7 +23762,6 @@ var LAYOUT = {
   nodeMaxLabelWidth: 168,
   nodeMinWidth: 84,
   lineHeightRatio: 1.32,
-  /** 外绕走线距最外层 node 的距离。 */
   detourGap: 16
 };
 
@@ -24443,17 +24048,7 @@ var DIAGRAM_TYPES = [
   "system-architecture",
   "data-flow",
   "component-relationship",
-  /**
-   * **时序图**：声明顺序即时间顺序，参与者是列、消息是从上到下的箭头。
-   * 与分层图是**两套布局**（见 `sequence.ts`）—— 时序信息画不进"分层流程图"里，
-   * 硬画只能得到一个像流程图的近似物，那正是这个类型过去的问题。
-   */
   "sequence",
-  /**
-   * **状态机 / 生命周期**：状态 + 带事件标签的转移（含自转移）。
-   * 走分层引擎，但有独立渲染契约：`input` 节点画初始态标记、`output` 画终态环、
-   * 自转移画成环（`SELF_EDGE` 不再是错误）。
-   */
   "lifecycle"
 ];
 var NODE_TYPES = [
@@ -25434,7 +25029,6 @@ function layoutDiagram(diagram, options = {}) {
             clusters: rects,
             corridorX,
             busY,
-            // 留出 10 单位余量：分道错位最多把总线推到 looseTop - 10
             busMaxY: looseTop - 10,
             nodeCluster
           };
@@ -25695,15 +25289,7 @@ function layoutDiagram(diagram, options = {}) {
         pts.push({ x: tgtX, y: tBox.v });
       }
       candidates.push(pts);
-    } else if (laneCorridor !== null && srcCluster >= 0 && srcCluster === tgtCluster && /**
-     * 同簇、**同一行**、左右相邻的两列节点之间的边，直接走两节点之间的微通道。
-     *
-     * 为什么不能用下面的分层分支：那会把边先送到"层通道"再折回目标所在列，
-     * 折回的那一段会落回本行的 y 上，与同源另一条边的横向短边**共线重叠**
-     * （实测 `guards → commit` 与 `guards → reject` 共享 12 单位，且反复调整锚点无效）。
-     * 两列之间本来就是自由空间，直连即可 —— 既不共线，也更短。
-     */
-    (tBox.u >= sBox.u + sBox.uSize || sBox.u >= tBox.u + tBox.uSize) && Math.min(sBox.v + sBox.vSize, tBox.v + tBox.vSize) - Math.max(sBox.v, tBox.v) > 0 && (() => {
+    } else if (laneCorridor !== null && srcCluster >= 0 && srcCluster === tgtCluster && (tBox.u >= sBox.u + sBox.uSize || sBox.u >= tBox.u + tBox.uSize) && Math.min(sBox.v + sBox.vSize, tBox.v + tBox.vSize) - Math.max(sBox.v, tBox.v) > 0 && (() => {
       const rightward = tBox.u > sBox.u;
       const mid = rightward ? (sBox.u + sBox.uSize + tBox.u) / 2 : (tBox.u + tBox.uSize + sBox.u) / 2;
       const vLo = Math.min(sV, tV) - 2;
@@ -27148,29 +26734,17 @@ var EVIDENCE_REQUIREMENT_TYPES = [
 
 // lib/research/ir/policy.js
 var DECISION_TYPES = [
-  /** 是否推进、往哪个方向推进。 */
   "research_direction",
-  /** 是否修改假设。 */
   "hypothesis_revision",
-  /** 如何区分（判别）多个假设。 */
   "hypothesis_discrimination",
-  /** 设计新实验。 */
   "experiment_design",
-  /** 修改既有实验（加对照、换指标等）。 */
   "experiment_revision",
-  /** 选择/替换 baseline。 */
   "baseline_selection",
-  /** 选择研究方法/模型。 */
   "method_selection",
-  /** 比较多个方法。 */
   "compare_methods",
-  /** 当前证据是否足以支持主张。 */
   "evidence_sufficiency",
-  /** 更新科学主张。 */
   "claim_update",
-  /** 风险识别与处置。 */
   "risk_management",
-  /** 是否停止当前研究路径。 */
   "stop_path"
 ];
 var BASE_REQUIRED = ["objective", "selected", "rationale"];
@@ -28342,15 +27916,7 @@ function defineResearchTools(resolveWorkspace, literatureDeps, downloadDeps) {
             contestedClaims: index.contestedClaims,
             evidenceWithoutRawArtifact: index.evidenceWithoutRawArtifact
           },
-          /*
-           * 产物 ↔ 状态对账（v0.6.1）：自动同步之后正常情况下恒为"已反映"；
-           * 报出来是为了 ① 老工作区一眼看出落后在哪 ② 验证同步真的发生了。
-           */
           artifacts: reconcileStateWithArtifacts(ws),
-          /*
-           * 主题对齐：`project.md` 的 topic 是否已收敛到论文标题。
-           * 与"产物 ↔ 状态"同一个道理 —— 显示用的主题必须是**当前**的主题。
-           */
           topic: (() => {
             const project = loadProjectFile(ws);
             const current = project?.topic ?? "";
@@ -29137,8 +28703,6 @@ The originally-input topic is preserved as the initial topic; the change is logg
         const p = v.provenance ?? {};
         const lines = [
           `OpenAlex \xB7 "${v.query ?? ""}"`,
-          // 字段必须渲染出来：只放进结构化 payload 的话，"未发现"就无法被解释 ——
-          // 全文检索没命中与仅标题没命中，可信度完全不同。
           `hits ${p.total ?? "?"} \xB7 returned ${p.returned ?? "?"} \xB7 field ${p.field ?? "any"} \xB7 key ${p.usedApiKey ? "yes" : "no"} \xB7 ${p.retrievedAt ?? ""}`
         ];
         for (const [i, r] of (v.results ?? []).entries()) {
@@ -30588,9 +30152,6 @@ function buildComposeInput(source, template, meta = {}) {
   return {
     template: normalizeTemplate(template),
     title: parsed.title ?? "Untitled",
-    // 作者信息来自 `metadata.md` —— 论文正文里没有作者块的位置。
-    // 此前这里不读任何来源，模板于是永远渲染默认的 "Authors / Affiliation"：
-    // 论文能编译、能读，署名却是空的，属于典型的"事后才发现"缺陷。
     ...meta.authors ? { authors: meta.authors } : {},
     ...meta.affiliation ? { affiliation: meta.affiliation } : {},
     ...meta.keywords && meta.keywords.length > 0 ? { keywords: meta.keywords } : {},

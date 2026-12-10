@@ -1,21 +1,3 @@
-/**
- * The workspace side of Action Construction: the state to score against, and the record
- * of what was scored.
- *
- * The metric needs a *scoreable* state — candidate mechanisms, intervention arms, a belief
- * and a budget — while a research workspace holds prose.  The bridge is one small JSON file
- * that the agent fills once per campaign:
- *
- * ```
- * workspace/research/action-state.json      ← the scoreable state (mechanisms/arms/prior/budget)
- * workspace/research/action-construction.jsonl ← append-only evaluations, one per decision
- * ```
- *
- * Why a record and not just a number in the chat: the plugin's experiment gate can then ask
- * "was the action you are about to run written as an executable design, and can the stated
- * budget pay for it?" — and the answer is a file, not a memory.  The record is also the
- * traceability trail the paper's protocol asks for (every measurement regenerable from disk).
- */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -26,11 +8,9 @@ import type { Design, Evaluation, ResearchState } from './types.js'
 export const ACTION_STATE_FILE = 'research/action-state.json'
 export const ACTION_LOG_FILE = 'research/action-construction.jsonl'
 
-/** One evaluated construction: what was scored, and what it was worth. */
 export interface ActionRecord {
   at: string
   level: string
-  /** short excerpt of the agent's answer (traceability without bloating the file) */
   answer: string | null
   design: {
     action_type: string
@@ -63,7 +43,6 @@ export function actionLogPath(workspace: string): string {
   return join(workspace, ACTION_LOG_FILE)
 }
 
-/** Read the scoreable state the workspace declares, or null when it has not been set. */
 export function readActionState(workspace: string): ResearchState | null {
   const path = actionStatePath(workspace)
   if (!existsSync(path)) return null
@@ -74,7 +53,6 @@ export function readActionState(workspace: string): ResearchState | null {
   }
 }
 
-/** Write (or replace) the scoreable state.  Returns the workspace-relative path. */
 export function writeActionState(workspace: string, state: unknown): string {
   const normalised = normaliseState(state)
   const path = actionStatePath(workspace)
@@ -83,7 +61,6 @@ export function writeActionState(workspace: string, state: unknown): string {
   return ACTION_STATE_FILE
 }
 
-/** Turn an evaluation into the compact record that goes on disk. */
 export function toRecord(
   evaluation: Evaluation,
   options: { level: string; answer?: string | null; design?: Design | null; note?: string },
@@ -114,7 +91,6 @@ export function toRecord(
   }
 }
 
-/** Append one evaluation.  The log is append-only: history is part of the evidence. */
 export function appendActionRecord(workspace: string, record: ActionRecord): string {
   const path = actionLogPath(workspace)
   ensureDir(path)
@@ -122,7 +98,6 @@ export function appendActionRecord(workspace: string, record: ActionRecord): str
   return ACTION_LOG_FILE
 }
 
-/** The most recent records, oldest first within the returned window. */
 export function readActionRecords(workspace: string, limit = 5): ActionRecord[] {
   const path = actionLogPath(workspace)
   if (!existsSync(path)) return []
@@ -132,13 +107,11 @@ export function readActionRecords(workspace: string, limit = 5): ActionRecord[] 
     try {
       rows.push(JSON.parse(line) as ActionRecord)
     } catch {
-      /* a truncated line (interrupted run) must not break the whole report */
     }
   }
   return rows.slice(-Math.max(1, limit))
 }
 
-/** How many records exist, and how many of them the stated budget could pay for. */
 export function summariseActionRecords(workspace: string): {
   count: number
   inBudget: number
@@ -157,7 +130,6 @@ export function summariseActionRecords(workspace: string): {
       if (record.feasible) inBudget += 1
       latest = record
     } catch {
-      /* ignore a partial line */
     }
   }
   return { count, inBudget, latest }

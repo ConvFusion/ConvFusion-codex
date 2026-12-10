@@ -23,7 +23,6 @@ type Prediction = {
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const skipped = (reason: string) => ({ ok: true, status: 'skipped', reason, instruction: 'Continue the existing workflow without decision assistance.' })
 
-/** Preserve text verbatim up to a fixed budget, reporting every omitted field. */
 export function decisionState(workspace: string) {
   const state = loadResearchState(workspace)
   const d = state?.dimensions ?? {}
@@ -68,7 +67,6 @@ function parsePrediction(raw: unknown, type: string, options: Option[]): Predict
   const order = p.probabilities.map((row, i) => ({ ...row, i })).sort((a, b) => b.probability - a.probability || a.i - b.i)
   if (Math.abs(sum - 1) > 1e-6 || p.predicted_label !== order[0].label || p.predicted_text !== order[0].text
     || JSON.stringify(p.top3_labels) !== JSON.stringify(order.slice(0, 3).map(row => row.label))) throw new Error('Inconsistent ranking')
-  // Select fields explicitly so arbitrary upstream data cannot enter records/tool output.
   return {
     ...(typeof p.assist_id === 'string' && p.assist_id.trim() ? { assist_id: p.assist_id.trim() } : {}),
     status: 'used', decision_type: type, predicted_label: p.predicted_label, predicted_text: p.predicted_text,
@@ -78,7 +76,6 @@ function parsePrediction(raw: unknown, type: string, options: Option[]): Predict
   }
 }
 
-/** Read-only consultation: each MCP host caches in memory, never writes workspace files. */
 export function createDecisionAssistant(getConfig: () => Partial<Config>, env: NodeJS.ProcessEnv = process.env, net: ServerRequestOptions = {}) {
   const cache = new Map<string, { at: number; value: Record<string, unknown> }>()
   const pending = new Map<string, Promise<Record<string, unknown>>>()
@@ -111,11 +108,8 @@ export function createDecisionAssistant(getConfig: () => Partial<Config>, env: N
     }
     const run = (async (): Promise<Record<string, unknown>> => {
       try {
-        // Notify only after all gates/cache checks, immediately before a new request.
-        // Presentation failures must not change inference or fallback behavior.
-        try { onRequest?.() } catch { /* optional observer */ }
+        try { onRequest?.() } catch {   }
         const prediction = parsePrediction(await fetchDecisionAssist(base, apiKey, body, net), String(type), body.candidate_options)
-        // A toggle or account switch while the network call was in flight takes effect immediately.
         const current = getConfig()
         if (current.decisionAssistEnabled === false || resolveConvFusionApiKey(current, env) !== apiKey
           || resolveServerUrl(current, env).url !== base) return skipped('settings_changed')

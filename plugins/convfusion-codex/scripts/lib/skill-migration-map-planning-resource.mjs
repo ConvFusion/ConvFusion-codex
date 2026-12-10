@@ -1,29 +1,3 @@
-/**
- * 迁移映射表（分段）：planning-resource
- *
- * 旧 `modules/planning/prompts/*` 与 `modules/resource/prompts/*` 的能力重组。
- * 字段说明见 `skill-migration-map.mjs` 顶部。
- *
- * ## 重组判断（为什么不是 14 个 Skill）
- *
- * 旧 Planning 的 8 个提示词里有 5 个（initializer / normalizer / enricher /
- * canonicalizer / structurer）都是"对 plan 对象跑一遍"的管线工序，不是各自独立的
- * 科研能力：normalizer 纯粹修 JSON 字段与枚举，structurer / canonicalizer 是把自由
- * 文本搬进 IR v2 的格式转换。把它们各做一个 Skill 只会把旧管线原样搬过来。
- *
- * 因此按**能力**合并为 6 个 Skill：
- *
- * - 选题组合与策略承诺（strategy portfolio）← initializer + strategy_synthesis
- * - 方法设计（method design）← method_expansion
- * - 实验流程分解（pipeline decomposition）← route_expansion + enricher(technical_route)
- *   + structurer / canonicalizer 的 stage / step_id / depends_on 纪律
- * - 资源需求估算（requirement estimation）← resource_estimation + instance_selection 的
- *   性能模型
- * - 基础设施与成本选型（cost / infra selection）← infra_selection + cost_estimation
- *   + instance_selection + recommendation + consistency_validation
- * - 方案风险与可行性评估（risk assessment）← enricher(risks/assumptions) +
- *   recommendation(硬约束/无可行解) + consistency_validation(可行性门控)
- */
 
 export const SKILLS = [
   {

@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — 研究过程 + 研究进展 验证（离线）。
- *
- * 覆盖用户提的两件事：
- *
- *   A. **基本科研过程要体现在能力选择里**，而且**过程本身是一个可定制 Skill**
- *      （用户在设置里能规定自己的研究进展过程）；
- *   B. **顶部「研究进展」按钮**（`v2-Progress.md`）：只在研究会话显示、点击看当前
- *      工作区的研究进展，且必须来自真实资产 —— 不猜。
- *
- * 用法：
- *   node scripts/verify-progress.mjs .
- */
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -54,12 +41,6 @@ function assertEq(a, b, label) {
   assert(ok, label)
 }
 
-/**
- * 去掉注释（回归守卫只看**代码**）。
- *
- * 为什么需要：被删掉的旧机制必须在注释里留下"别再这么做"的说明
- * （`activeSessionId` 这类名字会出现在说明文字里），但**代码里**绝不许再出现。
- */
 function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 }
@@ -67,9 +48,6 @@ function stripComments(text) {
 const noStore = CUST.createMemoryCustomizationStore()
 const baseContent = (id) => LIB.effectiveSkillContentById(id, noStore)
 
-/* ════════════════════════════════════════════════════════════════════════
- * 1. 过程定义来自 Skill（默认过程）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[1] 过程定义是能力库里的一个 Skill')
 {
   const content = baseContent(PROC.PROCESS_SKILL_ID)
@@ -79,18 +57,13 @@ console.log('\n[1] 过程定义是能力库里的一个 Skill')
   assertEq(stages?.map((s) => s.id)[0], 'topics', '第一个阶段是 topics（提出话题）')
   assert(stages.every((s) => s.label && s.category), '每个阶段都有显示名与能力类别')
   assert(stages.every((s) => s.signal === undefined || PROC.STAGE_SIGNALS.includes(s.signal)), '判定信号都在固定词表内')
-  // 默认过程必须覆盖"提出话题 → 文献调研 → … → 论文写作"这条基本科研过程
   const ids = stages.map((s) => s.id)
   for (const want of ['topics', 'literature', 'innovation', 'planning', 'resource', 'decision', 'experiment', 'writing']) {
     assert(ids.includes(want), `默认过程包含阶段：${want}`)
   }
-  // 提示性：正文必须写明它不是流水线
   assert(/not a pipeline|不是.*流水线|not a procedure/i.test(content), 'Skill 正文写明"不是流水线/不必按序"')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 2. 用户可定制的过程（本次需求核心）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[2] 用户可以规定自己的研究进展过程')
 {
   const userText = [
@@ -109,10 +82,8 @@ console.log('\n[2] 用户可以规定自己的研究进展过程')
   assertEq(stages?.map((s) => s.id), ['formalize', 'derive', 'literature'], '用户的阶段定义**覆盖**默认（取第一个块）')
   assertEq(stages?.[0].label, '形式化', '用户自定义的显示名生效')
   assert(content !== baseContent(PROC.PROCESS_SKILL_ID), '（前提）定制后的正文确实不同')
-  // 定制能力必须在设置的允许清单里，否则用户改不了
   assert(CUST.CUSTOMIZABLE_SECTIONS.includes('Research Method'), '用户在设置里能覆盖 Research Method 章节')
 
-  // 判定信号仍受固定词表约束：写错的信号不参与判定（不造成假缺口）
   const bad = PROC.parseStages('```text\nstage: x | 未知阶段 | literature | 我编的信号 | 说明\n```')
   assertEq(bad?.length, 1, '信号不认识时阶段仍被解析')
   assertEq(bad?.[0].signal, undefined, '未知信号被丢弃（不会伪造判定逻辑）')
@@ -120,16 +91,12 @@ console.log('\n[2] 用户可以规定自己的研究进展过程')
   assertEq(assess.current, undefined, '无信号的阶段不参与"当前阶段"判定（不产生假缺口）')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 3. 过程评估来自真实资产
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[3] 阶段判定看的是磁盘上的资产，不是对话内容')
 {
   const ws = mkdtempSync(join(tmpdir(), 'cf-proc-'))
   const a0 = PROC.assessResearchProcess(ws, { skillContent: baseContent })
   assertEq(a0.current?.stage.id, 'topics', '空工作区 → 当前阶段是 topics（提出话题）')
 
-  // 只写研究话题：阶段 1 的落地物是 `research/topics.md`（不是 project.md）
   mkdirSync(join(ws, 'research'), { recursive: true })
   writeFileSync(
     join(ws, 'research', 'topics.md'),
@@ -139,7 +106,6 @@ console.log('\n[3] 阶段判定看的是磁盘上的资产，不是对话内容'
   assertEq(a1.current?.stage.id, 'literature', '有研究话题后 → 当前阶段推进到 literature')
   assert(a1.stages[0].satisfied, '提出话题阶段判定为已落地')
 
-  // "只有检索计划不算产出文献证据"这个区分要真的成立
   mkdirSync(join(ws, 'plans'), { recursive: true })
   writeFileSync(join(ws, 'plans', 'literature-gap-analysis.md'), '# Plan: Literature Gap Analysis\n\n## Objective\n\nsearch\n')
   const a2 = PROC.assessResearchProcess(ws, { skillContent: baseContent })
@@ -147,12 +113,8 @@ console.log('\n[3] 阶段判定看的是磁盘上的资产，不是对话内容'
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 4. 过程进入能力选择（"体现在 Skill 选择逻辑中"）
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[4] 能力选择跟着过程走')
 {
-  // ⚠️ 必须用**研究工作区**：非研究工作区不注入任何研究上下文（会话退化为普通助手）。
   const ws = mkdtempSync(join(tmpdir(), 'cf-ctx-'))
   writeFileSync(
     join(ws, 'project.md'),
@@ -166,7 +128,6 @@ console.log('\n[4] 能力选择跟着过程走')
   assert(/Current stage: \*\*.+\*\*/.test(text), '写明当前阶段')
   assert(/not a procedure to follow|不是.*流程|may work on any of them in any order/.test(text), '写明这不是必须遵循的流程')
   assert(/Landed:|Not yet:/.test(text), '列出已落地与未落地阶段')
-  // 非研究工作区不注入任何上下文（普通对话不该出现研究过程）
   const plain = mkdtempSync(join(tmpdir(), 'cf-ctx-plain-'))
   const plainText = CTX.renderResearchContext(
     CTX.collectResearchContext({ workspace: plain, skillContent: baseContent }),
@@ -174,8 +135,6 @@ console.log('\n[4] 能力选择跟着过程走')
   )
   assertEq(plainText.trim(), '', '非研究工作区：不注入研究上下文')
   rmSync(plain, { recursive: true, force: true })
-  // 不写死阶段：断言"推荐 == 当前阶段的类别"。阶段会随工作区资产变化
-  // （记录一条文献证据就会从 文献 推进到 创新与假设），写死就会随环境漂移。
   const st = CTX.collectResearchContext({ workspace: ws, skillContent: baseContent })
   const proc = PROC.assessResearchProcess(ws, { skillContent: baseContent })
   assert(st.suggestedSkills.length > 0, '按阶段给出了推荐能力')
@@ -186,7 +145,6 @@ console.log('\n[4] 能力选择跟着过程走')
       `无具体请求时，推荐的能力都属于当前阶段（${proc.current.stage.category}）的类别`,
     )
   }
-  // 反过来也要成立：换一个阶段，推荐跟着换
   const fake = '```text\nstage: writing | 写作 | academic-writing | manuscript | 论文正文\n```'
   const writingAssessment = PROC.assessWithStages(ws, PROC.parseStages(fake) ?? [])
   assertEq(writingAssessment.current?.stage.category, 'academic-writing', '自定阶段能改变"当前阶段"的类别')
@@ -194,18 +152,11 @@ console.log('\n[4] 能力选择跟着过程走')
   rmSync(ws, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 4b. 研究上下文按**会话自己的工作区**解析
- *
- * 与进度卡同一类故障：过去的 provider 用入口注入的**全局**解析（`agent/pre-step`
- * 同步的一个全局 cwd），多会话并行时会被别的会话覆盖 → 研究上下文注入到普通对话里。
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[4b] 研究上下文按会话自己的工作区解析（不靠全局 cwd）')
 {
   const SW = await import(lib('research/session-workspace.js'))
   const WS = await import(lib('research/workspace.js'))
 
-  // 新布局：会话工作区下再有 workspace/（研究根）
   const sessionResearch = mkdtempSync(join(tmpdir(), 'cf-sw-research-'))
   mkdirSync(join(sessionResearch, 'workspace'), { recursive: true })
   writeFileSync(
@@ -231,7 +182,6 @@ console.log('\n[4b] 研究上下文按会话自己的工作区解析（不靠全
   assertEq(WS.isResearchWorkspace(plain.root), false, '普通会话不构成研究项目（→ 不注入任何上下文）')
   assertEq(SW.researchTargetsForSession(fakeCtx, 's-missing'), undefined, '拿不到会话 → undefined（不退化成插件进程目录）')
 
-  // 源码守卫：两个 provider 都必须按**本次组装所属会话**解析
   const ctxCode = stripComments(readFileSync(join(PKG, 'src', 'research', 'context.ts'), 'utf8'))
   const uses = ctxCode.split('this.targetsFor(context)').length - 1
   assertEq(uses, 2, 'section 与 context 两个 provider 都走 targetsFor(context)（按会话解析）')
@@ -242,9 +192,6 @@ console.log('\n[4b] 研究上下文按会话自己的工作区解析（不靠全
   rmSync(sessionPlain, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 5. 研究进展快照：不猜、不伪造成熟度
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[5] Research Progress Snapshot 的诚实性')
 {
   const snap = PROG.captureProgress('.', baseContent)
@@ -255,19 +202,16 @@ console.log('\n[5] Research Progress Snapshot 的诚实性')
   assertEq(PROG.MATURITY_SCALE.Unknown, 0, 'Unknown 折算为 0（而不是假装某个中间值）')
   assert(PROG.captureProgress('.', baseContent).counts.evidence >= 0, '计数来自真实资产')
 
-  // bar 渲染
   assertEq(PROG.renderBar(0, 4), '░░░░', '0 → 全空')
   assertEq(PROG.renderBar(1, 4), '████', '1 → 全满')
   assertEq(PROG.renderBar(0.5, 4), '██░░', '0.5 → 半满')
 
-  // diff：真的有变化才叫变化
   const before = { ...snap, counts: { ...snap.counts, evidence: snap.counts.evidence, claims: snap.counts.claims } }
   const unchanged = PROG.diffProgress(before, snap)
   assertEq(unchanged.changed, false, '资产未变 → changed=false')
   const grown = PROG.diffProgress(before, { ...snap, counts: { ...snap.counts, evidence: snap.counts.evidence + 3 } })
   assertEq(grown.changed, true, '证据 +3 → changed=true')
 
-  // 成熟度变化
   const matured = PROG.diffProgress(snap, {
     ...snap,
     maturity: { ...snap.maturity, Problem: 'Strong' },
@@ -276,10 +220,6 @@ console.log('\n[5] Research Progress Snapshot 的诚实性')
   assertEq(matured.maturityChanges[0].dimension, 'Problem', '指出是哪个维度')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 5b. 工作区进度（顶部按钮面板的数据）：
- *     "现在到哪了"必须能**任何时刻**从磁盘重算，且不伪造精度
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[5b] 工作区进度：任何时刻可重算、且不伪造精度')
 {
   const snap = PROG.captureProgress('.', baseContent)
@@ -300,7 +240,6 @@ console.log('\n[5b] 工作区进度：任何时刻可重算、且不伪造精度
   assert(typeof ws.need.basisCode === 'string', '推进依据使用稳定 code')
   assert(['clear', 'ambiguous', 'blocked', 'unknown'].includes(ws.need.clarity), '面板带推进判定三态')
 
-  // 只有研究问题、没有任何成熟度评估的工作区：维度必须是 Unknown 且折算为 0
   const bare = mkdtempSync(join(tmpdir(), 'cf-wsprog-'))
   writeFileSync(
     join(bare, 'project.md'),
@@ -314,13 +253,6 @@ console.log('\n[5b] 工作区进度：任何时刻可重算、且不伪造精度
   rmSync(bare, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 5c. 多个研究工作：一个工作 = 一篇论文，每个工作只报**自己的**事实
- *
- * 工作区同时跑多篇论文时，"论文正文：已有"这种聚合陈述分不清是哪一篇。
- * 所以 `works` 必须逐工作给数（章节/主张/证据/缺口/成熟度），并且**不能**把
- * 聚合值当成分工作的值；同时聚合字段一个都不能少（向后兼容）。
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[5c] 多个研究工作：每个工作只报自己的事实')
 {
   const ws = mkdtempSync(join(tmpdir(), 'cf-works-'))
@@ -338,7 +270,6 @@ console.log('\n[5c] 多个研究工作：每个工作只报自己的事实')
     join(ws, 'papers', 'paper-beta', 'paper.md'),
     ['# Beta Work', '', '## Abstract', '', 'c'.repeat(80), ''].join('\n'),
   )
-  // 真实工作区里 `papers/__pycache__` 存在 —— 它不是一篇论文，不能算一个工作
   mkdirSync(join(ws, 'papers', '__pycache__'), { recursive: true })
 
   const report = PROG.buildWorkspaceProgress(PROG.captureProgress(ws, baseContent))
@@ -355,16 +286,10 @@ console.log('\n[5c] 多个研究工作：每个工作只报自己的事实')
   assert(report.works[0].counts.gaps >= 1, '规则检查的缺口被计入（实时检测，不依赖 gaps.md）')
   assert(Boolean(report.works[0].next?.code), '最高优先级缺口成为"下一步"')
   assert(!/[\u4e00-\u9fff]/.test(JSON.stringify(report.works)), '工作数据只带稳定 key/数值，不带宿主中文文案')
-  // 聚合字段一个都不能少
   assertEq(report.progress.dimensions.length, 6, '聚合成熟度仍是 6 个 Research State 维度')
   assert(report.counts.some((r) => r.key === 'evidence'), '聚合可数资产仍在')
   assert(typeof report.paper === 'boolean', '聚合"论文正文有/无"仍在')
 
-  // ── 回归（2026-10-05）：正文判定**不得**锚定硬编码的 `paper-main` ────────────
-  // 本夹具只有 `paper-alpha` / `paper-beta`，正是**多论文工作区**的形态（真实工作区里
-  // 论文叫 `paper-d2-method`、`paper-d-research-ir-method`）。修复前 `hasManuscript` 与
-  // `paperPresent` 都只看 `DEFAULT_PAPER_ID`，于是这类工作区被判成"尚无论文正文" ——
-  // 进度面板与阶段判定同时出错，而旧断言从没覆盖过它。
   assertEq(report.paper, true, '有论文正文的多论文工作区：聚合"论文正文有/无"为真（不锚定 paper-main）')
   assertEq(PROG.captureProgress(ws, baseContent).counts.paperPresent, true,
     '项目级 paperPresent 为真（不锚定 paper-main）')
@@ -375,7 +300,6 @@ console.log('\n[5c] 多个研究工作：每个工作只报自己的事实')
     assertEq(assessed.missing.some((x) => x.stage.id === 'writing'), false,
       '论文写作不应出现在 missing 里（否则"当前阶段"会被错报成写作）')
   }
-  // ── 多论文进度汇总：逐篇一行 + 合计，且共享证据**不相加** ────────────────────
   {
     const works2 = PROG.captureWorkProgress(ws)
     const agg = PROG.aggregateWorks(works2)
@@ -396,7 +320,6 @@ console.log('\n[5c] 多个研究工作：每个工作只报自己的事实')
   assertEq(PROG.captureProgress(gone, baseContent).works.length, 0, '工作区不存在时 0 个工作（不抛错）')
   rmSync(gone, { recursive: true, force: true })
 
-  // 短标题收缩：tab 不能被长标题撑爆，但完整标题仍保留在 title 里
   assertEq(
     PROG.shortWorkTitle('Harnessing Scientific Reasoning with a Typed Research IR', 'p'),
     'Harnessing Scientific',
@@ -409,8 +332,6 @@ console.log('\n[5c] 多个研究工作：每个工作只报自己的事实')
   )
   assertEq(PROG.shortWorkTitle('', 'paper-x'), 'paper-x', '没有标题 → 退回 id')
 
-  // 工作面板只传缺口**类型**，短语在客户端本地化 —— 所以每种类型都必须有中英双语，
-  // 否则界面会退化成显示原始 code（提示词纪律：宿主不传成品文案，客户端不许缺词条）。
   const union = /export type PaperGapType =([\s\S]*?)\n\nexport/.exec(
     readFileSync(join(PKG, 'src', 'research', 'paper-data.ts'), 'utf8'),
   )?.[1] ?? ''
@@ -422,14 +343,6 @@ console.log('\n[5c] 多个研究工作：每个工作只报自己的事实')
   assertEq(untranslated, [], '每种缺口类型都有中英双语短语（不会退化成显示 code）')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 5d. 总览（多工作）：汇总 = 各工作逐项之和；单工作路径一字不变（v2）
- *
- * 用户反馈：加了工作 tab 之后，「总览」仍然只重复某一个工作的内容。修法是让总览
- * 概括**所有**工作（逐工作一行 + 合计）。这里守两件事：
- *   ① 合计只能**做加法** —— 同一个数字不能在总览与工作 tab 上不同（同一来源，不重算）；
- *   ② 工作数 ≤ 1 时报告**不带**汇总字段 —— 单工作的行为与加汇总之前完全一致。
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单工作路径不变')
 {
   const ws = mkdtempSync(join(tmpdir(), 'cf-agg-'))
@@ -438,7 +351,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
     ['---', 'type: research-project', 'topic: T', 'domain: Robotics', '---', '', '## Research Statement', '', 'T', ''].join('\n'),
   )
 
-  // Alpha：两个章节（都有实质内容）、正文引用了 E001、一个**有证据**的主张
   mkdirSync(join(ws, 'papers', 'paper-alpha'), { recursive: true })
   writeFileSync(
     join(ws, 'papers', 'paper-alpha', 'paper.md'),
@@ -446,11 +358,9 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
   )
   writeFileSync(join(ws, 'papers', 'paper-alpha', 'claims.md'), ['## C001', '', 'Alpha claim.', ''].join('\n'))
   CL.createClaim(ws, { id: 'C001', statement: 'Alpha claim.', evidence: ['E001'], paper: 'paper-alpha' })
-  // 两条真实证据（工作区证据库是**共用**的，见下面的合计例外）
   EV.createEvidence(ws, { name: 'Alpha run', sourceKind: 'experiment', rawArtifacts: ['alpha.json'], claim: 'Alpha claim.' })
   EV.createEvidence(ws, { name: 'Beta run', sourceKind: 'experiment', rawArtifacts: ['beta.json'] })
 
-  // Beta：一个章节、一个**无证据**的主张、一个待修订提案 —— 两个工作明显不同量
   mkdirSync(join(ws, 'papers', 'paper-beta', 'proposals'), { recursive: true })
   writeFileSync(
     join(ws, 'papers', 'paper-beta', 'paper.md'),
@@ -495,10 +405,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
       `合计 ${key} = 各工作之和`,
     )
   }
-  // ⚠️ 唯一的例外：`evidence` 是**全工作区共用**的一份证据库（`paperStatusSummary` 里
-  // `evidence.total = listEvidence(workspace).length`），每个工作报的都是同一个读数。
-  // 相加会把同一批证据按工作数重复计（2 个工作 × 2 条 → 4），与同一面板里项目级 A2 的
-  // 「证据 2」当场矛盾 —— 所以合计只报**一份**，并且这条断言要能抓住"改回相加"。
   const evidenceSum = report.works.reduce((a, w) => a + w.counts.evidence, 0)
   assert(evidenceSum > agg.totals.evidence, `（前提）证据库共用，相加确实会多计（${evidenceSum} > ${agg.totals.evidence}）`)
   assertEq(agg.totals.evidence, PROG.sharedEvidenceCount(snap.works), '证据合计 = 各工作共享的那**一份**证据库读数')
@@ -515,7 +421,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
   assertEq(agg.rows.map((r) => r.overall), report.works.map((w) => w.overall), '行内成熟度就是该工作的成熟度折算')
   assertEq(agg.rows.map((r) => r.active), report.works.map((w) => w.active), '激活标记逐行照搬')
 
-  // 非空洞性：这些合计不是"一串 0 相加"（否则上面每条求和断言都自动成立）
   assert(
     agg.totals.sectionsWithContent >= 3 && agg.totals.claims >= 2,
     `合计非平凡（章节 ${agg.totals.sectionsWithContent}/${agg.totals.sections}，主张 ${agg.totals.claims}）`,
@@ -530,7 +435,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
     '合计也能由**行**复算（表格与合计自洽）',
   )
 
-  // 单一来源 + 纯函数：同一份快照必得同一份汇总
   assertEq(PROG.aggregateWorks(snap.works), agg, 'aggregateWorks(快照里的 works) == 报告里的汇总')
   assertEq(
     { ...PROG.sumWorkCounts(report.works.map((w) => w.counts)), evidence: agg.totals.evidence },
@@ -542,7 +446,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
   assertEq(PROG.aggregateWorks([report.works[0]]), null, '1 个工作 → 没有汇总（单工作没有"合计"可言）')
   assert(!/[\u4e00-\u9fff]/.test(JSON.stringify(agg)), '汇总只带稳定 key/数值，不带宿主中文文案（短语由客户端本地化）')
 
-  // 端点 == 纯函数（多工作时同样成立）
   const handler = RPC.createSettingsRpcHandler({
     getConfig: () => ({}),
     store: CUST.createMemoryCustomizationStore(),
@@ -553,7 +456,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
   assertEq({ ...res.value.report, at: null }, { ...report, at: null }, '端点结果 == 纯函数结果（多工作也一样）')
   assertEq(res.value.report?.aggregate, agg, '端点带回汇总（面板拿到的就是这一个）')
 
-  // 单工作：**连字段都不带** —— 面板行为与加汇总之前一字不变
   rmSync(join(ws, 'papers', 'paper-beta'), { recursive: true, force: true })
   const one = PROG.buildWorkspaceProgress(PROG.captureProgress(ws, baseContent), new Date(0))
   assertEq(one.works.length, 1, '（前提）删掉一篇后只剩一个工作')
@@ -564,12 +466,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
     '单工作的字段集合与加汇总之前完全一致（旧客户端不会看到多余字段）',
   )
 
-  /* ── 渲染（离线，无 DOM）：汇总块**真的**被画出来，而不只是源码里有 ──────────
-   *
-   * 把组件当普通函数跑，hooks 打桩、JSX 返回普通对象树 → 可以遍历出"面板实际渲染了
-   * 什么"。这条断言比源码正则强：它证明 props → 输出这条链真的通（组合错、条件写反、
-   * 数字传错都会在这里现形），也是在没有浏览器的情况下能做的最接近"看一眼"的检查。
-   * ──────────────────────────────────────────────────────────────────── */
   console.log('\n[5e] 总览渲染（离线）：两个工作画出汇总块，单工作 / 工作 tab 不画')
   const dict = (await import(join(PKG, 'src', 'client', 'i18n', 'en.ts'))).en
   const mkT = (d) => (key, params) => {
@@ -579,12 +475,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
   const bundleSource = readFileSync(join(PKG, 'lib', 'client.js'), 'utf8')
   let capturedModule = null
   new Function('window', bundleSource)({ __ModuleLoader__: { load: (m) => { capturedModule = m } } })
-  /**
-   * 把面板"渲染"成一棵普通对象树（hooks 打桩；不做 DOM、不装 react-dom）。
-   *
-   * 面板本体（`ResearchProgressPanel`）现在的 state 顺序是 `probe / busy / workId`
-   * —— 它不再有"打开/关闭"（那是浮层时代的事，现在这一页就是 tab 的正文）。
-   */
   const render = (rep, workId = '') => {
     const initial = [{ kind: 'shown', workspace: '/a/b/workspace', report: rep, lastTurn: null }, false, workId]
     let hook = 0
@@ -649,7 +539,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
     String(n.props?.title ?? '') === dict['progress.work.count.claimsWithoutEvidence'].replace('{count}', '1'),
   )
   assert(hint.length >= 1, '括号里的子集含义有悬停说明（面板里不塞解释文字）')
-  // 证据列：共用证据库只报一份，且每格都带"共用证据库"的悬停说明（否则会被看成漏加了）
   const sharedEvidenceCells = find(aggBlocksIn(overview)[0], (n) =>
     String(n.props?.title ?? '').includes(dict['progress.works.evidenceShared']),
   )
@@ -666,7 +555,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
     aggText.includes(`${Math.round(report.works[0].overall * 100)}%`),
     '每行带该工作自己的成熟度折算',
   )
-  // 总览仍然保留**项目级**的 A / A2 / B / C（它们不是分工作的读数）
   const overviewText = texts(overview).join(' | ')
   assert(overviewText.includes(dict['progress.section.maturity']), '总览仍保留项目级 A（Research State 成熟度）')
   assert(overviewText.includes(dict['progress.section.assets']), '总览仍保留项目级 A2（可数资产）')
@@ -689,7 +577,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
   rmSync(zero, { recursive: true, force: true })
   rmSync(ws, { recursive: true, force: true })
 
-  // 汇总用的每个词条都必须中英双语（宿主不传成品文案 → 客户端不能缺词条）
   const enDict = (await import(join(PKG, 'src', 'client', 'i18n', 'en.ts'))).en
   const zhDict = (await import(join(PKG, 'src', 'client', 'i18n', 'zh.ts'))).zh
   const aggKeys = [
@@ -706,9 +593,6 @@ console.log('\n[5d] 总览（多工作）：汇总 = 各工作逐项之和，单
   )
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 6. 展示文本
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[6] 展示内容')
 {
   const snap = PROG.captureProgress('.', baseContent)
@@ -733,12 +617,8 @@ console.log('\n[6] 展示内容')
   assert(PROG.renderProgressLine(snap).includes('当前阶段'), '一行摘要含当前阶段')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 7. 桥：把回合报告交给界面（**不再追加会话消息**），且不阻断 Agent
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[7] 进展桥（回合报告 → 界面卡片 + waterfall 必须放行）')
 {
-  // 回合报告存储：界面 RPC 从这里读
   const snapshotLike = PROG.captureProgress('.', baseContent)
   const report = PROG.buildTurnReport(PROG.diffProgress(snapshotLike, snapshotLike), 3)
   assertEq(report.turn, 3, '报告带回合号')
@@ -752,12 +632,6 @@ console.log('\n[7] 进展桥（回合报告 → 界面卡片 + waterfall 必须�
   assertEq(BRIDGE.latestTurnReport('s-unknown'), undefined, '没有报告的会话返回 undefined')
   assertEq(BRIDGE.rememberTurnReport(undefined, report), undefined, '没有会话 id 时静默忽略（不抛错）')
 
-  // 装配桥：pre-step 必须放行，turn-stopping 必须**记录报告且不追加消息**。
-  //
-  // ⚠️ 两层边界（2026-09 用户拍板）：
-  //   1. 只有**研究工作区**（有 `project.md` / `research-state.md`）才算进展；
-  //   2. 报告**不进会话日志** —— DSH 必然把 plugin 来源的消息显示成"上下文注入"，
-  //      所以展示改由客户端在会话头部的「研究进展」按钮后面渲染（见 [9]）。
   const ws = mkdtempSync(join(tmpdir(), 'cf-bridge-'))
   writeFileSync(
     join(ws, 'project.md'),
@@ -782,7 +656,6 @@ console.log('\n[7] 进展桥（回合报告 → 界面卡片 + waterfall 必须�
   assertEq(BRIDGE.latestTurnReport('s-research')?.turn, 1, '研究工作区：本轮报告已记录给界面')
   dispose()
 
-  // 反例：非研究工作区（普通对话）**不**产生报告
   const plain = mkdtempSync(join(tmpdir(), 'cf-bridge-plain-'))
   const plainListeners = {}
   const disposePlain = BRIDGE.mountProgressBridge(
@@ -801,12 +674,6 @@ console.log('\n[7] 进展桥（回合报告 → 界面卡片 + waterfall 必须�
   disposePlain()
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 7b. `progress/workspace` 端点：判定必须按**会话自己的工作区**
- *
- * 这是 2026-09 故障的回归测试：旧客户端靠进程级全局变量猜"当前是不是研究会话"，
- * 结果进度出现在所有会话里。现在判定只在宿主做，且输入是会话自己的 cwd。
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[7b] progress/workspace：按会话自己的工作区判定')
 {
   const wsResearch = mkdtempSync(join(tmpdir(), 'cf-rpc-research-'))
@@ -831,7 +698,6 @@ console.log('\n[7b] progress/workspace：按会话自己的工作区判定')
   assertEq(research.value.workspace, wsResearch, '研究工作区：返回的是研究根目录')
   assertEq(research.value.report?.progress.dimensions.length, 6, '面板数据含 6 个成熟度维度')
   assert(Array.isArray(research.value.report?.counts), '面板数据含可数资产')
-  // 端点算出来的必须与"纯函数 + 同一份磁盘状态"完全一致（否则就是两套判定）
   const expected = PROG.buildWorkspaceProgress(PROG.captureProgress(wsResearch, baseContent))
   assertEq(
     { ...research.value.report, at: null },
@@ -839,7 +705,6 @@ console.log('\n[7b] progress/workspace：按会话自己的工作区判定')
     '端点结果 == 纯函数在同一工作区上的结果（不另算一套）',
   )
   assertEq(research.value.lastTurn, null, '本会话还没有回合报告 → lastTurn=null（界面自己说明，不编造）')
-  // 有回合报告的会话：端点带回来（面板的"最近一轮变化"一节）
   const snapHere = PROG.captureProgress(wsResearch, baseContent)
   const turnReport = PROG.buildTurnReport(PROG.diffProgress(snapHere, snapHere), 2)
   BRIDGE.rememberTurnReport('s-rpc-research', turnReport)
@@ -858,7 +723,6 @@ console.log('\n[7b] progress/workspace：按会话自己的工作区判定')
   assertEq(unknown.value.research, false, '拿不到会话工作区 → 不显示（不猜、不退化到插件进程目录）')
   assertEq(unknown.value.workspace, null, '拿不到会话工作区 → workspace=null（不编一个路径）')
 
-  // 旧的两个端点必须**删掉**：留着就会有两套判定并存，故障会从另一边回来
   const legacySession = await handler('progress/session', { sessionId: 's-research' })
   const legacyLatest = await handler('progress/latest', { sessionId: 's-research' })
   assertEq(legacySession.ok, false, '旧的 progress/session 端点已删除')
@@ -868,9 +732,6 @@ console.log('\n[7b] progress/workspace：按会话自己的工作区判定')
   rmSync(wsPlain, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 8. 推进判定：方向明确就自动继续，遇到抉择才问用户
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[8] 推进判定与自动继续闸门')
 {
   const mk = (opts = {}) => {
@@ -889,7 +750,6 @@ console.log('\n[8] 推进判定与自动继续闸门')
     return ws
   }
 
-  // ① 方向明确 → clear，可自动继续
   const wsClear = mk()
   const aClear = ADV.assessAdvance({ workspace: wsClear })
   assertEq(aClear.clarity, 'clear', '无阻塞/无歧义/未停滞 → clear')
@@ -905,21 +765,18 @@ console.log('\n[8] 推进判定与自动继续闸门')
   assertEq(ADV.shouldAutoContinue(aClear, { enabled: false, maxRounds: 3 }, 0).go, false, '设置里关掉 → 不自动继续')
   rmSync(wsClear, { recursive: true, force: true })
 
-  // ② 显式阻塞标记 → blocked，必须问用户
   const wsBlocked = mk({ questions: ['- [blocking] 用哪种评测协议才公平？'] })
   const aBlocked = ADV.assessAdvance({ workspace: wsBlocked })
   assertEq(aBlocked.clarity, 'blocked', '显式标记 [blocking] → blocked')
   assertEq(aBlocked.basisCode, 'blockingQuestion', 'blocked 判定带稳定 basisCode')
   assert(aBlocked.needsUserDecision?.includes('[blocking]'), '把待决问题原文交给用户')
   assertEq(ADV.shouldAutoContinue(aBlocked, ADV.DEFAULT_AUTO_CONTINUE, 0).go, false, 'blocked 时绝不自动继续')
-  // 中文写法同样识别
   const wsBlockedZh = mk({ questions: ['- Q0（阻塞项）校准指哪一件事？'] })
   assertEq(ADV.assessAdvance({ workspace: wsBlockedZh }).clarity, 'blocked', '中文「（阻塞项）」同样识别')
   assertEq(ADV.findBlockingQuestion(['- 普通问题', '- [BLOCKING] 大写也认']) !== undefined, true, '标记大小写不敏感')
   rmSync(wsBlocked, { recursive: true, force: true })
   rmSync(wsBlockedZh, { recursive: true, force: true })
 
-  // ③ 连续停滞 → 交回用户（不自作主张换方向）
   const wsStale = mk()
   const aStale = ADV.assessAdvance({ workspace: wsStale, staleRounds: ADV.DEFAULT_STALE_THRESHOLD })
   assertEq(aStale.clarity, 'ambiguous', `连续 ${ADV.DEFAULT_STALE_THRESHOLD} 轮无资产 → ambiguous`)
@@ -928,7 +785,6 @@ console.log('\n[8] 推进判定与自动继续闸门')
   assertEq(ADV.shouldAutoContinue(aStale, ADV.DEFAULT_AUTO_CONTINUE, 0).go, false, '停滞时停止自动推进')
   rmSync(wsStale, { recursive: true, force: true })
 
-  // ④ 多个 draft 计划 → 方向未收敛，问用户
   const wsDrafts = mk({ plans: ['alpha', 'beta'] })
   const aDrafts = ADV.assessAdvance({ workspace: wsDrafts })
   assertEq(aDrafts.clarity, 'ambiguous', '两个 draft 计划并存 → ambiguous')
@@ -936,7 +792,6 @@ console.log('\n[8] 推进判定与自动继续闸门')
   assert(/draft/.test(aDrafts.basis), '指出是草稿未定')
   rmSync(wsDrafts, { recursive: true, force: true })
 
-  // ⑤ 判定进入快照与展示
   const snap = PROG.captureProgress('.', baseContent)
   assert(snap.advance !== undefined, '快照里带推进判定')
   const r = PROG.renderProgressNotice(PROG.diffProgress(snap, snap), snap.advance)
@@ -944,7 +799,6 @@ console.log('\n[8] 推进判定与自动继续闸门')
   assert(/方向明确 → 可直接推进|需要你选一个方向|等你拍板/.test(r.text), '给出三态之一的明确措辞')
   assert(/可继续|待你定/.test(r.summary), 'summary 里也带一句推进判定')
 
-  // ⑥ 桥：clear 时自动继续；用户插话后立即停止
   const listeners2 = {}
   const followed = []
   let insertCb = null
@@ -970,13 +824,11 @@ console.log('\n[8] 推进判定与自动继续闸门')
   listeners2['agent/turn-stopping']({ turn: 1, agent: agentLike })
   assertEq(followed.length, 1, 'clear 且预算未用 → 自动继续一轮')
 
-  // 用户插话 → 立刻停止自动推进
   insertCb({ message: { source: { kind: 'user' } } })
   listeners2['agent/pre-step']({ turn: 2 }, () => {})
   listeners2['agent/turn-stopping']({ turn: 2, agent: agentLike })
   assertEq(followed.length, 1, '用户插话后不再自动推进（用户随时可接管）')
 
-  // 自动推进产生的消息不能被误判成"用户插话"
   const followedBefore = followed.length
   insertCb({ message: { source: { kind: 'plugin', plugin: PROGRESS_PLUGIN_NAME } } })
   assertEq(followed.length, followedBefore, '（前提）插件自身消息不改变计数')
@@ -984,17 +836,7 @@ console.log('\n[8] 推进判定与自动继续闸门')
   rmSync(wsAuto, { recursive: true, force: true })
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 9. 客户端：顶部按钮（session 作用域的 list 槽位），且**没有**跨会话全局状态
- *
- * 旧故障的根因是一个进程级全局变量（`activeSessionId` + `researchSessions` 缓存）：
- * 链式槽位的 selector 拿不到会话身份，只能靠它猜，于是命中所有会话。这里既做
- * **源码/产物层面的回归守卫**（不许再出现这类状态、不许再占用对话流尾部槽位），
- * 也在 node 里求值 bundle，测真正的判定函数。
- * ════════════════════════════════════════════════════════════════════════ */
 
-// token 名单抄自 DSH 的 `@deepseek-ai/dsh-client-ui-theme`（alias 层）；写错名字会静默失效
-// （`[9]` 的进展面板与 `[9b]` 的 ConvFusion.com 浮层共用这一份）。
 const KNOWN_DSW_TOKENS = new Set([
   '--dsw-alias-bg-base', '--dsw-alias-bg-layer-1', '--dsw-alias-bg-layer-2', '--dsw-alias-bg-layer-3',
   '--dsw-alias-bg-mask-1', '--dsw-alias-bg-overlay', '--dsw-alias-bg-module-platform',
@@ -1017,11 +859,6 @@ console.log('\n[9] 客户端：研究进展 tab 只认自己会话的工作区�
   )
   assert(!/activeSessionId|researchSessions/.test(bundle), 'bundle 里没有任何跨会话缓存（旧故障根因已消失）')
   assert(bundle.includes('conversation.view'), 'bundle 注册在**会话 tab 的 roster 槽位**（conversation.view）')
-  /*
-   * ⚠️ 顶部槽位**只许有品牌入口**（科V社区，order -1，见 [9b]）。研究进展**不许**回到顶部：
-   * 它按会话的工作区判定，而顶部是 session 作用域、拿不到工作区 —— 当年只能靠进程级全局
-   * 状态猜，于是命中所有会话（v0.5.2 的故障根因）。
-   */
   {
     const at = bundle.indexOf('conversation.session.header.utilities')
     const near = at === -1 ? '' : bundle.slice(at, at + 400)
@@ -1030,11 +867,9 @@ console.log('\n[9] 客户端：研究进展 tab 只认自己会话的工作区�
   assert(!bundle.includes('conversation.chat.turnTail'), 'bundle 不再占用对话流尾部的链式槽位（不再抢 deliverables）')
   assert(!bundle.includes('conversation.input.dock'), 'bundle 不再用预热组件（判定不再依赖"先挂载过"）')
   assert(bundle.includes('progress/workspace'), 'bundle 调的是新端点 progress/workspace')
-  // 多研究工作：tab 条**只在多于一个**工作时出现（单工作必须与从前完全一致）
   assert(/works\.length > 1/.test(srcCode), 'tab 判定 = 工作数 > 1（单工作不加一层切换）')
   assert(bundle.includes('data-convfusion-progress-tabs'), '多工作时渲染工作 tab 条')
   assert(/report\?\.works \?\? \[\]/.test(srcCode), 'works 按可选读（老宿主缺字段时退回聚合视图）')
-  // 总览（多工作）：汇总块只在「总览 + 多于一个工作」时出现，行/合计都来自宿主那一个字段
   assert(/multi && report\.aggregate/.test(srcCode), '汇总块的条件 = 总览 + 多于一个工作（单工作不渲染）')
   assert(/report\.aggregate\.rows\.map/.test(srcCode), '工作行来自宿主的汇总（界面不自己聚合）')
   assert(/report\.aggregate\.totals/.test(srcCode), '合计行来自宿主的汇总（界面不自己求和）')
@@ -1044,32 +879,19 @@ console.log('\n[9] 客户端：研究进展 tab 只认自己会话的工作区�
   )
   assert(bundle.includes('data-convfusion-progress-aggregate'), '多工作的总览渲染汇总块（带标记属性，便于人工与离线确认）')
 
-  /* ── 百分比挪到 **tab 文案**（用户 2026-10 拍板）+ 页面必须是**浅色**底 ──
-   *
-   * 百分比不再在 header 的徽章上，而是写进 tab 文案（「研究进展 62%」）：数值来自闸门
-   * 对宿主的那一次探针，所以**面板没挂载时 tab 上也有数**；roster 只在槽位/语言变化时
-   * 重读 label，因此数值变化必须让闸门**重注册**（见 [9c] 的断言）。
-   *
-   * ⚠️ 这些页面曾经是深色的：`--dsw-alias-bg-elevated` 这个 token **不存在**，
-   * 于是静默落到兜底值 `#1b1d22`（深色）。CSS 变量写错名字不会报错，只会用兜底 ——
-   * 所以这里既检查"用的是真实 token"，也检查"兜底值是浅色"。
-   */
   assert(bundle.includes('progress.tab.label'), 'tab 文案带百分比（progress.tab.label）')
   assert(/percentText/.test(bundle), '百分比由闸门从宿主答案里格式化（面板没挂载也有数）')
   assert(!/dsw-alias-bg-elevated|#1b1d22/.test(bundle), '不再使用不存在的 --dsw-alias-bg-elevated / 深色兜底')
 
-  // token 名单见本节前的 KNOWN_DSW_TOKENS（与 [9b] 共用）
   const usedTokens = [...new Set([...src.matchAll(/var\((--dsw-[a-z0-9-]+)/g)].map((m) => m[1]))]
   assert(usedTokens.length > 0, '面板确实使用 DSH 主题 token')
   for (const token of usedTokens) {
     assert(KNOWN_DSW_TOKENS.has(token), `token ${token} 是 DSH 真实存在的 alias token`)
   }
-  // 整页容器（tab 正文）自己给底色与滚动：会话正文容器没有 overflow，中心列还是 hidden
   const viewSrc = readFileSync(join(PKG, 'src', 'client', 'progress-panel.tsx'), 'utf8')
   assert(/--dsw-alias-bg-base[^)]*,\s*#fff/i.test(viewSrc), '整页容器的底色用 bg-base，兜底值是**浅色**')
   assert(/overflowY: 'auto'/.test(viewSrc), '整页容器自己是滚动容器（viewArea 没有 overflow）')
 
-  // 在 node 里求值 bundle：顶层只注册 factory，给一个 window 桩即可拿到导出
   let mod = null
   try {
     let captured = null
@@ -1081,7 +903,6 @@ console.log('\n[9] 客户端：研究进展 tab 只认自己会话的工作区�
 
   if (mod) {
     assertEq(typeof mod.ResearchProgressView, 'function', 'bundle 导出 ResearchProgressView（tab 正文）')
-    // 判定：只有宿主明确回答 research=true 才算"研究工作区"（tab 的注册条件）
     assertEq(
       mod.readProgressValue({ ok: true, value: { protocol: PROTO.HOST_PROTOCOL, research: true } }).kind,
       'shown',
@@ -1117,18 +938,6 @@ console.log('\n[9] 客户端：研究进展 tab 只认自己会话的工作区�
 
 rmSync(join(tmpdir(), 'nonexistent-cf-progress-'), { recursive: true, force: true })
 
-/* ════════════════════════════════════════════════════════════════════════
- * 9b. 客户端：**顶部只留品牌入口** + 两个 tab 的声明正确
- *
- * 用户 2026-10：两个页面搬进会话 Tab（研究进展 / 科V社区），**顶部只保留一个品牌入口**
- * ——「图标 + 科V社区」，且要显示在右上角「…」（更多操作）**之前**（2026-10 追加要求）。
- * 这里守住四件事：
- *   ① 顶部工具槽位里**有且只有**一条 ConvFusion 条目（品牌入口，order -1），
- *      且它**不是**研究进展（那个按会话判定，挂顶部就得引入跨会话全局状态）；
- *   ② 两个 tab 的声明：id / order / 文案，且**研究进展排在科V社区之前**（19 < 20）；
- *   ③ 复用与边界：顶部浮层与 tab 都用设置页那一份 CommunityTab；不缓存凭据、不写死地址；
- *   ④ 顺序契约：入口名与设置页标题是两个 key（改一个不会连带改另一个）。
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[9b] 客户端：顶部品牌入口（order -1，在「…」之前）+ 两个 tab 的声明与顺序')
 {
   const settingsSrc = readFileSync(join(PKG, 'src', 'client', 'settings.tsx'), 'utf8')
@@ -1137,7 +946,6 @@ console.log('\n[9b] 客户端：顶部品牌入口（order -1，在「…」之�
   const panelSrc = readFileSync(join(PKG, 'src', 'client', 'community-panel.tsx'), 'utf8')
   const bundle = readFileSync(join(PKG, 'lib', 'client.js'), 'utf8')
 
-  // ① 顶部：一条品牌入口，order -1（「…」是 session-log-export，没写 order ⇒ 默认 0）
   assert(existsSync(join(PKG, 'src', 'client', 'community-panel.tsx')), '顶部入口的实现文件在位（community-panel.tsx）')
   assert(bundle.includes('conversation.session.header.utilities'), '顶部工具槽位里挂着品牌入口')
   assert(/export const COMMUNITY_BUTTON_ORDER = -1/.test(panelSrc), '品牌入口 order = -1（紧贴「…」左侧）')
@@ -1159,7 +967,6 @@ console.log('\n[9b] 客户端：顶部品牌入口（order -1，在「…」之�
   )
   assert(/CommunityTab send=\{fetchSettingsSend\}/.test(panelSrc), '浮层渲染设置页那一份 CommunityTab（不另写一份）')
 
-  // ② 两个 tab 的声明与顺序（顺序即用户要求的「研究进展在科V社区之前」）
   assert(bundle.includes('convfusion-progress'), '注册了研究进展 tab（id = convfusion-progress）')
   assert(bundle.includes('convfusion-community'), '注册了科V社区 tab（id = convfusion-community）')
   assert(/PROGRESS_VIEW_ORDER = 19/.test(gateSrc), '研究进展 order = 19')
@@ -1175,7 +982,6 @@ console.log('\n[9b] 客户端：顶部品牌入口（order -1，在「…」之�
     '科V社区 tab 的正文是 CommunityView',
   )
 
-  // ③ 复用与静态边界
   assert(/export function CommunityTab\(/.test(settingsSrc), '设置页把 CommunityTab 导出（可被 tab 复用）')
   const viewSrc = readFileSync(join(PKG, 'src', 'client', 'community-view.tsx'), 'utf8')
   assert(
@@ -1185,7 +991,6 @@ console.log('\n[9b] 客户端：顶部品牌入口（order -1，在「…」之�
   assert(!/https?:\/\//.test(viewSrc + gateSrc + panelSrc), 'tab / 闸门 / 顶部入口都不写死服务器地址（全部经宿主 account/*）')
   assert(!/localStorage|sessionStorage/.test(viewSrc + gateSrc + indexSrc), '不在浏览器里缓存凭据')
 
-  // 入口名与设置页标题**必须是两个 key**（用户 2026-09 拍板，仍然有效）
   const zh = (await import(join(PKG, 'src', 'client', 'i18n', 'zh.ts'))).zh
   const en = (await import(join(PKG, 'src', 'client', 'i18n', 'en.ts'))).en
   assertEq(zh['community.entry.label'], '科V社区', '中文界面 tab 叫「科V社区」')
@@ -1194,26 +999,10 @@ console.log('\n[9b] 客户端：顶部品牌入口（order -1，在「…」之�
   assertEq(zh['progress.tab.label'], '研究进展 {percent}', '研究进展 tab 的文案带百分比')
   assertEq(en['progress.tab.label'], 'Progress {percent}', '英文同样带百分比')
 
-  // 只有一份 CommunityTab 实现（重复实现会各带一份）
   const communityTabDefs = bundle.split('function CommunityTab(').length - 1
   assertEq(communityTabDefs, 1, 'bundle 里只有一份 CommunityTab 实现')
 }
 
-/* ════════════════════════════════════════════════════════════════════════
- * 9c. 客户端：两个会话 Tab（研究进展 19 / 科V社区 20）—— 只在研究工作区出现
- *
- * `conversation.view` 的 roster 是**全局**的（所有会话共用；唯一的按会话过滤是官方硬编码的
- * trajectory + 开发者工具开关），所以"只在研究工作区显示"只能靠**随当前显示的会话注册 / 注销
- * **实现。这里用桩 ctx（录注册项）+ 桩会话服务 + 桩 fetch 求值真 bundle，钉住六件事：
- *   ① 只有宿主明确回答 research=true 才注册，而且**两个 tab 一起注册 / 一起注销**；
- *   ② id 与 order 正确（研究进展 19 → 科V社区 20；> trajectory 10 ⇒ 两个一起在最右）；
- *   ③ 研究进展的**文案带百分比**（面板没挂载时 tab 上也有数），且数值变化会重注册刷文案、
- *      没变化则不抖 roster；
- *   ④ 会话切换会跟着注册/注销；**再次进入已知研究会话是同步注册**（不等探针，避免闪一下对话）；
- *   ⑤ 失败即隐藏：无会话服务 / 端点报错 / 协议过旧 → 一条都不注册；
- *   ⑥ 纯函数：当前显示会话的判据、百分比格式化。
- * 另外钉住"内容复用"：科V社区 tab 的正文 import 的是设置页那一个 CommunityTab（不是另写一份）。
- * ════════════════════════════════════════════════════════════════════════ */
 console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 20，条件注册：只在研究工作区）')
 {
   const indexSrc = readFileSync(join(PKG, 'src', 'client', 'index.tsx'), 'utf8')
@@ -1221,7 +1010,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
   const gateSrc = readFileSync(join(PKG, 'src', 'client', 'convfusion-tab.ts'), 'utf8')
   const bundle = readFileSync(join(PKG, 'lib', 'client.js'), 'utf8')
 
-  /* ── 静态边界：复用、最右、不碰别人的槽位 ───────────────────────────── */
   assert(
     /import \{ CommunityTab[^}]*\} from '\.\/settings\.js'/.test(viewSrc),
     'tab 正文 import 的是设置页那一个 CommunityTab（不是另写一份）',
@@ -1229,10 +1017,7 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
   assert(/<CommunityTab\s/.test(viewSrc), 'tab 正文真的渲染 CommunityTab')
   assert(bundle.includes('data-convfusion-community-view'), 'tab 正文带自己的标记属性')
   assert(/overflowY: 'auto'/.test(viewSrc), 'tab 正文自己是滚动容器（viewArea 没有 overflow）')
-  // roster 是全局的：所以显隐只能靠注册/注销，而且判据不能是"猜一个研究工作区出来"
   assert(/conversation\.view/.test(gateSrc), '闸门注册的是 conversation.view（会话 tab 的 roster 槽位）')
-  // 冷启动回归（2026-10 实测：两个 tab 静默消失）：cordis 的 `ctx.get` 默认 strict，
-  // 提供者 fiber 未 ACTIVE 时返回 undefined —— 所以必须①写成 inject 依赖，②读不到要"等"。
   assert(
     /export const inject = \[[^\]]*'sessions'/.test(indexSrc),
     'index.tsx 把 sessions 写成 inject 依赖（不是 get 一次就放弃）',
@@ -1246,7 +1031,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
   assert(/progress\/workspace/.test(gateSrc), '判据复用宿主 progress/workspace（与「研究进展」按钮同一个）')
   assert(/registry|localStorage/.test(viewSrc + gateSrc) === false, 'tab 与闸门都不在浏览器里缓存状态')
 
-  /* ── 求值真 bundle：桩 ctx + 桩会话服务 + 桩 fetch ───────────────────── */
   let mod = null
   try {
     let captured = null
@@ -1258,7 +1042,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
 
   const tick = () => new Promise((r) => setTimeout(r, 0))
 
-  /** 假会话服务：`select(id)` 模拟"保留态转移到该会话"并推送新快照。 */
   const createSessions = (ids) => {
     const byId = {}
     for (const id of ids) byId[id] = { id, retainedBy: {} }
@@ -1284,12 +1067,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
     }
   }
 
-  /**
-   * 桩 ctx：录注册项（按槽位分组）、桩 locale、可用 `get('sessions')` 注入会话服务。
-   *
-   * 还录下 `ctx.inject(deps, cb)`（cordis 的**作用域注入**）——冷启动时服务可能还没 ACTIVE，
-   * 闸门要靠它等服务（见 createCtx 返回的 `fireServiceInject`）。
-   */
   const createCtx = (sessions) => {
     const registered = []
     const injects = []
@@ -1341,23 +1118,12 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       registered,
       injects,
       serviceInjects,
-      /**
-       * 触发 cordis 作用域注入的回调：模拟"服务终于 ACTIVE 了"。
-       *
-       * @param service - 该作用域里 `get('sessions')` 会返回的东西。
-       */
       fireServiceInject: (service) => {
         for (const { callback } of serviceInjects.splice(0)) {
           callback({ slots: ctx.slots, inject: ctx.inject, get: (name) => (name === 'sessions' ? service : undefined) })
         }
       },
       list: () => registered.filter((r) => r.options.name === 'conversation.view'),
-      /**
-       * 卸载：跑一遍 `slots.inject` 回调返回的 disposer。
-       *
-       * ⚠️ 必须做：闸门注册期间挂了一个低频轮询（`setInterval`），不清理的话 node 的事件
-       * 循环永远不空，脚本会一直挂着（实测踩过）。真宿主在插件卸载时就会调用它。
-       */
       disposeAll: () => {
         for (const dispose of disposers.splice(0)) dispose()
       },
@@ -1368,12 +1134,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
     fetch: globalThis.fetch,
     document: globalThis.document,
   }
-  /**
-   * 假 document：只为让闸门挂上 visibilitychange（离线覆盖"工作区变了"那条路）。
-   *
-   * ⚠️ 必须**每个 apply 一份**：桩 ctx 不会卸载上一次的闸门，共用一个 document 会让
-   * `fireVisible()` 同时叫醒前面所有子用例的处理器（实测踩过：调用次数 2 ≠ 1）。
-   */
   const makeDoc = () => {
     const handlers = new Set()
     const doc = {
@@ -1394,7 +1154,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
   }
   globalThis.document = makeDoc().doc
 
-  /** 桩宿主：`answer` 是 progress/workspace 的返回值（null = 抛错）。 */
   let answer = null
   const calls = []
   globalThis.fetch = async (url, init) => {
@@ -1414,18 +1173,15 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
     },
   })
 
-  /** 已建过的桩 ctx：退出前必须卸载（闸门注册期间挂着低频轮询定时器）。 */
   const created = []
   const newCtx = (sessions) => {
     const fake = createCtx(sessions)
     created.push(fake)
     return fake
   }
-  /** 按 tab id 取一条注册项。 */
   const byId = (fake, id) => fake.list().find((r) => r.options.id === id)
 
   try {
-    /* ── ① 没有会话被显示 → 不注册；也没有会话服务 → 不注册（fail closed）── */
     {
       const s = createSessions(['A', 'B'])
       const fake = newCtx(s.service)
@@ -1434,7 +1190,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(fake.list().length, 0, '没有会话被显示 → 不注册 tab')
       assert(fake.injects.includes('conversation.view'), '闸门等在 conversation.view 声明上')
 
-      // 服务还没就绪（冷启动的真实情形：`ctx.get` 默认 strict，提供者未 ACTIVE 就是 undefined）
       const noSessions = newCtx(undefined)
       mod.apply(noSessions.ctx)
       await tick()
@@ -1443,7 +1198,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(noSessions.serviceInjects[0].deps[0], 'sessions', '等的是 sessions 服务')
     }
 
-    /* ── ①b 冷启动路径：服务稍后才就绪 → 一等它就装上（tab 不再静默消失）── */
     {
       const s = createSessions(['A'])
       const fake = newCtx(undefined)
@@ -1462,7 +1216,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(fake.serviceInjects.length, 0, '就绪后不再重复等')
     }
 
-    /* ── ② 会话 A = 研究 → 两个 tab 一起注册，id / order / 文案正确 ─────── */
     {
       const s = createSessions(['A', 'B'])
       const fake = newCtx(s.service)
@@ -1479,7 +1232,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       const community = byId(fake, 'convfusion-community')
       assert(progress !== undefined && community !== undefined, '两个 tab 都在 roster 里')
 
-      // 顺序：研究进展 19 → 科V社区 20（用户 2026-10 指定"研究进展在科V社区之前"）
       assertEq(progress.options.order, mod.PROGRESS_VIEW_ORDER, `研究进展 order = ${mod.PROGRESS_VIEW_ORDER}`)
       assertEq(community.options.order, mod.COMMUNITY_VIEW_ORDER, `科V社区 order = ${mod.COMMUNITY_VIEW_ORDER}`)
       assert(progress.options.order < community.options.order, '研究进展排在科V社区之前')
@@ -1493,7 +1245,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(progress.component, mod.ResearchProgressView, '研究进展 tab 的正文是导出的 ResearchProgressView')
       assertEq(community.component, mod.CommunityView, '科V社区 tab 的正文是导出的 CommunityView')
 
-      // 文案：研究进展**带百分比**（面板没挂载时 tab 上也有数），科V社区是固定名
       assert(progress.options.label().startsWith('progress.tab.label'), '研究进展 tab 文案走 progress.tab.label')
       assert(progress.options.label().includes('percent=62%'), '研究进展 tab 文案里带上了百分比（62%）')
       assertEq(community.options.label(), 'community.entry.label', '科V社区 tab 文案取 community.entry.label')
@@ -1503,7 +1254,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(calls[0].payload.sessionId, 'A', '带上被显示会话的 id（判定按会话，不靠猜）')
     }
 
-    /* ── ③ 会话切换：B 非研究 → 两个一起注销；切回 A（缓存命中）→ **同步**注册 ── */
     {
       const s = createSessions(['A', 'B'])
       const fake = newCtx(s.service)
@@ -1527,13 +1277,11 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(fake.list().length, 2, '切回 A：已知研究 → **同步**注册（不等探针，不闪对话）')
       assertEq(calls.length, 0, '缓存命中时不再调用宿主')
 
-      // 没有会话被显示（例如归档了当前会话）→ 注销
       s.clear()
       await tick()
       assertEq(fake.list().length, 0, '没有会话被显示 → 注销 tab')
     }
 
-    /* ── ④ 工作区变了：窗口重新可见时重判（force）→ 注销 ───────────────── */
     {
       const visibility = makeDoc()
       globalThis.document = visibility.doc
@@ -1554,7 +1302,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(fake.list().length, 0, '工作区不再是研究工作区 → 两个一起注销')
     }
 
-    /* ── ⑤ 百分比变了 → 重注册一次，让 roster 重读 label（tab 文案跟着变）── */
     {
       const visibility = makeDoc()
       globalThis.document = visibility.doc
@@ -1577,20 +1324,18 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assert(label.includes('percent=71%'), 'tab 文案跟到新值（71%）')
       assert(!label.includes('62%'), '旧值不再留在文案里')
 
-      // 百分比没变时不重注册（否则每次轮询都会抖一次 roster）
       const before = byId(fake, 'convfusion-progress')
       visibility.fireVisible()
       await tick()
       assertEq(byId(fake, 'convfusion-progress'), before, '百分比没变 → 注册项不动（不抖 roster）')
     }
 
-    /* ── ⑥ 失败即隐藏：端点报错 / 协议过旧 都不注册 ─────────────────────── */
     {
       const s = createSessions(['A'])
       const fake = newCtx(s.service)
       mod.apply(fake.ctx)
       await tick()
-      answer = null // 抛错
+      answer = null
       s.select('A')
       await tick()
       assertEq(fake.list().length, 0, '宿主不可达 → 不注册 tab')
@@ -1605,7 +1350,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       assertEq(fake2.list().length, 0, '旧宿主协议（形状不可信）→ 不注册 tab')
     }
 
-    /* ── ⑦ research=true 但宿主没给报告 → 注册，文案退回不带百分比 ──────── */
     {
       const s = createSessions(['A'])
       const fake = newCtx(s.service)
@@ -1622,7 +1366,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
       )
     }
 
-    /* ── ⑧ 纯函数 ───────────────────────────────────────────────────────── */
     assertEq(
       mod.currentMainSessionId({ byId: { A: { id: 'A', retainedBy: {} }, B: { id: 'B', retainedBy: { other: 2 } } } }),
       undefined,
@@ -1639,7 +1382,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
     assertEq(mod.percentText(undefined), undefined, '没有值 → undefined（tab 文案退回名字）')
     assertEq(mod.percentText(Number.NaN), undefined, 'NaN → undefined（不编一个数）')
 
-    // 两个 tab 的声明（顺序即 order）：直接调纯函数核对一遍
     const specs = mod.convfusionTabSpecs((key, params) => (params ? `${key} ${JSON.stringify(params)}` : key))
     assertEq(specs.length, 2, 'convfusionTabSpecs 声明两个 tab')
     assertEq(specs[0].id, 'convfusion-progress', '声明顺序：第一个是研究进展')
@@ -1650,7 +1392,6 @@ console.log('\n[9c] 客户端：两个会话 Tab（研究进展 19 / 科V社区 
     globalThis.fetch = originals.fetch
     if (originals.document === undefined) delete globalThis.document
     else globalThis.document = originals.document
-    // 卸载所有桩 ctx：闸门的低频轮询不清掉，node 的事件循环永远不空（脚本会挂住）
     for (const fake of created) fake.disposeAll()
   }
 }
@@ -1672,7 +1413,6 @@ console.log('\n[10] Research Guide：语言规定')
 
 console.log('\n[11] C00 全局能力：研究者自定义流程被注入')
 {
-  // 不注入的话，这段流程只在"按需加载技能"时才可见 → 模型看不到，就得靠用户每轮提醒才推进。
   const baseSkill = (id) => LIB.effectiveSkillContentById(id, CUST.createMemoryCustomizationStore())
   assertEq(
     CTX.extractProcessGuidance(baseSkill(PROC.PROCESS_SKILL_ID)),
@@ -1696,8 +1436,6 @@ console.log('\n[11] C00 全局能力：研究者自定义流程被注入')
     '只改了别的章节 → 不当作流程注入',
   )
 
-  // ⚠️ 「研究方法」这一章**同时承载机器可读的阶段块**（技能正文允许用户在那里改研究过程）：
-  // 那一段必须被剔掉 —— 阶段定义已由上面的阶段列表渲染，原文再注入只是重复。
   const stageBlock = ['```text', 'stage: data | 数据审计 | research-understanding | topic-proposed | 报告', '```'].join('\n')
   const withStages = CUST.createMemoryCustomizationStore()
   withStages.set(PROC.PROCESS_SKILL_ID, 'Research Method', `我的过程：\n\n${stageBlock}\n\n先做数据审计，再建模。`)
@@ -1717,9 +1455,7 @@ console.log('\n[11] C00 全局能力：研究者自定义流程被注入')
     '只写了阶段块（相当于只定制过程定义）→ 不注入流程',
   )
 
-  // 端到端：注入后上下文出现「本项目自己的流程」，且原「阶段不是流水线」的边界仍在
   const ws = mkdtempSync(join(tmpdir(), 'cf-c00-'))
-  // ⚠️ 必须是**研究工作区**（有 project.md）：非研究工作区整体不注入任何上下文
   writeFileSync(
     join(ws, 'project.md'),
     ['---', 'type: research-project', 'topic: T', 'domain: Robotics', '---', '', '## Research Statement', '', 'T', ''].join('\n'),

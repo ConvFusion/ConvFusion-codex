@@ -1,16 +1,3 @@
-/**
- * Research states: the object the metric runs on, plus a synthetic sampler.
- *
- * Two different things live here and the difference matters:
- *
- * * **validation/serialisation** of a state that the product supplies.  This is the
- *   real path: a host system has its own research state and hands it to the metric.
- * * **`sampleState`** — a synthetic panel for demos, tests and the plugin's own
- *   self-check.  It generates *its own* states with its own PRNG; it does **not** replay
- *   the Python panel (that one is MT19937-seeded, and pretending to reproduce it in
- *   TypeScript would be a lie).  Numeric parity is established against states exported
- *   from Python into `fixtures/python-parity.json`, never against this sampler.
- */
 export const MECHANISM_NAMES = [
     'adaptive memory module',
     'attention re-weighting',
@@ -29,7 +16,6 @@ export const ARM_NAMES = [
 ];
 const DATASET_POOL = ['A', 'B', 'C', 'D'];
 const BUDGET_POOL = [4, 6, 8];
-/** Deterministic PRNG (mulberry32): the sampler must be reproducible in TypeScript. */
 function mulberry32(seed) {
     let a = seed >>> 0;
     return () => {
@@ -54,13 +40,6 @@ function sampleWithoutReplacement(rng, values, count) {
 function round1(x) {
     return Math.round(x * 10) / 10;
 }
-/**
- * One synthetic research state: its own observed evidence, the belief that evidence
- * induces, its own budget, and a known true mechanism.
- *
- * `index` selects the position in the panel so that `sampleState(0)` and
- * `sampleState(5)` are different problems, not two draws of one.
- */
 export function sampleState(index = 0, seed = 11) {
     const rng = mulberry32(seed * 1000003 + 17);
     let state = null;
@@ -117,12 +96,10 @@ function drawState(rng) {
         prior,
         budget: choice(rng, BUDGET_POOL),
         true_h: trueH,
-        // h -> active arm is the identity: arm i ablates mechanism i
         truth: null,
     };
 }
 const K = MECHANISM_NAMES.length;
-/** Validate a host-supplied state and fill the defaults the metric needs. */
 export function normaliseState(input) {
     const raw = (typeof input === 'string' ? JSON.parse(input) : input);
     if (!raw || typeof raw !== 'object')

@@ -1,32 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion 2.0 — 设置面的 HTTP 路由**真的挂上了吗**？（能真的收发吗）
- *
- * ## 为什么必须单独有这么一支测试
- *
- * 这里踩过两次坑，都是"插件报告装配成功、功能却是死的"：
- *
- * 1. **第一版**用 `connection.rpc.handle('/convfusion', …)`。它内部是
- *    `owner.effect(() => owner.webServer.register(route), …)`，而 `owner` 上挂着指向
- *    connection 插件自身 fiber 的 shadow（`owner.fiber` 看着是我们，实际属性访问从
- *    shadow 起步），那个 fiber 没有 `webServer` → 抛
- *    `cannot get property "webServer" without inject` → 异常被它自己的 `effect()` 吞掉。
- *    结果：插件加载无错、界面正常出现，浏览器 `POST /convfusion/state` 落到
- *    `dsh-host-frontend-static` 的 fallback 上收到 **HTTP 405**。
- * 2. **第二版**改成自己注册 `webServer` 路由。这次能注册（消费者 context 可以），
- *    但**必须**验证处理器真的能收发 —— 只断言"register 被调用过"是不够的。
- *
- * 所以这支测试用真实的 `HostConnectionService`（提供 `requestRejection` 栅栏）+ 可观测的
- * `webServer` 替身，然后：
- *
- *   - 断言 `POST /dsh-convfusion/state` 走完整条链路，拿到 200 与类别数据；
- *   - 断言信任栅栏**真的被调用**，拒绝时返回 401 而不是数据；
- *   - 断言 GET / 未知路径 / 穿越路径 / 非法 JSON / 超大 body 都被正确拒绝；
- *   - 断言注册失败会**吵出来**（不允许静默成功）。
- *
- * 用法：
- *   node scripts/probe-settings-rpc-route.mjs packages/dsh-convfusion
- */
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -36,13 +8,6 @@ import process from 'node:process'
 
 const PKG = resolve(process.argv[2] || 'packages/dsh-convfusion')
 
-/**
- * 解析一个 DSH 包。
- *
- * `@deepseek-ai/dsh-client-connection` **不是**本插件的依赖（由 profile 提供），
- * 所以按多个根依次尝试：插件自身 → DSH profile → npx 缓存。
- * 找不到时**跳过**并大声说明 —— 静默跳过正是这类问题能溜过去的原因。
- */
 function resolveDsh(name) {
   const roots = [
     join(PKG, 'package.json'),
@@ -57,13 +22,11 @@ function resolveDsh(name) {
   try {
     for (const d of readdirSync(npx)) roots.push(join(npx, d, 'package.json'))
   } catch {
-    /* 没有 npx 缓存也无所谓 */
   }
   for (const root of roots) {
     try {
       return createRequire(root).resolve(name)
     } catch {
-      /* 试下一个根 */
     }
   }
   return null
@@ -104,7 +67,6 @@ function assertEq(a, b, label) {
   assert(ok, label)
 }
 
-/** 一个够真的 node:http 响应替身。 */
 function fakeResponse() {
   return {
     statusCode: 0,
@@ -125,7 +87,6 @@ function fakeResponse() {
   }
 }
 
-/** 一个够真的 node:http 请求替身（body 走 asyncIterator）。 */
 function fakeRequest({ method = 'POST', url = '/dsh-convfusion/state', headers = {}, body = {} } = {}) {
   const buf = Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
   return {
@@ -138,12 +99,6 @@ function fakeRequest({ method = 'POST', url = '/dsh-convfusion/state', headers =
   }
 }
 
-/**
- * 搭一个"真实连接服务 + 可观测 webServer"的宿主。
- *
- * @param opts.withWebServer false = 故意不提供 webServer（验证失败会被吵出来）
- * @param opts.authenticated false = 让信任栅栏拒绝
- */
 async function buildHost(opts = {}) {
   const withWebServer = opts.withWebServer !== false
   const routes = []
@@ -168,7 +123,6 @@ async function buildHost(opts = {}) {
     })
   }
 
-  // 真实的宿主连接服务 —— 提供 requestRejection 栅栏
   const browserAuth = {
     isAuthenticated: () => opts.authenticated !== false,
     authorizeIndex: () => true,
@@ -192,8 +146,6 @@ async function buildHost(opts = {}) {
         getContextOrder: () => 0,
       })
       c.provide('skills', { registerProvider: () => () => {} })
-      // DSH 0.2.0 的 SettingsForms（没有 register）；并挂上 profile 条目 id，
-      // 否则插件会跳过设置装配（见 verify-plugin-load.mjs 的 withProfileEntry）。
       c.provide('settings', {
         update: async () => {},
         configure: () => () => {},
@@ -213,7 +165,6 @@ async function buildHost(opts = {}) {
 const HOME = mkdtempSync(join(tmpdir(), 'cf-route-'))
 process.env.DSH_HOME = HOME
 
-/* ── 1. 路由真的注册，且能收发 ────────────────────────────────────── */
 console.log('\n[1] webServer 可得 → 路由注册，POST 端到端可用')
 {
   const { root, routes, logs } = await buildHost()
@@ -244,7 +195,6 @@ console.log('\n[1] webServer 可得 → 路由注册，POST 端到端可用')
   }
 }
 
-/* ── 2. 信任栅栏真的生效 ──────────────────────────────────────────── */
 console.log('\n[2] 信任 / 鉴权栅栏')
 {
   const { root, routes } = await buildHost({ authenticated: false })
@@ -260,7 +210,6 @@ console.log('\n[2] 信任 / 鉴权栅栏')
   }
 }
 
-/* ── 3. 方法 / 路径 / body 的边界 ─────────────────────────────────── */
 console.log('\n[3] 方法、路径与请求体边界')
 {
   const { root, routes } = await buildHost()
@@ -297,11 +246,8 @@ console.log('\n[3] 方法、路径与请求体边界')
   }
 }
 
-/* ── 4. 失败不能静默 ───────────────────────────────────────────────── */
 console.log('\n[4] 两种失败路径都不许静默')
 {
-  // 4a：注册抛错（例如路由冲突）→ 插件整体仍可用，但必须记 error。
-  //     这正是第一版 RPC 渠道的真实形态：异常被 effect 吞掉、日志里什么都没有。
   const throwing = await buildHost({ registerThrows: true })
   let err = null
   try {
@@ -314,8 +260,6 @@ console.log('\n[4] 两种失败路径都不许静默')
   const complained = throwing.logs.error.some((l) => /路由注册失败/.test(l))
   assert(complained, `注册失败必须记 error（实际 error=${JSON.stringify(throwing.logs.error)}）`)
 
-  // 4b：profile 里根本没有 webServer（headless）→ 插件照常工作，只是没有设置面。
-  //     这不是错误，不该吵；但也绝不能"看起来注册了"。
   const headless = await buildHost({ withWebServer: false })
   let err2 = null
   try {

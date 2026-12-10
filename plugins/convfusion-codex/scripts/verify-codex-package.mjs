@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Exercise the actual installed entrypoint, outside the source dependency tree. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, cpSync, rmSync, mkdirSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -41,8 +40,6 @@ try {
   const globalSession = responses.get(7).result.structuredContent.uiSession
   const taskSession = responses.get(8).result.structuredContent.uiSession
   const uiCall = (id, token, endpoint, extra = {}) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'research_ui_action', arguments: { ui_session: token, endpoint, ...extra } } })
-  // The initial STDIO process has exited. Its cached tool result must work in
-  // a new process; task and global capabilities retain their original scope.
   const replacement = run([uiCall(1, globalSession, 'codex/bootstrap')])
   assert.equal(replacement.status, 0, replacement.stderr)
   const selected = JSON.parse(replacement.stdout.trim()).result

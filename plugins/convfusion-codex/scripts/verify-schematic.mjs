@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * ConvFusion — 论文示意图（`research_schematic`）自检
- *
- * 这个能力存在的理由：本课题组的示意图规程（白底黑框小圆角、粗体标题+灰描述、
- * 单栏 ≥7pt、出厂前跑几何断言）此前只存在于**某一个工作区的 papers/figures_kit.py**，
- * 于是别的工作区只能复制脚本（副本会分叉），或者改用别的渲染器（同篇论文出现两种风格）。
- * 现在绘图实现随插件发行（`assets/figures_kit/`），这个脚本守住它：
- *
- *   [1] 资产齐全：figures_kit.py 与 render_schematic.py 都在包内
- *   [2] 正常路径：6 框 2×3 流程图渲染成功，写出 PDF
- *   [3] 几何断言**不是**摆设：框重叠的 IR 必须被拒（且不覆盖已有好图）
- *   [4] 可读性判据：单栏（252pt）下报出 effectiveNodePt 与 legible
- *   [5] 结构性错误不抛异常：未知节点、空 nodes、坏 role 都返回 { ok:false, error }
- *   [6] 确定性：同一 spec 渲染两次逐字节相同
- *   [7] 工具层：research_schematic 已登记，参数与输出描述齐全
- *
- * 用法：node scripts/verify-schematic.mjs
- */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,7 +24,6 @@ function ok(name, cond, detail = '') {
   }
 }
 
-/* ── [1] 资产齐全 ─────────────────────────────────────────────── */
 console.log('\n[1] 随包发行的绘图资产')
 const script = S.findSchematicScript()
 ok('render_schematic.py 可定位', Boolean(script), script ?? 'not found')
@@ -80,7 +61,6 @@ const specBase = {
   ],
 }
 
-/* ── [2] 正常路径 ─────────────────────────────────────────────── */
 console.log('\n[2] 正常渲染')
 const r1 = S.renderSchematic({ spec: { ...specBase, outDir: out } })
 ok('渲染成功', r1.ok === true, r1.error ?? '')
@@ -88,20 +68,17 @@ ok('写出 PDF', Boolean(r1.pdf && existsSync(r1.pdf)), r1.pdf ?? '')
 ok('几何统计齐全', Boolean(r1.stats && r1.stats.boxes === 6 && r1.stats.edges === 6), JSON.stringify(r1.stats ?? {}))
 ok('纵横比宽而矮', typeof r1.aspect === 'number' && r1.aspect >= 1.7, String(r1.aspect))
 
-/* ── [3] 几何断言必须拒 ───────────────────────────────────────── */
 console.log('\n[3] 几何断言会拒绝坏布局')
 const overlapSpec = {
   ...specBase,
   name: 'verify_overlap',
   outDir: out,
-  // 两行压在同一位置：框必然重叠
   rows: [0.5, 0.52],
 }
 const r2 = S.renderSchematic({ spec: overlapSpec })
 ok('框重叠被拒', r2.ok === false, String(r2.error ?? '').slice(0, 90))
 ok('拒绝时不写文件', !existsSync(join(out, 'verify_overlap.pdf')))
 
-/* ── [4] 可读性判据 ───────────────────────────────────────────── */
 console.log('\n[4] 单栏可读性')
 const r3 = S.renderSchematic({ spec: { ...specBase, name: 'verify_column', outDir: out }, targetWidthPt: 252 })
 ok('报告 effectiveNodePt', Array.isArray(r3.effectiveNodePt), JSON.stringify(r3.effectiveNodePt ?? null))
@@ -109,7 +86,6 @@ ok('单栏 legible', r3.legible === true)
 const r4 = S.renderSchematic({ spec: { ...specBase, name: 'verify_wide', outDir: out, size: [7.4, 2.0] }, targetWidthPt: 252 })
 ok('过宽的图被判不可读', r4.ok === true && r4.legible === false, `aspect ${r4.aspect}`)
 
-/* ── [5] 结构性错误不抛异常 ───────────────────────────────────── */
 console.log('\n[5] 结构性错误 → 返回值，不抛异常')
 const badCases = [
   ['未知节点', { ...specBase, name: 'bad1', outDir: out, edges: [{ from: 'a', to: 'nope' }] }],
@@ -128,24 +104,17 @@ for (const [label, spec] of badCases) {
   ok(`${label} 不抛异常且被拒`, !threw && res && res.ok === false, String(res?.error ?? '').slice(0, 70))
 }
 
-/* ── [6] 确定性 ───────────────────────────────────────────────── */
 console.log('\n[6] 同一 spec 渲染两次逐字节相同')
 const a = S.renderSchematic({ spec: { ...specBase, name: 'verify_det', outDir: out } })
 const bytesA = readFileSync(a.pdf)
 const b = S.renderSchematic({ spec: { ...specBase, name: 'verify_det', outDir: out } })
 const bytesB = readFileSync(b.pdf)
-/**
- * PDF 里 matplotlib 会写 CreationDate，所以"逐字节相同"是把噪声当判据。
- * 真正要守的是**画出来的内容**确定：同一 spec 两次渲染的几何统计与字号必须一致，
- * 且矢量内容（去掉元数据后的流）规模一致。
- */
 const sameStats = JSON.stringify(a.stats) === JSON.stringify(b.stats)
 const samePt = JSON.stringify(a.effectiveNodePt) === JSON.stringify(b.effectiveNodePt)
 const sizeDelta = Math.abs(bytesA.length - bytesB.length)
 ok('几何统计确定', sameStats && samePt, JSON.stringify(a.stats))
 ok('矢量内容规模一致（忽略 PDF 时间戳）', sizeDelta === 0, `${bytesA.length} vs ${bytesB.length} bytes`)
 
-/* ── [7] 工具层登记 ───────────────────────────────────────────── */
 console.log('\n[7] 工具层 research_schematic')
 const plugin = await import(lib('research/research-tools.js'))
 const tools = plugin.defineResearchTools(() => join(ROOT, 'workspace'))
@@ -157,7 +126,6 @@ ok('有明确的使用边界说明', String(tool?.description ?? '').includes('r
 ok('输出可渲染', typeof tool?.output?.render === 'function')
 
 
-/* ── [8] 泳道与车道感知走线 ───────────────────────────────────── */
 console.log('\n[8] 泳道（lanes）与车道感知走线')
 const laneSpec = {
   name: 'verify_lanes', outDir: out,
@@ -203,11 +171,6 @@ const vBad = S.renderSchematic({ spec: { ...laneSpec, name: 'bad_rowgap', outDir
   edges: [{ from: 'g', to: 'd', route: 'rowgap' }] } })
 ok('rowgap 端点不在车道内时被拒', vBad.ok === false, String(vBad.error ?? '').slice(0, 80))
 
-// 模式 A 的回归（2026-10-16）：泳道图**只给 cols、不给 rows** 是唯一正确的写法。
-// 实测事故：调用方为了消除「需要 cols 与 rows」而补上 rows，于是切到模式 B，
-// 不同车道里同一 col/row 的框落在同一坐标上，报出的是"文字重叠/框重叠"——
-// 指向完全错误的方向，连改三次 IR 都没改对，最后换用了另一个渲染器。
-// 这两条断言把「不给 rows 能渲染」和「给了 rows 会得到解释」钉死。
 const laneNoRows = S.renderSchematic({
   spec: {
     name: 'verify_lane_no_rows', outDir: out, size: [7.16, 3.2],
@@ -240,7 +203,6 @@ ok('模式 A 陷阱的报错解释真正原因（提到 rows / grid 摆放），
   /rows/.test(String(laneWithRows.error ?? '')) && /grid|摆放/.test(String(laneWithRows.error ?? '')),
   String(laneWithRows.error ?? '').slice(-160))
 
-// 模式 B：给了 rows 时，框按 grid 摆、lane 只作容器（Paper 2 Fig 1 的结构）
 const modeB = {
   name: 'verify_modeb', outDir: out, size: [7.16, 3.7],
   cols: [0.14, 0.45, 0.80], rows: [0.16, 0.39, 0.62, 0.85],
@@ -269,7 +231,6 @@ ok('模式 B 车道名不压框 / 走线不贴车道边框',
   (rB.stats?.lane_label_clear_in ?? 0) >= 0.10 && (rB.stats?.lane_edge_clear_in ?? 0) >= 0.04,
   `${rB.stats?.lane_label_clear_in} / ${rB.stats?.lane_edge_clear_in}`)
 
-// 随包发行的样板 spec：别的 agent 靠它知道泳道图怎么写；它必须存在、且真的过校验（防样板腐烂）
 const exPath = join(ROOT, 'assets', 'figures_kit', 'examples', 'lanes_feedback.json')
 ok('样板 spec 随包发行', existsSync(exPath), exPath)
 if (existsSync(exPath)) {
@@ -278,12 +239,6 @@ if (existsSync(exPath)) {
     rEx.error ?? JSON.stringify(rEx.stats ?? {}))
 }
 
-/* ── 技能可达性：工具做出来必须有人叫它 ─────────────────────────────
- * 实测过的失效方式：`assets/figures_kit/` 与 `research_schematic` 是 v0.5.10 加的，
- * 而 C08P07 技能正文当时还写着 "One tool, research_diagram"（v0.5.5 之前的原文）——
- * 于是**照着技能走的 agent 永远不会调用这个工具**，它等于是死的。
- * 所以这里钉一条：技能必须同时点名两个渲染器，并给出选哪个的判据。
- */
 const skillPath = join(ROOT, 'skills', 'convfusion-research', 'references', 'academic-writing', 'paper-diagrams.md')
 ok('C08P07 技能存在', existsSync(skillPath), skillPath)
 if (existsSync(skillPath)) {
@@ -295,7 +250,6 @@ if (existsSync(skillPath)) {
   ok('技能不再声称"本技能不导出 PDF"', !/does not export PDF/i.test(md))
 }
 
-/* ── 换行、回边与长说明必须验证导出的 PDF ─────────────────────── */
 try {
   const probe = findDiagramPython()
   if (!probe.ok) throw new Error(probe.error)
@@ -305,7 +259,6 @@ try {
   ok('说明换行、回边单走廊与长说明 PDF 回归通过', false, String(error))
 }
 
-/* ── 结果 ─────────────────────────────────────────────────────── */
 rmSync(out, { recursive: true, force: true })
 console.log(`\n${failed} failed / ${passed} passed`)
 process.exit(failed === 0 ? 0 : 1)

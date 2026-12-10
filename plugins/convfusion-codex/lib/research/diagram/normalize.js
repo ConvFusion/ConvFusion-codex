@@ -1,28 +1,11 @@
-/**
- * ConvFusion — Diagram IR 规范化与**结构**校验（v0.5.5 / C08P07）
- *
- * 输入是 Agent 写的任意 JSON（`unknown`），输出是**内部规范化结构** + 结构诊断。
- * 这一层只回答"这份 IR 说不说得通"：字段类型、id 唯一、枚举合法、引用存在、
- * group 关系成树。图的连通性与视觉问题在 `validate.ts` 里查（那一层需要先布局）。
- *
- * 设计取向：**尽可能恢复**。一处枚举写错不该让整张图消失 —— 能回退到默认值的就回退，
- * 同时报一条 error/warning，让 Agent 按 `code` 改。只有"根本没有图"（nodes 为空或
- * 不是对象）才算致命。
- */
 import { DIAGRAM_TYPES, EDGE_TYPES, IR_VERSION, LAYOUT_ALGORITHMS, LAYOUT_DIRECTIONS, NODE_TYPES, STYLE_TOKENS, error, warning, } from './types.js';
 import { NODE_STYLE_BY_TYPE } from './styles.js';
-/** 层间距的可调范围（见 `DiagramLayoutSpec.layer_gap`）。 */
 export const LAYER_GAP_MIN = 12;
 export const LAYER_GAP_MAX = 120;
-/** 并排泳道之间水平间距的范围（见 `DiagramLayoutSpec.group_gap`）。 */
 export const GROUP_GAP_MIN = 24;
 export const GROUP_GAP_MAX = 240;
-/** 线间最小间距的范围（见 `DiagramLayoutSpec.edge_gap`）。 */
 export const EDGE_GAP_MIN = 0;
 export const EDGE_GAP_MAX = 24;
-/* ════════════════════════════════════════════════════════════════════════
- * 小工具
- * ════════════════════════════════════════════════════════════════════════ */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 function isObject(v) {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,10 +17,6 @@ function pickEnum(v, allowed) {
     const s = asString(v);
     return s !== undefined && allowed.includes(s) ? s : undefined;
 }
-/* ════════════════════════════════════════════════════════════════════════
- * 主入口
- * ════════════════════════════════════════════════════════════════════════ */
-/** 把任意 JSON 规范化为内部结构。**不抛异常**：坏输入变成诊断。 */
 export function normalizeIr(raw) {
     const diagnostics = [];
     if (!isObject(raw)) {
@@ -45,7 +24,6 @@ export function normalizeIr(raw) {
         return { diagram: null, diagnostics, fatal: true };
     }
     const src = raw;
-    /* ── 顶层枚举 ─────────────────────────────────────────────────────── */
     const type = pickEnum(src.type, DIAGRAM_TYPES);
     if (type === undefined) {
         diagnostics.push(error('UNKNOWN_DIAGRAM_TYPE', `Unknown or missing diagram type: ${JSON.stringify(src.type ?? null)}`, undefined, `Use one of: ${DIAGRAM_TYPES.join(', ')}.`));
@@ -74,7 +52,6 @@ export function normalizeIr(raw) {
             layerGap = clamped;
         }
     }
-    /** 一个"数值 + 范围"的通用解析：类型错报 error，越界 clamp 并 warning。 */
     const pickNumber = (raw, field, min, max, hint) => {
         if (raw === undefined)
             return undefined;
@@ -101,7 +78,6 @@ export function normalizeIr(raw) {
     if (layoutRaw.algorithm !== undefined && pickEnum(layoutRaw.algorithm, LAYOUT_ALGORITHMS) === undefined) {
         diagnostics.push(error('UNKNOWN_LAYOUT_ALGORITHM', `Unknown layout.algorithm: ${JSON.stringify(layoutRaw.algorithm)}`, undefined, `Use one of: ${LAYOUT_ALGORITHMS.join(', ')}.`));
     }
-    /* ── IR 级默认样式（要在 nodes/edges 之前解析，它们会用到）────────── */
     const styleDefaults = {};
     if (src.styles !== undefined && !isObject(src.styles)) {
         diagnostics.push(error('BAD_FIELD_TYPE', '`styles` must be an object.', undefined, 'Omit it, or use {"node":"module","edge":"data-flow","group":"container"}.'));
@@ -111,7 +87,6 @@ export function normalizeIr(raw) {
             const v = src.styles[key];
             if (v === undefined)
                 continue;
-            // `edge` 取 edge type 而不是 node 样式 token（见 DiagramStyleDefaults 的说明）
             const allowed = key === 'edge' ? EDGE_TYPES : STYLE_TOKENS;
             const token = pickEnum(v, allowed);
             if (token === undefined) {
@@ -124,13 +99,12 @@ export function normalizeIr(raw) {
                 styleDefaults[key] = token;
         }
     }
-    /* ── nodes（唯一的必需字段）───────────────────────────────────────── */
     if (!Array.isArray(src.nodes) || src.nodes.length === 0) {
         diagnostics.push(error('EMPTY_DIAGRAM', '`nodes` must be a non-empty array.', undefined, 'A diagram needs at least one node; add the entities the figure must show.'));
         return { diagram: null, diagnostics, fatal: true };
     }
     const nodes = [];
-    const seenIds = new Map(); // id → 元素种类（报重复用）
+    const seenIds = new Map();
     const claimId = (id, kind, label) => {
         const prev = seenIds.get(id);
         if (prev !== undefined) {
@@ -188,7 +162,6 @@ export function normalizeIr(raw) {
         diagnostics.push(error('EMPTY_DIAGRAM', 'No usable node found in `nodes`.', undefined, 'Each node needs at least a string "id" and "label".'));
         return { diagram: null, diagnostics, fatal: true };
     }
-    /* ── groups ───────────────────────────────────────────────────────── */
     const groups = [];
     const groupById = new Map();
     if (src.groups !== undefined) {
@@ -246,9 +219,6 @@ export function normalizeIr(raw) {
             }
         }
     }
-    /* ── 成员关系：node.group 与 group.children 合并 ──────────────────── */
-    // 两种写法都合法（dev-note §10 的 node.group、§11 的 group.children）。
-    // 冲突/未知引用必须报出来 —— 静默丢弃成员会让"图少了一个模块"这种缺陷无法追查。
     for (const g of groups) {
         for (const m of g.members) {
             if (!groupById.has(m) && !nodes.some((n) => n.id === m)) {
@@ -282,7 +252,6 @@ export function normalizeIr(raw) {
         if (!g.members.includes(n.id))
             g.members.push(n.id);
     }
-    // group.children 里出现的 node 也要记进 groupOfNode（两种写法等价）
     for (const g of groups) {
         for (const m of g.members) {
             const node = nodes.find((n) => n.id === m);
@@ -300,7 +269,6 @@ export function normalizeIr(raw) {
             node.group = g.id;
         }
     }
-    // 深度（含环保护）
     for (const g of groups) {
         let depth = 1;
         let cursor = g;
@@ -320,7 +288,6 @@ export function normalizeIr(raw) {
             diagnostics.push(error('GROUP_NESTING_TOO_DEEP', `Group "${g.id}" is nested ${depth} levels deep.`, g.id, 'Phase 1 supports at most two levels of nesting.'));
         }
     }
-    /* ── edges ────────────────────────────────────────────────────────── */
     const knownEndpoint = (id) => nodes.some((n) => n.id === id) || groupById.has(id);
     const edges = [];
     const rawEdges = Array.isArray(src.edges) ? src.edges : [];
@@ -373,7 +340,6 @@ export function normalizeIr(raw) {
             order: edges.length,
         });
     }
-    /* ── cards：流程之外的卡片栏 ──────────────────────────────────────── */
     const cards = [];
     const rawCards = Array.isArray(src.cards) ? src.cards : [];
     for (let i = 0; i < rawCards.length; i++) {
@@ -398,7 +364,6 @@ export function normalizeIr(raw) {
             order: cards.length,
         });
     }
-    /* ── labels ───────────────────────────────────────────────────────── */
     const labels = [];
     const rawLabels = Array.isArray(src.labels) ? src.labels : [];
     if (src.labels !== undefined && !Array.isArray(src.labels)) {
@@ -424,7 +389,6 @@ export function normalizeIr(raw) {
         }
         labels.push({ id, text, anchor });
     }
-    /* ── 画布与默认样式 ───────────────────────────────────────────────── */
     const canvasRaw = isObject(src.canvas) ? src.canvas : {};
     const canvas = {};
     for (const key of ['width', 'height']) {
@@ -461,12 +425,6 @@ export function normalizeIr(raw) {
         fatal: false,
     };
 }
-/**
- * `refs` 解析：一串论文资产编号（`C1` / `C003` / `E008`）。
- *
- * 形状不对时**报 warning 而不是静默丢弃**：`refs` 是图上要印出来的东西，
- * 悄悄丢掉一个引用等于图上少了一个论点标注，而作者以为它印上去了。
- */
 const REF_PATTERN = /^[A-Za-z]{1,3}\d{1,4}$/;
 function normalizeRefs(value, owner) {
     const diags = [];
@@ -491,7 +449,6 @@ function normalizeRefs(value, owner) {
     }
     return out.length > 0 ? { refs: out, diags } : { diags };
 }
-/** `evidence` 字段宽松解析：字符串或 `{source, note}` 都接受。 */
 function normalizeEvidence(raw) {
     if (raw === undefined)
         return [];
@@ -513,10 +470,6 @@ function normalizeEvidence(raw) {
     }
     return out;
 }
-/* ════════════════════════════════════════════════════════════════════════
- * group 树查询（layout / validate 共用）
- * ════════════════════════════════════════════════════════════════════════ */
-/** 一个 group 下的**叶子 node**（递归展开子 group）。 */
 export function leafNodesOf(diagram, groupId) {
     const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
     const groups = new Map(diagram.groups.map((g) => [g.id, g]));
@@ -540,11 +493,9 @@ export function leafNodesOf(diagram, groupId) {
     walk(groupId);
     return out;
 }
-/** 由最深层 group 开始向上排序（画容器时要先画内层）。 */
 export function groupsDeepestFirst(diagram) {
     return [...diagram.groups].sort((a, b) => b.depth - a.depth || a.order - b.order);
 }
-/** 由最外层 group 开始（父节点优先）。 */
 export function groupsShallowestFirst(diagram) {
     return [...diagram.groups].sort((a, b) => a.depth - b.depth || a.order - b.order);
 }

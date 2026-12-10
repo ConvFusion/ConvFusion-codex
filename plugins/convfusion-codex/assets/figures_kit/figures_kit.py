@@ -35,22 +35,17 @@ from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 HERE = Path(__file__).resolve().parent
 LATEX = HERE.parent / "latex" / "figures"
 INK, MUT, ACC, REJ = "#1b1b1f", "#5b5b63", "#1565c0", "#b3261e"
-# 一对部署目标色（蓝 / 橙）：白底上都醒目，互为对立色，且对色觉障碍友好。
-# 图中只把"这是被考核的目标"涂色，其余节点一律近黑 —— 颜色必须有单一含义。
 ACC2 = "#c2410c"
 FS_LAB, FS_DESC = 8.6, 7.0
-PAD, LH = 0.075, 1.42          # 内边距(英寸)、行高系数
-BOX_PAD = 0.012                # 节点框 boxstyle pad：视觉边框比登记矩形外扩这么多
-LANE_PAD = 0.02                # 车道框 boxstyle pad：同上（登记的 rect 即视觉边框）
+PAD, LH = 0.075, 1.42
+BOX_PAD = 0.012
+LANE_PAD = 0.02
 LANE_EC, LANE_FC, LANE_LS = "#c7ccd4", "#f7f8fa", (0, (4, 3))
-LANE_BAND = 0.16               # 车道名默认保留带高度（车道名文字必须整段落在其内）
-LANE_LABEL_CLEAR = 0.06        # 车道名文字矩形 ↔ 任一节点框 的最小净空
-LANE_EDGE_CLEAR = 0.04         # 近水平/近垂直连线 ↔ 车道边框 的最小净空（共线重叠即违规）
-LANE_EDGE_EPS = 0.02           # 判定「近水平 / 近垂直」的斜率阈值
+LANE_BAND = 0.16
+LANE_LABEL_CLEAR = 0.06
+LANE_EDGE_CLEAR = 0.04
+LANE_EDGE_EPS = 0.02
 
-# 角色注册表：role 名 -> 颜色，节点与连线都按它上色。
-# 调用者可用 register_role()/register_roles() 追加自己的语义色，不必改本文件；
-# spec 也可以写顶层 "palette" 字段按图声明，render_schematic 会代其注册。
 ROLES: dict[str, str] = {
     "normal": INK,
     "muted": MUT,
@@ -94,7 +89,7 @@ def wrap(text: str, max_lines: int = 3, max_chars: int = 26) -> list[str]:
             lines.append(cur); cur = w
     if cur:
         lines.append(cur)
-    if len(lines) > max_lines:                       # 合并溢出，避免框高失控
+    if len(lines) > max_lines:
         lines = lines[:max_lines - 1] + [" ".join(lines[max_lines - 1:])]
     return lines
 
@@ -151,14 +146,13 @@ class Sheet:
         self.ax = self.fig.add_axes([0, 0, 1, 1])
         self.ax.set_xlim(0, w); self.ax.set_ylim(0, h); self.ax.axis("off")
         self.w, self.h = w, h
-        self.texts: list[tuple] = []                 # (artist, x, y, w, h)
-        self.boxes: list[tuple] = []                 # (x, y, w, h, id)
-        self.edges: list[tuple] = []                 # (p, q, endpoints)
-        self.lanes: list[tuple] = []                 # (x, y, w, h, label)：**视觉边框**（含 LANE_PAD）
-        self.lane_labels: list = []                  # 与 self.lanes 一一对应的车道名 Text
-        self.lane_bands: list[float] = []            # 与 self.lanes 一一对应的保留带高度
+        self.texts: list[tuple] = []
+        self.boxes: list[tuple] = []
+        self.edges: list[tuple] = []
+        self.lanes: list[tuple] = []
+        self.lane_labels: list = []
+        self.lane_bands: list[float] = []
 
-    # ── 文字实测（英寸） ───────────────────────────────────────────────
     def measure(self, s: str, fs: float, weight: str = "normal") -> tuple[float, float]:
         t = self.ax.text(0, -20, s, fontsize=fs, fontweight=weight)
         self.fig.canvas.draw()
@@ -192,8 +186,7 @@ class Sheet:
         out: list[str] = []
         for seg in str(text).split("\n"):
             out.extend(self.wrap_fit(seg, max_w, fs, max_lines))
-        # Preserve all text if the line budget is exhausted, as wrap_fit does.
-        # The geometry gate can reject overlong text; silently dropping it cannot.
+        # 保留超出行数预算的文字，让几何校验报告溢出。
         if len(out) > max_lines:
             out = out[:max_lines - 1] + [" ".join(out[max_lines - 1:])]
         return out
@@ -217,8 +210,6 @@ class Sheet:
         self.ax.add_patch(FancyBboxPatch((x0, y0), bw, bh,
                                          boxstyle=f"round,pad={BOX_PAD},rounding_size=0.03",
                                          ec=hatch_col, fc="white", lw=1.15, zorder=2))
-        # 游标式排版：每行占据自己完整的一行高，行与行不可能重叠
-        # （此前用"加回一行高再减半差"定位描述首行，标题与首行中心只差约 1 pt，必然压字）
         cur = y0 + bh - PAD
         for l in lab_lines:
             lh = FS_LAB * LH / 72
@@ -257,9 +248,9 @@ class Sheet:
           · self.texts      ← 车道名文字，供"文字在框内 / 文字与文字不重叠"检查；
           · self.lane_labels/self.lane_bands ← 供 ④ 精确测量车道名矩形与保留带。
         """
-        rect = self.group(x0, y0, x1, y1, label)     # 登记的即视觉边框
-        lab = self.ax.texts[-1]                      # group 刚画的车道名
-        lab.set_y(y1 - 0.04)                         # 略上移，使其整段落在保留带内
+        rect = self.group(x0, y0, x1, y1, label)
+        lab = self.ax.texts[-1]
+        lab.set_y(y1 - 0.04)
         self.texts.append((lab, rect[0], rect[1], rect[2], rect[3]))
         self.lanes.append((rect[0], rect[1], rect[2], rect[3], label))
         self.lane_labels.append(lab)
@@ -292,7 +283,6 @@ class Sheet:
         self.arrow(p, q, **kw)
         self.edges[-1] = ([p, q], (src[4], dst[4]))
 
-    # ── 出厂校验 ─────────────────────────────────────────────────────
     def assert_clean(self, name: str) -> dict:
         """六条几何判据；任一失败即 AssertionError。返回实测的最小净空（英寸），供出图脚本与复核脚本引用。
 
@@ -303,14 +293,14 @@ class Sheet:
         """
         r = self.fig.canvas.get_renderer()
         bad = []
-        for a, x0, y0, bw, bh in self.texts:                      # ① 文字在框内
+        for a, x0, y0, bw, bh in self.texts:
             bb = a.get_window_extent(r)
             dx0, dy0 = bb.x0 / self.fig.dpi, bb.y0 / self.fig.dpi
             dx1, dy1 = bb.x1 / self.fig.dpi, bb.y1 / self.fig.dpi
             if dx0 < x0 - 0.012 or dx1 > x0 + bw + 0.012 or dy0 < y0 - 0.012 or dy1 > y0 + bh + 0.012:
                 bad.append(f"文字越框: 「{a.get_text()[:34]}」")
-        rects = []                                                # ①b 文字与文字不重叠（本条此前缺失，
-        for a, x0, y0, bw, bh in self.texts:                      #     导致"加粗标题压住首行说明"漏检出厂）
+        rects = []
+        for a, x0, y0, bw, bh in self.texts:
             bb = a.get_window_extent(r)
             rects.append((bb.x0 / self.fig.dpi, bb.y0 / self.fig.dpi,
                           bb.x1 / self.fig.dpi, bb.y1 / self.fig.dpi, a.get_text()))
@@ -321,14 +311,14 @@ class Sheet:
                 oy = min(ay1, by1) - max(ay0, by0)
                 if ox > 0.004 and oy > 0.004:
                     bad.append(f"文字重叠: 「{at[:24]}」 × 「{bt[:24]}」 ({ox*72:.1f}×{oy*72:.1f} pt)")
-        for i in range(len(self.boxes)):                          # ② 框不重叠
+        for i in range(len(self.boxes)):
             for j in range(i + 1, len(self.boxes)):
                 ax0, ay0, aw, ah, ai = self.boxes[i]; bx0, by0, bw2, bh2, bi = self.boxes[j]
                 ox = min(ax0 + aw, bx0 + bw2) - max(ax0, bx0)
                 oy = min(ay0 + ah, by0 + bh2) - max(ay0, by0)
                 if ox > 0.02 and oy > 0.02:
                     bad.append(f"框重叠: {ai} × {bi} ({ox:.3f}×{oy:.3f} in)")
-        for pts, ends in self.edges:                              # ③ 连线不穿非端点框
+        for pts, ends in self.edges:
             if not ends:
                 continue
             for i in range(len(pts) - 1):
@@ -336,23 +326,20 @@ class Sheet:
                 for x0, y0, bw, bh, nid in self.boxes:
                     if nid in ends:
                         continue
-                    # 用**精确线段-矩形求交**，不做采样。此前按 5 个参数点采样，一条斜穿薄框的
-                    # 线段可以整体落在采样点之间而不被发现（实测：4 条横向流程全部用 route="v"
-                    # 画成斜线、斜穿左右邻居，而 ③ 判据"校验通过"）。
+                    # 使用精确线段求交，采样可能漏掉穿过薄框的线段。
                     if _segment_crosses_rect(px, py, qx, qy, x0 + 0.02, y0 + 0.02,
                                              x0 + bw - 0.02, y0 + bh - 0.02):
                         bad.append(f"连线穿过 {nid}: {ends[0]}→{ends[1]} ({px:.2f},{py:.2f})→({qx:.2f},{qy:.2f})")
                         break
-        # ④ 车道名不得压到任何节点框（车道名保留带就是为此存在的）
         m_lab = None
         for (lx0, ly0, lw, lh, lbl), artist, band in zip(self.lanes, self.lane_labels, self.lane_bands):
             bb = artist.get_window_extent(r)
             tx0, ty0 = bb.x0 / self.fig.dpi, bb.y0 / self.fig.dpi
             tx1, ty1 = bb.x1 / self.fig.dpi, bb.y1 / self.fig.dpi
-            if ty0 < ly0 + lh - band - 0.005:                     # 保留带没留够：车道名伸到带外
+            if ty0 < ly0 + lh - band - 0.005:
                 bad.append(f"车道名越出保留带({band:.2f} in): 「{lbl[:24]}」")
             for x0, y0, bw, bh, nid in self.boxes:
-                bx0, by0 = x0 - BOX_PAD, y0 - BOX_PAD             # 用**视觉边框**（含 pad）算净空
+                bx0, by0 = x0 - BOX_PAD, y0 - BOX_PAD
                 bx1, by1 = x0 + bw + BOX_PAD, y0 + bh + BOX_PAD
                 dx = max(bx0 - tx1, tx0 - bx1, 0.0)
                 dy = max(by0 - ty1, ty0 - by1, 0.0)
@@ -363,8 +350,6 @@ class Sheet:
                 elif gap < LANE_LABEL_CLEAR:
                     bad.append(f"车道名离节点框过近: 「{lbl[:24]}」 × {nid}"
                                f"（净空 {gap*72:.1f} pt < {LANE_LABEL_CLEAR*72:.0f} pt）")
-        # ⑤ 连线不得**沿着**车道边框走：近水平段只可能与车道上下边框共线、近垂直段只可能与
-        #    左右边框共线；垂直穿过边框一点（投影在另一轴上）不算违规，故两轴分开查。
         m_edge = None
         for pts, ends in self.edges:
             who = f"{ends[0]}→{ends[1]}" if ends else "?"
@@ -373,7 +358,7 @@ class Sheet:
                 sx0, sx1 = sorted((px, qx)); sy0, sy1 = sorted((py, qy))
                 for x0, y0, bw, bh, lbl in self.lanes:
                     short = f"「{lbl[:22]}」"
-                    if abs(qy - py) < LANE_EDGE_EPS:              # 近水平 → 查车道上下边框
+                    if abs(qy - py) < LANE_EDGE_EPS:
                         if min(sx1, x0 + bw) - max(sx0, x0) > 0.01:
                             for by, tag in ((y0, "下"), (y0 + bh, "上")):
                                 d = abs(py - by)
@@ -381,7 +366,7 @@ class Sheet:
                                 if d < LANE_EDGE_CLEAR:
                                     bad.append(f"连线沿车道{tag}边框: {who} × {short}"
                                                f"（净空 {d*72:.1f} pt < {LANE_EDGE_CLEAR*72:.0f} pt）")
-                    elif abs(qx - px) < LANE_EDGE_EPS:            # 近垂直 → 查车道左右边框
+                    elif abs(qx - px) < LANE_EDGE_EPS:
                         if min(sy1, y0 + bh) - max(sy0, y0) > 0.01:
                             for bx, tag in ((x0, "左"), (x0 + bw, "右")):
                                 d = abs(px - bx)
